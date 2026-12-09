@@ -2,8 +2,12 @@
   <img src="./public/logo.svg" alt="Acapella Fella logo" width="96" height="96" />
   <h1>Acapella Fella</h1>
   <p>A 4-track browser a cappella video studio with count-in, overdubbing, metronome, end-trimming, sync nudge, and 2x2 export.</p>
+  <p>
+    <strong>Live App:</strong> <a href="https://acapella-fella.juyoung-m-yoo.workers.dev/">https://acapella-fella.juyoung-m-yoo.workers.dev/</a>
+  </p>
 
   <p>
+    <a href="https://acapella-fella.juyoung-m-yoo.workers.dev/"><img src="https://img.shields.io/badge/Live_Demo-Open_App-22d3ee?style=for-the-badge&logo=cloudflareworkers&logoColor=091122" alt="Live Demo" /></a>
     <img src="https://img.shields.io/badge/Bun-1.4+-f9f1e1?style=for-the-badge&logo=bun&logoColor=14151a" alt="Bun" />
     <img src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-0f172a?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" />
