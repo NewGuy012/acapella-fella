@@ -160,6 +160,91 @@ export interface TrackFxNodeGraph {
 	dispose: () => void;
 }
 
+export interface BoundMediaSource {
+	ctx: AudioContext;
+	source: MediaElementAudioSourceNode;
+}
+
+export interface BoundSlotFx {
+	element: HTMLMediaElement;
+	ctx: AudioContext;
+	fx: TrackFxNodeGraph;
+}
+
+/** Binds or detaches a media element's Web Audio FX chain while never creating duplicate MediaElementAudioSourceNodes. */
+export function syncMediaElementFx<K>(options: {
+	slot: K;
+	element: HTMLMediaElement | null;
+	audioCtx: AudioContext | null;
+	sources: WeakMap<HTMLMediaElement, BoundMediaSource>;
+	slotFx: Map<K, BoundSlotFx>;
+	effects: TrackEffects;
+	volume: number;
+	muted: boolean;
+}): void {
+	const { slot, element, audioCtx, sources, slotFx, effects, volume, muted } =
+		options;
+	const existingSlotFx = slotFx.get(slot);
+
+	if (!element) {
+		if (existingSlotFx) {
+			existingSlotFx.fx.dispose();
+			slotFx.delete(slot);
+		}
+		return;
+	}
+
+	const activeCtx = audioCtx && audioCtx.state !== "closed" ? audioCtx : null;
+	const targetLevel = muted ? 0 : volume;
+	if (
+		existingSlotFx &&
+		existingSlotFx.element === element &&
+		existingSlotFx.ctx === activeCtx
+	) {
+		element.volume = 1;
+		element.muted = false;
+		existingSlotFx.fx.updateEffects(effects);
+		existingSlotFx.fx.setLevel(targetLevel);
+		return;
+	}
+
+	if (existingSlotFx) {
+		existingSlotFx.fx.dispose();
+		slotFx.delete(slot);
+	}
+
+	if (activeCtx) {
+		let sourceEntry = sources.get(element);
+		if (!sourceEntry) {
+			try {
+				const source = activeCtx.createMediaElementSource(element);
+				sourceEntry = { ctx: activeCtx, source };
+				sources.set(element, sourceEntry);
+			} catch {
+				// HTMLMediaElement can only be bound once; fall back to native element audio.
+				sourceEntry = undefined;
+			}
+		}
+
+		if (sourceEntry && sourceEntry.ctx === activeCtx) {
+			element.volume = 1;
+			element.muted = false;
+			const fx = createTrackFxChain(
+				activeCtx,
+				sourceEntry.source,
+				activeCtx.destination,
+				effects,
+				targetLevel,
+			);
+			slotFx.set(slot, { element, ctx: activeCtx, fx });
+			return;
+		}
+	}
+
+	element.volume = volume;
+	element.muted = muted;
+}
+
 /** Attaches a live Web Audio vocal FX chain (tone EQ, compression, reverb, echo) to a source node. */
 export function createTrackFxChain(
 	audioCtx: AudioContext,

@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+	type BoundMediaSource,
+	type BoundSlotFx,
 	clampEffects,
 	DEFAULT_EFFECTS,
 	FX_PRESETS,
 	hasActiveEffects,
+	syncMediaElementFx,
 } from "./effects.ts";
 
 describe("vocal effects helpers", () => {
@@ -57,5 +60,121 @@ describe("vocal effects helpers", () => {
 		for (const preset of FX_PRESETS) {
 			expect(clampEffects(preset.effects)).toEqual(preset.effects);
 		}
+	});
+
+	test("syncMediaElementFx never binds createMediaElementSource twice on detach/reattach", () => {
+		const boundElements = new WeakSet<HTMLMediaElement>();
+		let sourceCalls = 0;
+		const makeParam = () => ({
+			value: 0,
+			setValueAtTime: () => undefined,
+			setTargetAtTime: () => undefined,
+		});
+		const makeNode = () => ({
+			connect: () => undefined,
+			disconnect: () => undefined,
+			type: "allpass",
+			frequency: makeParam(),
+			Q: makeParam(),
+			gain: makeParam(),
+			threshold: makeParam(),
+			knee: makeParam(),
+			ratio: makeParam(),
+			attack: makeParam(),
+			release: makeParam(),
+			delayTime: makeParam(),
+			buffer: null,
+		});
+
+		const createFakeCtx = () =>
+			({
+				state: "running",
+				sampleRate: 48000,
+				currentTime: 0,
+				destination: {},
+				createBuffer: (_ch: number, len: number) => ({
+					getChannelData: () => new Float32Array(len),
+				}),
+				createBiquadFilter: makeNode,
+				createDynamicsCompressor: makeNode,
+				createGain: makeNode,
+				createConvolver: makeNode,
+				createDelay: makeNode,
+				createMediaElementSource: (el: HTMLMediaElement) => {
+					if (boundElements.has(el)) {
+						throw new DOMException(
+							"HTMLMediaElement already connected",
+							"InvalidStateError",
+						);
+					}
+					boundElements.add(el);
+					sourceCalls++;
+					return makeNode() as unknown as MediaElementAudioSourceNode;
+				},
+			}) as unknown as AudioContext;
+
+		const ctx1 = createFakeCtx();
+		const sources = new WeakMap<HTMLMediaElement, BoundMediaSource>();
+		const slotFx = new Map<number, BoundSlotFx>();
+		const video = { volume: 0.4, muted: true } as unknown as HTMLMediaElement;
+
+		// Initial mount
+		syncMediaElementFx({
+			slot: 0,
+			element: video,
+			audioCtx: ctx1,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: 0.8,
+			muted: false,
+		});
+		expect(sourceCalls).toBe(1);
+		expect(slotFx.has(0)).toBe(true);
+		expect(video.volume).toBe(1);
+		expect(video.muted).toBe(false);
+
+		// Simulated detach + reattach of the same <video> element (e.g. StrictMode)
+		syncMediaElementFx({
+			slot: 0,
+			element: null,
+			audioCtx: ctx1,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: 0.8,
+			muted: false,
+		});
+		expect(slotFx.has(0)).toBe(false);
+
+		syncMediaElementFx({
+			slot: 0,
+			element: video,
+			audioCtx: ctx1,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: 0.5,
+			muted: false,
+		});
+		expect(sourceCalls).toBe(1);
+		expect(slotFx.has(0)).toBe(true);
+
+		// Different AudioContext falls back to native element volume/mute instead of throwing
+		const ctx2 = createFakeCtx();
+		syncMediaElementFx({
+			slot: 0,
+			element: video,
+			audioCtx: ctx2,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: 0.35,
+			muted: true,
+		});
+		expect(sourceCalls).toBe(1);
+		expect(slotFx.has(0)).toBe(false);
+		expect(video.volume).toBe(0.35);
+		expect(video.muted).toBe(true);
 	});
 });

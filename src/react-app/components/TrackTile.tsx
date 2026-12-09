@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useCallback, useState } from "react";
 import {
 	FX_PRESETS,
 	hasActiveEffects,
@@ -128,6 +128,13 @@ export function TrackTile({
 		setActiveDrawer((prev) => (prev === drawer ? "none" : drawer));
 	};
 
+	const handleRecordedVideoRef = useCallback(
+		(element: HTMLVideoElement | null) => {
+			setRecordedVideoRef(slot, element);
+		},
+		[setRecordedVideoRef, slot],
+	);
+
 	const updateEffects = (patch: Partial<TrackEffects>) => {
 		if (!track) return;
 		onPatchTrack(slot, {
@@ -147,6 +154,7 @@ export function TrackTile({
 				{isActiveCapture ? (
 					<>
 						<video
+							key="live"
 							ref={setLivePreviewRef}
 							className={`tile-video ${mirrorPreview ? "is-mirrored" : ""}`}
 							autoPlay
@@ -200,7 +208,8 @@ export function TrackTile({
 				) : track ? (
 					<>
 						<video
-							ref={(el) => setRecordedVideoRef(slot, el)}
+							key="recorded"
+							ref={handleRecordedVideoRef}
 							src={track.url}
 							className={`tile-video ${track.mirrored ? "is-mirrored" : ""}`}
 							playsInline

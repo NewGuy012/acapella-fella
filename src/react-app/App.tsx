@@ -4,10 +4,11 @@ import { HeaderBar } from "./components/HeaderBar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
+	type BoundMediaSource,
+	type BoundSlotFx,
 	clampEffects,
-	createTrackFxChain,
 	DEFAULT_EFFECTS,
-	type TrackFxNodeGraph,
+	syncMediaElementFx,
 } from "./lib/effects.ts";
 import { exportGridVideo } from "./lib/exporter.ts";
 import {
@@ -133,13 +134,10 @@ function App() {
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
-	const videoFxMapRef = useRef<
-		WeakMap<
-			HTMLVideoElement,
-			{ source: MediaElementAudioSourceNode; fx: TrackFxNodeGraph }
-		>
-	>(new WeakMap());
-	const slotFxMapRef = useRef<Map<SlotIndex, TrackFxNodeGraph>>(new Map());
+	const videoSourceMapRef = useRef<WeakMap<HTMLMediaElement, BoundMediaSource>>(
+		new WeakMap(),
+	);
+	const slotFxMapRef = useRef<Map<SlotIndex, BoundSlotFx>>(new Map());
 	const liveVideoElRef = useRef<HTMLVideoElement | null>(null);
 	const liveStreamRef = useRef<MediaStream | null>(null);
 	const recorderRef = useRef<MediaRecorder | null>(null);
@@ -214,10 +212,10 @@ function App() {
 		for (const slot of SLOT_INDICES) {
 			const track = tracks[slot];
 			const video = videoRefs.current.get(slot);
-			const fx = slotFxMapRef.current.get(slot);
-			if (track && fx) {
-				fx.updateEffects(track.effects);
-				fx.setLevel(track.muted ? 0 : track.volume);
+			const slotFx = slotFxMapRef.current.get(slot);
+			if (track && slotFx) {
+				slotFx.fx.updateEffects(track.effects);
+				slotFx.fx.setLevel(track.muted ? 0 : track.volume);
 				if (video) {
 					video.volume = 1;
 					video.muted = false;
@@ -263,8 +261,8 @@ function App() {
 			}
 			stopMediaStream(liveStreamRef.current);
 			metronomeRef.current?.dispose();
-			for (const fx of slotFxMap.values()) {
-				fx.dispose();
+			for (const slotFx of slotFxMap.values()) {
+				slotFx.fx.dispose();
 			}
 			slotFxMap.clear();
 			if (playbackAudioCtxRef.current) {
@@ -642,7 +640,11 @@ function App() {
 			!playbackAudioCtxRef.current ||
 			playbackAudioCtxRef.current.state === "closed"
 		) {
-			playbackAudioCtxRef.current = new AudioContext();
+			try {
+				playbackAudioCtxRef.current = new AudioContext();
+			} catch {
+				return null;
+			}
 		}
 		return playbackAudioCtxRef.current;
 	}, []);
@@ -658,50 +660,21 @@ function App() {
 		(slot: SlotIndex, element: HTMLVideoElement | null) => {
 			if (element) {
 				videoRefs.current.set(slot, element);
-				const track = tracksRef.current[slot];
-				const ctx = ensurePlaybackAudioContext();
-				if (ctx) {
-					element.volume = 1;
-					element.muted = false;
-					const existing = videoFxMapRef.current.get(element);
-					const prevSlotFx = slotFxMapRef.current.get(slot);
-					if (prevSlotFx && prevSlotFx !== existing?.fx) {
-						prevSlotFx.dispose();
-					}
-					if (existing) {
-						slotFxMapRef.current.set(slot, existing.fx);
-						if (track) {
-							existing.fx.updateEffects(track.effects);
-							existing.fx.setLevel(track.muted ? 0 : track.volume);
-						}
-					} else {
-						const source = ctx.createMediaElementSource(element);
-						const fx = createTrackFxChain(
-							ctx,
-							source,
-							ctx.destination,
-							track?.effects ?? DEFAULT_EFFECTS,
-							track ? (track.muted ? 0 : track.volume) : 1,
-						);
-						videoFxMapRef.current.set(element, { source, fx });
-						slotFxMapRef.current.set(slot, fx);
-					}
-				} else if (track) {
-					element.volume = track.volume;
-					element.muted = track.muted;
-				}
 			} else {
-				const fx = slotFxMapRef.current.get(slot);
-				if (fx) {
-					fx.dispose();
-					slotFxMapRef.current.delete(slot);
-				}
-				const prevEl = videoRefs.current.get(slot);
-				if (prevEl) {
-					videoFxMapRef.current.delete(prevEl);
-				}
 				videoRefs.current.delete(slot);
 			}
+
+			const track = tracksRef.current[slot];
+			syncMediaElementFx({
+				slot,
+				element,
+				audioCtx: element ? ensurePlaybackAudioContext() : null,
+				sources: videoSourceMapRef.current,
+				slotFx: slotFxMapRef.current,
+				effects: track?.effects ?? DEFAULT_EFFECTS,
+				volume: track?.volume ?? 1,
+				muted: track?.muted ?? false,
+			});
 		},
 		[ensurePlaybackAudioContext],
 	);
