@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#111631" />
+			<stop offset="100%" stop-color="#090c1c" />
+		</linearGradient>
+	</defs>
+	<rect width="128" height="128" rx="28" fill="url(#bg)" />
+	<rect x="1.5" y="1.5" width="125" height="125" rx="26.5" stroke="#ffffff" stroke-opacity="0.12" stroke-width="3" />
+
+	<!-- 2x2 Vibrant Stage Tiles -->
+	<rect x="18" y="18" width="42" height="42" rx="12" fill="#22d3ee" fill-opacity="0.2" stroke="#22d3ee" stroke-width="3" />
+	<rect x="68" y="18" width="42" height="42" rx="12" fill="#fb7185" fill-opacity="0.2" stroke="#fb7185" stroke-width="3" />
+	<rect x="18" y="68" width="42" height="42" rx="12" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24" stroke-width="3" />
+	<rect x="68" y="68" width="42" height="42" rx="12" fill="#a78bfa" fill-opacity="0.2" stroke="#a78bfa" stroke-width="3" />
+
+	<!-- Center Vocal Waveform Badge -->
+	<circle cx="64" cy="64" r="24" fill="#0d1124" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2" />
+	<rect x="48" y="59" width="4" height="10" rx="2" fill="#22d3ee" />
+	<rect x="55" y="51" width="4" height="26" rx="2" fill="#fb7185" />
+	<rect x="62" y="46" width="4" height="36" rx="2" fill="#ffffff" />
+	<rect x="69" y="53" width="4" height="22" rx="2" fill="#fbbf24" />
+	<rect x="76" y="58" width="4" height="12" rx="2" fill="#a78bfa" />
+</svg>
