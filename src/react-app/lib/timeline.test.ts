@@ -10,6 +10,7 @@ import {
 	formatTime,
 	getBeatIntervalSec,
 	getBeatsPerBar,
+	getInitialTrackTime,
 	getMasterDuration,
 	getTrackStartSec,
 	getTrackTimelineEnd,
@@ -80,6 +81,23 @@ describe("timeline math", () => {
 		expect(getTrackVideoTime(0.1, delayedTrack.syncOffsetMs)).toBeLessThan(0);
 		expect(getTrackVideoTime(0.15, delayedTrack.syncOffsetMs)).toBeCloseTo(0);
 		expect(getTrackTimelineEnd(delayedTrack)).toBeCloseTo(4.15);
+
+		// Initial playhead clamps between trimStartSec and trimEndSec
+		expect(getInitialTrackTime(preRolledTrack)).toBeCloseTo(0.6);
+		expect(
+			getInitialTrackTime({
+				trimStartSec: 0.5,
+				trimEndSec: 4,
+				syncOffsetMs: 300,
+			}),
+		).toBeCloseTo(0.5);
+		expect(
+			getInitialTrackTime({
+				trimStartSec: 0.5,
+				trimEndSec: 1.0,
+				syncOffsetMs: -900,
+			}),
+		).toBeCloseTo(1.0);
 	});
 
 	test("computes master duration from trimmed and offset tracks", () => {

@@ -1,13 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
 	buildMediaConstraints,
 	detectCalibrationLatencyMs,
 	extensionForMimeType,
 	getReportedAudioLatencyMs,
+	listMediaDevices,
 	needsPlaybackPreparation,
 	type PlaybackMediaTargetLike,
 	pickRecorderMimeType,
 	raceWithTimeout,
+	seekVideoSafely,
 	shouldSkipDriftSeek,
 	type SyncableVideoLike,
 	syncVideoPlayback,
@@ -15,6 +17,15 @@ import {
 } from "./media.ts";
 
 describe("media helpers", () => {
+	const originalNavigator = globalThis.navigator;
+
+	afterEach(() => {
+		Object.defineProperty(globalThis, "navigator", {
+			value: originalNavigator,
+			configurable: true,
+			writable: true,
+		});
+	});
 	test("selects highest-priority supported recorder MIME type", () => {
 		const vp8Only = pickRecorderMimeType(
 			(mime) => mime === "video/webm;codecs=vp8,opus",
@@ -115,6 +126,67 @@ describe("media helpers", () => {
 				expectedPulses,
 			),
 		).toBeNull();
+
+		// Missing pulse 1 must not steal pulse 2 across the next pulse boundary
+		const onlySecondPulse = new Float32Array(length);
+		const pulse2At = Math.round((1.05 + 0.18) * sampleRate);
+		for (let j = 0; j < 60; j++) onlySecondPulse[pulse2At + j] = 0.8;
+		expect(
+			detectCalibrationLatencyMs(
+				{
+					numberOfChannels: 1,
+					length,
+					sampleRate,
+					getChannelData: () => onlySecondPulse,
+				},
+				[0.55, 1.05],
+			),
+		).toBeNull();
+
+		// 0.80s pulse spacing supports high Bluetooth latency up to 800ms without overlap
+		const btPulses = [0.45, 1.25, 2.05, 2.85];
+		const btSamples = new Float32Array(40_000);
+		for (const pulseSec of btPulses) {
+			const start = Math.round((pulseSec + 0.62) * sampleRate);
+			for (let j = 0; j < 60; j++) btSamples[start + j] = 0.7;
+		}
+		expect(
+			detectCalibrationLatencyMs(
+				{
+					numberOfChannels: 1,
+					length: btSamples.length,
+					sampleRate,
+					getChannelData: () => btSamples,
+				},
+				btPulses,
+			),
+		).toBe(620);
+	});
+
+	test("listMediaDevices filters empty-deviceId permission placeholders", async () => {
+		Object.defineProperty(globalThis, "navigator", {
+			value: {
+				mediaDevices: {
+					enumerateDevices: () =>
+						Promise.resolve([
+							{ kind: "videoinput", deviceId: "", label: "" },
+							{
+								kind: "videoinput",
+								deviceId: "cam-1",
+								label: "Built-in Camera",
+							},
+							{ kind: "audioinput", deviceId: "", label: "" },
+							{ kind: "audioinput", deviceId: "mic-1", label: "USB Mic" },
+						]),
+				},
+			},
+			configurable: true,
+			writable: true,
+		});
+
+		const { cameras, microphones } = await listMediaDevices();
+		expect(cameras.map((c) => c.deviceId)).toEqual(["cam-1"]);
+		expect(microphones.map((m) => m.deviceId)).toEqual(["mic-1"]);
 	});
 
 	test("guards drift seeks while seeking or buffering and detects preparation needs", () => {
@@ -326,5 +398,11 @@ describe("media helpers", () => {
 		});
 		expect(afterCooldown).toBe(1050);
 		expect(seeks).toBe(3);
+
+		// Forced seek overrides in-flight seeking for Restart and loop wrap
+		video.seeking = true;
+		expect(seekVideoSafely(video, 0, 0.02)).toBe(false);
+		expect(seekVideoSafely(video, 0, 0.02, true)).toBe(true);
+		expect(current).toBe(0);
 	});
 });

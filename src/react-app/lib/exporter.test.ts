@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { DEFAULT_EFFECTS } from "./effects.ts";
 import {
 	computeTrackAudioWindow,
@@ -27,11 +27,36 @@ function makeTrack(overrides: Partial<TrackItem> = {}): TrackItem {
 	};
 }
 
+function makeMockAudioNode() {
+	const makeParam = () => ({
+		value: 0,
+		setValueAtTime: () => undefined,
+		setTargetAtTime: () => undefined,
+	});
+	return {
+		connect: () => undefined,
+		disconnect: () => undefined,
+		type: "allpass",
+		frequency: makeParam(),
+		Q: makeParam(),
+		gain: makeParam(),
+		threshold: makeParam(),
+		knee: makeParam(),
+		ratio: makeParam(),
+		attack: makeParam(),
+		release: makeParam(),
+		delayTime: makeParam(),
+		buffer: null,
+	};
+}
+
 describe("audio exporter", () => {
+	const originalAudioCtx = globalThis.AudioContext;
 	const originalOfflineCtx = globalThis.OfflineAudioContext;
 	const originalDocument = globalThis.document;
 
 	afterEach(() => {
+		globalThis.AudioContext = originalAudioCtx;
 		globalThis.OfflineAudioContext = originalOfflineCtx;
 		globalThis.document = originalDocument;
 	});
@@ -113,27 +138,6 @@ describe("audio exporter", () => {
 		const started: { when: number; offset: number; duration?: number }[] = [];
 		let renderedFrames = 0;
 
-		const makeParam = () => ({
-			value: 0,
-			setValueAtTime: () => undefined,
-			setTargetAtTime: () => undefined,
-		});
-		const makeNode = () => ({
-			connect: () => undefined,
-			disconnect: () => undefined,
-			type: "allpass",
-			frequency: makeParam(),
-			Q: makeParam(),
-			gain: makeParam(),
-			threshold: makeParam(),
-			knee: makeParam(),
-			ratio: makeParam(),
-			attack: makeParam(),
-			release: makeParam(),
-			delayTime: makeParam(),
-			buffer: null,
-		});
-
 		globalThis.OfflineAudioContext = class {
 			sampleRate: number;
 			length: number;
@@ -149,11 +153,11 @@ describe("audio exporter", () => {
 			createBuffer(_ch: number, len: number) {
 				return { getChannelData: () => new Float32Array(len) };
 			}
-			createBiquadFilter = makeNode;
-			createDynamicsCompressor = makeNode;
-			createGain = makeNode;
-			createConvolver = makeNode;
-			createDelay = makeNode;
+			createBiquadFilter = makeMockAudioNode;
+			createDynamicsCompressor = makeMockAudioNode;
+			createGain = makeMockAudioNode;
+			createConvolver = makeMockAudioNode;
+			createDelay = makeMockAudioNode;
 			createBufferSource() {
 				return {
 					buffer: null,
@@ -200,5 +204,105 @@ describe("audio exporter", () => {
 				tracks: [makeTrack({ id: 0 }), null, null, null],
 			}),
 		).rejects.toThrow(HIDDEN_TAB_EXPORT_ERROR);
+	});
+
+	test("exportGridVideo fails fast and cleans up if AudioContext stays suspended", async () => {
+		let closedCtx = false;
+		let revokedUrl = "";
+
+		const createUrlSpy = spyOn(URL, "createObjectURL").mockReturnValue(
+			"blob:export-track-0",
+		);
+		const revokeUrlSpy = spyOn(URL, "revokeObjectURL").mockImplementation(
+			(url: string) => {
+				revokedUrl = url;
+			},
+		);
+
+		try {
+			globalThis.document = {
+				hidden: false,
+				body: null,
+				addEventListener: () => undefined,
+				removeEventListener: () => undefined,
+				createElement: (tag: string) => {
+					if (tag === "canvas") {
+						return {
+							width: 0,
+							height: 0,
+							getContext: () => ({}),
+							captureStream: () => ({
+								getVideoTracks: () => [],
+								getTracks: () => [],
+							}),
+						};
+					}
+					const video: Record<string, unknown> = {
+						readyState: 4,
+						seeking: false,
+						currentTime: 0,
+						muted: false,
+						volume: 1,
+						pause: () => undefined,
+						removeAttribute: () => undefined,
+						remove: () => undefined,
+						addEventListener: () => undefined,
+						removeEventListener: () => undefined,
+						load: () => {
+							(video.oncanplaythrough as (() => void) | null)?.();
+						},
+					};
+					return video;
+				},
+			} as unknown as Document;
+
+			globalThis.AudioContext = class {
+				state: AudioContextState = "suspended";
+				sampleRate = 48_000;
+				currentTime = 0;
+				destination = {};
+				resume() {
+					return Promise.resolve();
+				}
+				close() {
+					closedCtx = true;
+					return Promise.resolve();
+				}
+				createMediaStreamDestination() {
+					return {
+						stream: { getAudioTracks: () => [], getTracks: () => [] },
+					};
+				}
+				createBuffer(_ch: number, len: number) {
+					return { getChannelData: () => new Float32Array(len) };
+				}
+				createBiquadFilter = makeMockAudioNode;
+				createDynamicsCompressor = makeMockAudioNode;
+				createGain = makeMockAudioNode;
+				createConvolver = makeMockAudioNode;
+				createDelay = makeMockAudioNode;
+				createBufferSource() {
+					return {
+						buffer: null,
+						connect: () => undefined,
+						disconnect: () => undefined,
+					};
+				}
+				decodeAudioData() {
+					return Promise.resolve({ duration: 4 });
+				}
+			} as unknown as typeof AudioContext;
+
+			await expect(
+				exportGridVideo({
+					tracks: [makeTrack({ id: 0 }), null, null, null],
+				}),
+			).rejects.toThrow("Audio engine could not start for video export");
+			expect(closedCtx).toBe(true);
+			expect(revokedUrl).toBe("blob:export-track-0");
+		} finally {
+			createUrlSpy.mockRestore();
+			revokeUrlSpy.mockRestore();
+		}
 	});
 });

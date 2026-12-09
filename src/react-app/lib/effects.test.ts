@@ -3,6 +3,7 @@ import {
 	type BoundMediaSource,
 	type BoundSlotFx,
 	clampEffects,
+	createTrackFxChain,
 	DEFAULT_EFFECTS,
 	FX_PRESETS,
 	hasActiveEffects,
@@ -176,5 +177,55 @@ describe("vocal effects helpers", () => {
 		expect(slotFx.has(0)).toBe(false);
 		expect(video.volume).toBe(0.35);
 		expect(video.muted).toBe(true);
+
+		// Out-of-range and non-finite volumes are safely clamped on fallback audio & setLevel
+		syncMediaElementFx({
+			slot: 0,
+			element: video,
+			audioCtx: null,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: 2.5,
+			muted: false,
+		});
+		expect(video.volume).toBe(1);
+
+		syncMediaElementFx({
+			slot: 0,
+			element: video,
+			audioCtx: null,
+			sources,
+			slotFx,
+			effects: DEFAULT_EFFECTS,
+			volume: Number.NaN,
+			muted: false,
+		});
+		expect(video.volume).toBe(1);
+
+		const recordedGains: number[] = [];
+		const gainProbeCtx = {
+			...createFakeCtx(),
+			createGain: () => ({
+				connect: () => undefined,
+				disconnect: () => undefined,
+				gain: {
+					value: 0,
+					setValueAtTime: (v: number) => recordedGains.push(v),
+					setTargetAtTime: (v: number) => recordedGains.push(v),
+				},
+			}),
+		} as unknown as AudioContext;
+		const fx = createTrackFxChain(
+			gainProbeCtx,
+			makeNode() as unknown as AudioNode,
+			makeNode() as unknown as AudioNode,
+			DEFAULT_EFFECTS,
+			Number.NaN,
+		);
+		fx.setLevel(Number.NaN, 0);
+		fx.setLevel(-0.5, 0);
+		expect(recordedGains.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
+		fx.dispose();
 	});
 });

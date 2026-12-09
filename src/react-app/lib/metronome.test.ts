@@ -1,6 +1,55 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type BeatEvent, MetronomeEngine } from "./metronome.ts";
 
+function makeAudioParam() {
+	return {
+		setValueAtTime: () => undefined,
+		linearRampToValueAtTime: () => undefined,
+		exponentialRampToValueAtTime: () => undefined,
+	};
+}
+
+function installFakeTimers(getTimeSec: () => number) {
+	let intervalTick: (() => void) | null = null;
+	let nextTimerId = 1;
+	const scheduledTimeouts = new Map<
+		number,
+		{ runAtMs: number; fn: () => void }
+	>();
+
+	globalThis.setInterval = ((fn: () => void) => {
+		intervalTick = fn;
+		return nextTimerId++ as unknown as ReturnType<typeof setInterval>;
+	}) as unknown as typeof setInterval;
+	globalThis.clearInterval = () => {
+		intervalTick = null;
+	};
+	globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
+		const id = nextTimerId++;
+		scheduledTimeouts.set(id, {
+			runAtMs: getTimeSec() * 1000 + delayMs,
+			fn,
+		});
+		return id as unknown as ReturnType<typeof setTimeout>;
+	}) as unknown as typeof setTimeout;
+	globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
+		scheduledTimeouts.delete(id as unknown as number);
+	}) as unknown as typeof clearTimeout;
+
+	return {
+		tickInterval: () => intervalTick?.(),
+		flushDueTimers: () => {
+			for (const [id, entry] of [...scheduledTimeouts.entries()]) {
+				if (entry.runAtMs <= getTimeSec() * 1000 + 1) {
+					scheduledTimeouts.delete(id);
+					entry.fn();
+				}
+			}
+		},
+		pendingCount: () => scheduledTimeouts.size,
+	};
+}
+
 describe("MetronomeEngine", () => {
 	const originalAudioContext = globalThis.AudioContext;
 	const originalSetInterval = globalThis.setInterval;
@@ -19,18 +68,7 @@ describe("MetronomeEngine", () => {
 	test("fires count-in once and skips overdue beats after tab lag", () => {
 		let fakeTime = 0;
 		let oscCount = 0;
-		const timerState = { intervalTick: null as (() => void) | null };
-		let nextTimerId = 1;
-		const scheduledTimeouts = new Map<
-			number,
-			{ runAtMs: number; fn: () => void }
-		>();
-
-		const fakeParam = () => ({
-			setValueAtTime: () => undefined,
-			linearRampToValueAtTime: () => undefined,
-			exponentialRampToValueAtTime: () => undefined,
-		});
+		const timers = installFakeTimers(() => fakeTime);
 
 		globalThis.AudioContext = class {
 			state: AudioContextState = "running";
@@ -49,7 +87,7 @@ describe("MetronomeEngine", () => {
 				oscCount++;
 				return {
 					type: "triangle",
-					frequency: fakeParam(),
+					frequency: makeAudioParam(),
 					connect: () => undefined,
 					start: () => undefined,
 					stop: () => undefined,
@@ -57,40 +95,11 @@ describe("MetronomeEngine", () => {
 			}
 			createGain() {
 				return {
-					gain: fakeParam(),
+					gain: makeAudioParam(),
 					connect: () => undefined,
 				} as unknown as GainNode;
 			}
 		} as unknown as typeof AudioContext;
-
-		globalThis.setInterval = ((fn: () => void) => {
-			timerState.intervalTick = fn;
-			return nextTimerId++ as unknown as ReturnType<typeof setInterval>;
-		}) as unknown as typeof setInterval;
-		globalThis.clearInterval = () => {
-			timerState.intervalTick = null;
-		};
-
-		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
-			const id = nextTimerId++;
-			scheduledTimeouts.set(id, {
-				runAtMs: fakeTime * 1000 + delayMs,
-				fn,
-			});
-			return id as unknown as ReturnType<typeof setTimeout>;
-		}) as unknown as typeof setTimeout;
-		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-			scheduledTimeouts.delete(id as unknown as number);
-		}) as unknown as typeof clearTimeout;
-
-		const flushDueTimers = () => {
-			for (const [id, entry] of [...scheduledTimeouts.entries()]) {
-				if (entry.runAtMs <= fakeTime * 1000 + 1) {
-					scheduledTimeouts.delete(id);
-					entry.fn();
-				}
-			}
-		};
 
 		const engine = new MetronomeEngine();
 		const beats: BeatEvent[] = [];
@@ -110,8 +119,8 @@ describe("MetronomeEngine", () => {
 		// Advance through 4 count-in beats + 1 downbeat (0.5s/beat at 120 BPM)
 		for (let step = 0; step <= 4; step++) {
 			fakeTime = step * 0.5 + 0.05;
-			timerState.intervalTick?.();
-			flushDueTimers();
+			timers.tickInterval();
+			timers.flushDueTimers();
 		}
 
 		expect(countInDoneCalls).toBe(1);
@@ -126,14 +135,14 @@ describe("MetronomeEngine", () => {
 		// Simulate 10 seconds of background-tab suspension (20 beats at 120 BPM).
 		const oscBeforeLag = oscCount;
 		fakeTime += 10;
-		timerState.intervalTick?.();
-		flushDueTimers();
+		timers.tickInterval();
+		timers.flushDueTimers();
 
 		expect(countInDoneCalls).toBe(1);
 		expect(oscCount - oscBeforeLag).toBeLessThanOrEqual(2);
 
 		engine.dispose();
-		expect(scheduledTimeouts.size).toBe(0);
+		expect(timers.pendingCount()).toBe(0);
 	});
 
 	test("supports shared AudioContext, pre-roll callback, and timeline-locked reanchor", () => {
@@ -141,18 +150,7 @@ describe("MetronomeEngine", () => {
 		let sharedClosed = false;
 		const scheduledOscTimes: number[] = [];
 		const stoppedFutureClicks: number[] = [];
-		const timerState = { intervalTick: null as (() => void) | null };
-		let nextTimerId = 1;
-		const scheduledTimeouts = new Map<
-			number,
-			{ runAtMs: number; fn: () => void }
-		>();
-
-		const fakeParam = () => ({
-			setValueAtTime: () => undefined,
-			linearRampToValueAtTime: () => undefined,
-			exponentialRampToValueAtTime: () => undefined,
-		});
+		const timers = installFakeTimers(() => fakeTime);
 
 		const sharedCtx = {
 			state: "running" as AudioContextState,
@@ -169,7 +167,7 @@ describe("MetronomeEngine", () => {
 				let startedAt = -1;
 				return {
 					type: "triangle",
-					frequency: fakeParam(),
+					frequency: makeAudioParam(),
 					connect: () => undefined,
 					disconnect: () => undefined,
 					start: (when = 0) => {
@@ -185,40 +183,12 @@ describe("MetronomeEngine", () => {
 			},
 			createGain() {
 				return {
-					gain: fakeParam(),
+					gain: makeAudioParam(),
 					connect: () => undefined,
 					disconnect: () => undefined,
 				} as unknown as GainNode;
 			},
 		} as unknown as AudioContext;
-
-		globalThis.setInterval = ((fn: () => void) => {
-			timerState.intervalTick = fn;
-			return nextTimerId++ as unknown as ReturnType<typeof setInterval>;
-		}) as unknown as typeof setInterval;
-		globalThis.clearInterval = () => {
-			timerState.intervalTick = null;
-		};
-		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
-			const id = nextTimerId++;
-			scheduledTimeouts.set(id, {
-				runAtMs: fakeTime * 1000 + delayMs,
-				fn,
-			});
-			return id as unknown as ReturnType<typeof setTimeout>;
-		}) as unknown as typeof setTimeout;
-		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-			scheduledTimeouts.delete(id as unknown as number);
-		}) as unknown as typeof clearTimeout;
-
-		const flushDueTimers = () => {
-			for (const [id, entry] of [...scheduledTimeouts.entries()]) {
-				if (entry.runAtMs <= fakeTime * 1000 + 1) {
-					scheduledTimeouts.delete(id);
-					entry.fn();
-				}
-			}
-		};
 
 		const engine = new MetronomeEngine();
 		let preRollDownbeat: number | null = null;
@@ -244,13 +214,13 @@ describe("MetronomeEngine", () => {
 		expect(info?.downbeatAudioTime).toBeCloseTo(3.04);
 
 		fakeTime = 2.54;
-		flushDueTimers();
+		timers.flushDueTimers();
 		expect(preRollDownbeat).toBeCloseTo(3.04);
 		expect(countInDownbeat).toBeNull();
 
 		fakeTime = 3.04;
-		timerState.intervalTick?.();
-		flushDueTimers();
+		timers.tickInterval();
+		timers.flushDueTimers();
 		expect(countInDownbeat).toBeCloseTo(3.04);
 
 		// Timeline-locked resume at masterTime = 1.25s (120 BPM => next beat is beat #3 at 1.5s)
@@ -269,11 +239,11 @@ describe("MetronomeEngine", () => {
 		});
 
 		fakeTime = 5.3;
-		timerState.intervalTick?.();
-		flushDueTimers();
+		timers.tickInterval();
+		timers.flushDueTimers();
 		fakeTime = 5.8;
-		timerState.intervalTick?.();
-		flushDueTimers();
+		timers.tickInterval();
+		timers.flushDueTimers();
 
 		expect(scheduledOscTimes[0]).toBeCloseTo(5.3);
 		expect(scheduledOscTimes[1]).toBeCloseTo(5.8);
@@ -281,10 +251,17 @@ describe("MetronomeEngine", () => {
 
 		// Reanchor at loop wrap while a lookahead click at 6.3s was queued
 		fakeTime = 6.22;
-		timerState.intervalTick?.();
+		timers.tickInterval();
 		engine.reanchor(6.25, 0);
 		expect(stoppedFutureClicks).toContain(6.3);
 		expect(scheduledOscTimes[scheduledOscTimes.length - 1]).toBeCloseTo(6.25);
+
+		// O(1) catch-up when anchorAudioTime is far behind currentTime
+		fakeTime = 10_000_000;
+		engine.reanchor(0, 0);
+		expect(scheduledOscTimes[scheduledOscTimes.length - 1]).toBeCloseTo(
+			10_000_000,
+		);
 
 		engine.dispose();
 		expect(sharedClosed).toBe(false);
