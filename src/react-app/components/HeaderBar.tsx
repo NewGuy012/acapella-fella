@@ -100,10 +100,14 @@ export function HeaderBar({
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
-	const exportDisabled = !hasTracks || isBusyRecording;
-	const tempoLocked = settings.metronomeSync && hasTracks;
-	const tempoLockReason =
-		"Tempo locked to recorded tracks while Metronome Sync is On (toggle Off or clear tracks to edit)";
+	const exportDisabled = !hasTracks || isBusyRecording || isCalibrating;
+	const tempoLocked =
+		isBusyRecording || isCalibrating || (settings.metronomeSync && hasTracks);
+	const tempoLockReason = isBusyRecording
+		? "Tempo is locked while recording"
+		: isCalibrating
+			? "Tempo is locked during sync calibration"
+			: "Tempo locked to recorded tracks while Metronome Sync is On (toggle Off or clear tracks to edit)";
 	const zoomPercent = Math.round(settings.gridZoom * 100);
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
 
@@ -442,7 +446,7 @@ export function HeaderBar({
 							type="button"
 							className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
 							onClick={onTogglePracticeClick}
-							disabled={isBusyRecording}
+							disabled={isBusyRecording || isExporting || isCalibrating}
 							aria-pressed={practiceClickActive}
 							title="Hear standalone click to test tempo"
 						>
@@ -640,6 +644,7 @@ export function HeaderBar({
 							onClick={() =>
 								onUpdateSettings({ metronomeSync: !settings.metronomeSync })
 							}
+							disabled={isBusyRecording}
 							aria-pressed={settings.metronomeSync}
 							title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
 						>
@@ -654,6 +659,7 @@ export function HeaderBar({
 							onClick={() =>
 								onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
 							}
+							disabled={isBusyRecording}
 							aria-pressed={settings.overdubEnabled}
 							title="Play existing recorded tracks while recording a new slot"
 						>

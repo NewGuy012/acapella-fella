@@ -108,6 +108,15 @@ export function getTrackVideoTime(
 	return safeStart + masterTimeSec - syncOffsetMs / 1000;
 }
 
+/** Returns a track's clamped initial local playhead at master time 0. */
+export function getInitialTrackTime(track: TimelineTrack): number {
+	const startSec = getTrackStartSec(track);
+	return Math.min(
+		track.trimEndSec,
+		Math.max(startSec, getTrackVideoTime(0, track.syncOffsetMs, startSec)),
+	);
+}
+
 /** Returns when a track finishes on the master timeline after applying trim and sync offset. */
 export function getTrackTimelineEnd(track: TimelineTrack): number {
 	const playableSec = Math.max(0, track.trimEndSec - getTrackStartSec(track));

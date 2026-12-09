@@ -59,6 +59,7 @@ import {
 	clampTrimEnd,
 	clampTrimStart,
 	getBeatsPerBar,
+	getInitialTrackTime,
 	getMasterDuration,
 	getTrackStartSec,
 	getTrackVideoTime,
@@ -86,7 +87,7 @@ type PlayheadTuple = [number, number, number, number];
 
 interface CaptureState {
 	slot: SlotIndex | null;
-	phase: "idle" | "count-in" | "recording";
+	phase: "idle" | "preparing" | "count-in" | "recording";
 	countInRemaining: number;
 	elapsedSec: number;
 }
@@ -184,6 +185,9 @@ function App() {
 	const [isCalibrating, setIsCalibrating] = useState(false);
 	const [calibrationError, setCalibrationError] = useState<string | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
+	const isBusyRecording = capture.phase !== "idle";
+	const isStudioBusy =
+		isBusyRecording || exportProgress !== null || isCalibrating;
 
 	const tracksRef = useRef<TrackSlots>(EMPTY_TRACKS);
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
@@ -254,6 +258,19 @@ function App() {
 				URL.revokeObjectURL(prevUrl);
 			}
 			prevUrls[slot] = nextUrl;
+
+			if (track && prevUrl !== nextUrl) {
+				const video = videoRefs.current.get(slot);
+				if (video) {
+					const initialLocal = getInitialTrackTime(track);
+					if (
+						Number.isFinite(initialLocal) &&
+						Math.abs(video.currentTime - initialLocal) > 0.02
+					) {
+						video.currentTime = initialLocal;
+					}
+				}
+			}
 
 			if (pendingSaveSlotsRef.current.has(slot)) {
 				pendingSaveSlotsRef.current.delete(slot);
@@ -530,7 +547,12 @@ function App() {
 			const activeBuffer = activeBufferPlaybacksRef.current.get(slot);
 			const slotFx = slotFxMapRef.current.get(slot);
 
-			if (track && activeBuffer) {
+			if (!track) {
+				if (activeBuffer) stopSlotBufferPlayback(slot);
+				continue;
+			}
+
+			if (activeBuffer) {
 				if (
 					clock?.mode === "all" &&
 					clock.audioCtx &&
@@ -552,6 +574,34 @@ function App() {
 						});
 						continue;
 					}
+				} else if (
+					clock?.mode === "solo" &&
+					clock.audioCtx &&
+					activeBuffer.track.trimEndSec !== track.trimEndSec
+				) {
+					const decoded = audioBuffersRef.current.get(track.blob);
+					if (decoded) {
+						const startSec = getTrackStartSec(track);
+						const startAt = Math.max(
+							clock.audioCtx.currentTime + 0.01,
+							clock.anchorAudioTime,
+						);
+						const nowLocal = startSec + (startAt - clock.anchorAudioTime);
+						scheduleSlotBufferPlayback({
+							audioCtx: clock.audioCtx,
+							slot,
+							track,
+							buffer: decoded,
+							anchorAudioTime: startAt,
+							startMasterSec: 0,
+							timelineTrack: {
+								trimStartSec: nowLocal,
+								trimEndSec: track.trimEndSec,
+								syncOffsetMs: 0,
+							},
+						});
+						continue;
+					}
 				}
 				activeBuffer.track = track;
 				activeBuffer.fx.updateEffects(track.effects);
@@ -559,14 +609,14 @@ function App() {
 				if (video) {
 					video.muted = true;
 				}
-			} else if (track && slotFx) {
+			} else if (slotFx) {
 				slotFx.fx.updateEffects(track.effects);
 				slotFx.fx.setLevel(track.muted ? 0 : track.volume);
 				if (video) {
 					video.volume = 1;
 					video.muted = false;
 				}
-			} else if (track && video) {
+			} else if (video) {
 				const isDecoded = audioBuffersRef.current.has(track.blob);
 				if (isDecoded) {
 					video.muted = true;
@@ -576,7 +626,7 @@ function App() {
 				}
 			}
 		}
-	}, [tracks, scheduleSlotBufferPlayback]);
+	}, [tracks, scheduleSlotBufferPlayback, stopSlotBufferPlayback]);
 
 	// Refresh available media devices on mount and when hardware changes.
 	const refreshDevices = useCallback(() => {
@@ -703,6 +753,7 @@ function App() {
 			excludeSlot: SlotIndex | null = null,
 			updatePlayheads = true,
 			mutedVisuals = false,
+			forceSeek = false,
 		) => {
 			const nowMs = performance.now();
 			const nextPlayheads: PlayheadTuple | null = updatePlayheads
@@ -729,27 +780,36 @@ function App() {
 				if (localTime < trimStartSec) {
 					if (!video.paused) video.pause();
 					if (video.playbackRate !== 1) video.playbackRate = 1;
-					seekVideoSafely(video, trimStartSec, 0.02);
+					seekVideoSafely(video, trimStartSec, 0.02, forceSeek);
 					if (nextPlayheads) nextPlayheads[slot] = trimStartSec;
 				} else if (localTime >= track.trimEndSec) {
 					if (!video.paused) video.pause();
 					if (video.playbackRate !== 1) video.playbackRate = 1;
-					seekVideoSafely(video, track.trimEndSec, 0.05);
+					seekVideoSafely(video, track.trimEndSec, 0.05, forceSeek);
 					if (nextPlayheads) nextPlayheads[slot] = track.trimEndSec;
 				} else {
 					if (shouldPlay) {
-						const nextSeekMs = syncVideoPlayback(video, localTime, {
-							allowRateAdjust: usesBufferAudio,
-							lastSeekAtMs:
-								lastVideoSeekMsRef.current.get(slot) ??
-								Number.NEGATIVE_INFINITY,
-							nowMs,
-						});
-						lastVideoSeekMsRef.current.set(slot, nextSeekMs);
+						if (forceSeek) {
+							if (video.playbackRate !== 1) video.playbackRate = 1;
+							const didSeek = seekVideoSafely(video, localTime, 0.02, true);
+							if (video.paused) {
+								void Promise.resolve(video.play()).catch(() => undefined);
+							}
+							if (didSeek) lastVideoSeekMsRef.current.set(slot, nowMs);
+						} else {
+							const nextSeekMs = syncVideoPlayback(video, localTime, {
+								allowRateAdjust: usesBufferAudio,
+								lastSeekAtMs:
+									lastVideoSeekMsRef.current.get(slot) ??
+									Number.NEGATIVE_INFINITY,
+								nowMs,
+							});
+							lastVideoSeekMsRef.current.set(slot, nextSeekMs);
+						}
 					} else {
 						if (!video.paused) video.pause();
 						if (video.playbackRate !== 1) video.playbackRate = 1;
-						seekVideoSafely(video, localTime, 0.03);
+						seekVideoSafely(video, localTime, 0.03, forceSeek);
 					}
 					if (nextPlayheads) nextPlayheads[slot] = localTime;
 				}
@@ -991,7 +1051,8 @@ function App() {
 						}
 						masterTimeRef.current = 0;
 						setMasterTime(0);
-						syncVideosToMaster(0, true, null, true, useAudioClock);
+						lastVideoSeekMsRef.current.clear();
+						syncVideosToMaster(0, true, null, true, useAudioClock, true);
 					} else {
 						masterTimeRef.current = currentDuration;
 						setMasterTime(currentDuration);
@@ -1202,7 +1263,8 @@ function App() {
 								metronomeRef.current?.reanchor(nextAnchor, 0);
 							}
 						}
-						video.currentTime = latestStart;
+						lastVideoSeekMsRef.current.delete(soloSlot);
+						seekVideoSafely(video, latestStart, 0.02, true);
 						video.playbackRate = 1;
 						void video.play().catch(() => undefined);
 						setPlayheads((prev) => {
@@ -1329,7 +1391,11 @@ function App() {
 	}, []);
 
 	const handleTapTempo = useCallback(() => {
-		if (settingsRef.current.metronomeSync && tracksRef.current.some(Boolean)) {
+		if (
+			isBusyRecording ||
+			isCalibrating ||
+			(settingsRef.current.metronomeSync && tracksRef.current.some(Boolean))
+		) {
 			return;
 		}
 		const now = performance.now();
@@ -1341,10 +1407,10 @@ function App() {
 		if (bpm !== null) {
 			setSettings((prev) => ({ ...prev, bpm }));
 		}
-	}, []);
+	}, [isBusyRecording, isCalibrating]);
 
 	const handleTogglePracticeClick = useCallback(() => {
-		if (capture.phase !== "idle" || isCalibrating) return;
+		if (isStudioBusy) return;
 		if (practiceClickActive) {
 			setPracticeClickActive(false);
 			metronomeRef.current?.stop();
@@ -1361,11 +1427,10 @@ function App() {
 			onBeat: flashBeatLed,
 		});
 	}, [
-		capture.phase,
 		ensurePlaybackAudioContext,
 		flashBeatLed,
 		getMetronome,
-		isCalibrating,
+		isStudioBusy,
 		practiceClickActive,
 		stopAllTransport,
 	]);
@@ -1374,17 +1439,10 @@ function App() {
 		(slot: SlotIndex, element: HTMLVideoElement | null) => {
 			if (element) {
 				videoRefs.current.set(slot, element);
+				element.muted = true;
 				const track = tracksRef.current[slot];
-				if (track) {
-					element.muted = true;
-					const startSec = getTrackStartSec(track);
-					const initialLocal = Math.min(
-						track.trimEndSec,
-						Math.max(
-							startSec,
-							getTrackVideoTime(0, track.syncOffsetMs, startSec),
-						),
-					);
+				if (track && element.getAttribute("src") === track.url) {
+					const initialLocal = getInitialTrackTime(track);
 					if (
 						Number.isFinite(initialLocal) &&
 						Math.abs(element.currentTime - initialLocal) > 0.02
@@ -1455,19 +1513,19 @@ function App() {
 
 	const handleStartRecord = useCallback(
 		(slot: SlotIndex) => {
-			if (
-				capture.phase !== "idle" ||
-				exportProgress !== null ||
-				isCalibrating
-			) {
-				return;
-			}
+			if (isStudioBusy) return;
 			setErrorMessage(null);
 			stopAllTransport();
 			resumePlaybackAudio();
 
 			const sessionId = ++captureSessionRef.current;
 			const syncLocked = settingsRef.current.metronomeSync;
+			setCapture({
+				slot,
+				phase: "preparing",
+				countInRemaining: 0,
+				elapsedSec: 0,
+			});
 
 			void (async () => {
 				try {
@@ -1831,15 +1889,13 @@ function App() {
 		[
 			bindFallbackVideoAudio,
 			cancelPendingSave,
-			capture.phase,
 			decodeTrackBlob,
 			ensurePlaybackAudioContext,
 			ensureTracksDecoded,
-			exportProgress,
 			failCapture,
 			flashBeatLed,
 			getMetronome,
-			isCalibrating,
+			isStudioBusy,
 			pauseAllVideos,
 			refreshDevices,
 			resumePlaybackAudio,
@@ -1859,43 +1915,27 @@ function App() {
 
 	const handleToggleSolo = useCallback(
 		(slot: SlotIndex) => {
-			if (
-				capture.phase !== "idle" ||
-				exportProgress !== null ||
-				isCalibrating
-			) {
-				return;
-			}
+			if (isStudioBusy) return;
 			if (!tracksRef.current[slot]) return;
 			resumePlaybackAudio();
 			setPracticeClickActive(false);
 			setIsPlayingAll(false);
 			setSoloSlot((prev) => (prev === slot ? null : slot));
 		},
-		[capture.phase, exportProgress, isCalibrating, resumePlaybackAudio],
+		[isStudioBusy, resumePlaybackAudio],
 	);
 
 	const handleTogglePlayAll = useCallback(() => {
-		if (capture.phase !== "idle" || exportProgress !== null || isCalibrating) {
-			return;
-		}
+		if (isStudioBusy) return;
 		if (recordedTracks.length === 0) return;
 		resumePlaybackAudio();
 		setPracticeClickActive(false);
 		setSoloSlot(null);
 		setIsPlayingAll((prev) => !prev);
-	}, [
-		capture.phase,
-		exportProgress,
-		isCalibrating,
-		recordedTracks.length,
-		resumePlaybackAudio,
-	]);
+	}, [isStudioBusy, recordedTracks.length, resumePlaybackAudio]);
 
 	const handleRestart = useCallback(() => {
-		if (capture.phase !== "idle" || exportProgress !== null || isCalibrating) {
-			return;
-		}
+		if (isStudioBusy) return;
 		lastVideoSeekMsRef.current.clear();
 		setSoloSlot(null);
 		masterTimeRef.current = 0;
@@ -1934,30 +1974,22 @@ function App() {
 			) {
 				metronomeRef.current?.reanchor(nextAnchor, 0);
 			}
-			syncVideosToMaster(0, true, null, true, true);
+			syncVideosToMaster(0, true, null, true, true, true);
 			return;
 		}
 
 		playAnchorMsRef.current = performance.now();
-		syncVideosToMaster(0, isPlayingAll);
+		syncVideosToMaster(0, isPlayingAll, null, true, false, isPlayingAll);
 	}, [
-		capture.phase,
-		exportProgress,
-		isCalibrating,
 		isPlayingAll,
+		isStudioBusy,
 		scheduleSlotBufferPlayback,
 		syncVideosToMaster,
 	]);
 
 	const handleSeek = useCallback(
 		(timeSec: number) => {
-			if (
-				capture.phase !== "idle" ||
-				exportProgress !== null ||
-				isCalibrating
-			) {
-				return;
-			}
+			if (isStudioBusy) return;
 			const clamped = Math.min(masterDuration, Math.max(0, timeSec));
 			lastVideoSeekMsRef.current.clear();
 			masterTimeRef.current = clamped;
@@ -1969,20 +2001,11 @@ function App() {
 			setSoloSlot(null);
 			syncVideosToMaster(clamped, false);
 		},
-		[
-			capture.phase,
-			exportProgress,
-			isCalibrating,
-			isPlayingAll,
-			masterDuration,
-			syncVideosToMaster,
-		],
+		[isPlayingAll, isStudioBusy, masterDuration, syncVideosToMaster],
 	);
 
 	const handleCalibrateSync = useCallback(() => {
-		if (capture.phase !== "idle" || exportProgress !== null || isCalibrating) {
-			return;
-		}
+		if (isStudioBusy) return;
 		const audioCtx = ensurePlaybackAudioContext();
 		if (!audioCtx) {
 			setCalibrationError("Web Audio API is unavailable for sync calibration.");
@@ -2014,13 +2037,7 @@ function App() {
 				calibrationAbortRef.current = null;
 				setIsCalibrating(false);
 			});
-	}, [
-		capture.phase,
-		ensurePlaybackAudioContext,
-		exportProgress,
-		isCalibrating,
-		stopAllTransport,
-	]);
+	}, [ensurePlaybackAudioContext, isStudioBusy, stopAllTransport]);
 
 	const handlePatchTrack = useCallback((slot: SlotIndex, patch: TrackPatch) => {
 		pendingSaveSlotsRef.current.add(slot);
@@ -2039,14 +2056,9 @@ function App() {
 
 	const handleDeleteSlot = useCallback(
 		(slot: SlotIndex) => {
-			if (
-				capture.phase !== "idle" ||
-				exportProgress !== null ||
-				isCalibrating
-			) {
-				return;
-			}
+			if (isStudioBusy) return;
 			if (soloSlot === slot) setSoloSlot(null);
+			stopSlotBufferPlayback(slot);
 			cancelPendingSave(slot);
 			setTracks((prev) => {
 				if (!prev[slot]) return prev;
@@ -2061,7 +2073,7 @@ function App() {
 			});
 			void deleteTrack(slot).catch(() => undefined);
 		},
-		[cancelPendingSave, capture.phase, exportProgress, isCalibrating, soloSlot],
+		[cancelPendingSave, isStudioBusy, soloSlot, stopSlotBufferPlayback],
 	);
 
 	const handleDownloadSlot = useCallback((slot: SlotIndex) => {
@@ -2073,9 +2085,7 @@ function App() {
 	}, []);
 
 	const handleClearAll = useCallback(() => {
-		if (capture.phase !== "idle" || exportProgress !== null || isCalibrating) {
-			return;
-		}
+		if (isStudioBusy) return;
 		stopAllTransport();
 		cancelPendingSave();
 		setTracks(EMPTY_TRACKS);
@@ -2083,23 +2093,11 @@ function App() {
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
 		void clearTracks().catch(() => undefined);
-	}, [
-		cancelPendingSave,
-		capture.phase,
-		exportProgress,
-		isCalibrating,
-		stopAllTransport,
-	]);
+	}, [cancelPendingSave, isStudioBusy, stopAllTransport]);
 
 	const startExport = useCallback(
 		(kind: ExportKind) => {
-			if (
-				capture.phase !== "idle" ||
-				exportProgress !== null ||
-				isCalibrating
-			) {
-				return;
-			}
+			if (isStudioBusy) return;
 			if (recordedTracks.length === 0) return;
 
 			stopAllTransport();
@@ -2133,13 +2131,7 @@ function App() {
 					setExportState(null);
 				});
 		},
-		[
-			capture.phase,
-			exportProgress,
-			isCalibrating,
-			recordedTracks.length,
-			stopAllTransport,
-		],
+		[isStudioBusy, recordedTracks.length, stopAllTransport],
 	);
 
 	const handleExportVideo = useCallback(
@@ -2175,6 +2167,9 @@ function App() {
 				? `Rendering audio mix (${pct}%)...`
 				: `Rendering 2x2 video (${pct}%) — keep tab visible`;
 		}
+		if (capture.phase === "preparing") {
+			return "Starting camera & mic...";
+		}
 		if (capture.phase === "count-in") {
 			return `Count-in: ${SLOT_ACCENTS[capture.slot ?? 0].label}...`;
 		}
@@ -2203,10 +2198,6 @@ function App() {
 		soloSlot,
 		recordedTracks.length,
 	]);
-
-	const isBusyRecording = capture.phase !== "idle";
-	const disableTileActions =
-		isBusyRecording || exportProgress !== null || isCalibrating;
 
 	return (
 		<div className="studio-shell">
@@ -2253,7 +2244,7 @@ function App() {
 							isPlayAllActive={isPlayingAll}
 							currentTimeSec={playheads[slot]}
 							mirrorPreview={settings.mirrorPreview}
-							disableActions={disableTileActions}
+							disableActions={isStudioBusy}
 							onStartRecord={handleStartRecord}
 							onStopRecord={handleStopRecord}
 							onCancelCountIn={abortCapture}
@@ -2271,7 +2262,7 @@ function App() {
 			<TransportBar
 				recordedCount={recordedTracks.length}
 				isPlayingAll={isPlayingAll}
-				isBusyRecording={disableTileActions}
+				isBusyRecording={isStudioBusy}
 				masterTime={masterTime}
 				masterDuration={masterDuration}
 				loopPlayback={settings.loopPlayback}

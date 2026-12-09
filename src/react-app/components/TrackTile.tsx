@@ -39,7 +39,7 @@ import {
 export interface TrackTileProps {
 	slot: SlotIndex;
 	track: TrackItem | null;
-	recordingPhase: "idle" | "count-in" | "recording";
+	recordingPhase: "idle" | "preparing" | "count-in" | "recording";
 	countInRemaining: number;
 	recordingElapsedSec: number;
 	referenceDurationSec: number;
@@ -176,6 +176,19 @@ export function TrackTile({
 							muted
 							playsInline
 						/>
+
+						{recordingPhase === "preparing" && (
+							<div className="count-in-overlay">
+								<span className="count-in-label">Starting camera…</span>
+								<button
+									type="button"
+									className="ghost-btn compact"
+									onClick={onCancelCountIn}
+								>
+									Cancel
+								</button>
+							</div>
+						)}
 
 						{recordingPhase === "count-in" && (
 							<div className="count-in-overlay">

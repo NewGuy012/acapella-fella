@@ -440,14 +440,15 @@ export function shouldSkipDriftSeek(
 	return video.seeking || video.readyState < HAVE_FUTURE_DATA;
 }
 
-/** Seeks a video only when metadata is loaded, not currently seeking, and drift exceeds thresholdSec. */
+/** Seeks a video only when metadata is loaded, not currently seeking (unless forced), and drift exceeds thresholdSec. */
 export function seekVideoSafely(
 	video: Pick<SyncableVideoLike, "seeking" | "readyState" | "currentTime">,
 	targetTimeSec: number,
 	thresholdSec: number,
+	force = false,
 ): boolean {
 	if (
-		!video.seeking &&
+		(force || !video.seeking) &&
 		video.readyState >= HAVE_METADATA &&
 		Number.isFinite(targetTimeSec) &&
 		Math.abs(video.currentTime - targetTimeSec) > thresholdSec
