@@ -48,12 +48,12 @@ describe("media helpers", () => {
 			echoCancellation: true,
 			noiseSuppression: true,
 			autoGainControl: true,
-			deviceId: { exact: "mic-3" },
+			deviceId: { ideal: "mic-3" },
 		});
 		expect(speakerSafe.video).toEqual({
 			width: { ideal: 1280 },
 			height: { ideal: 720 },
-			deviceId: { exact: "cam-2" },
+			deviceId: { ideal: "cam-2" },
 		});
 	});
 });

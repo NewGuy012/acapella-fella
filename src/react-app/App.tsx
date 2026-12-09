@@ -40,6 +40,7 @@ import {
 	DEFAULT_SETTINGS,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
+	TIME_SIGNATURES,
 	type SlotIndex,
 	type StudioSettings,
 	type TrackItem,
@@ -102,6 +103,12 @@ function toFriendlyMediaError(error: unknown): string {
 		if (error.name === "NotReadableError" || error.name === "TrackStartError") {
 			return "Your camera or microphone is already in use by another app.";
 		}
+		if (
+			error.name === "OverconstrainedError" ||
+			error.name === "ConstraintNotSatisfiedError"
+		) {
+			return "The selected camera or microphone is unavailable. Check Audio / Cam settings.";
+		}
 	}
 	return error instanceof Error
 		? error.message
@@ -146,10 +153,66 @@ function App() {
 	const beatFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const tapTimestampsRef = useRef<number[]>([]);
 	const masterTimeRef = useRef(0);
+	const playAnchorMsRef = useRef(0);
 	const exportAbortRef = useRef<AbortController | null>(null);
+	const prevUrlsRef = useRef<(string | null)[]>([null, null, null, null]);
+	const pendingSaveSlotsRef = useRef<Set<SlotIndex>>(new Set());
+	const pendingSaveRecordsRef = useRef<Map<SlotIndex, TrackRecord>>(new Map());
+	const saveTimersRef = useRef<Map<SlotIndex, ReturnType<typeof setTimeout>>>(
+		new Map(),
+	);
+
+	const cancelPendingSave = useCallback((slot?: SlotIndex) => {
+		if (slot === undefined) {
+			pendingSaveSlotsRef.current.clear();
+			pendingSaveRecordsRef.current.clear();
+			for (const timer of saveTimersRef.current.values()) {
+				clearTimeout(timer);
+			}
+			saveTimersRef.current.clear();
+			return;
+		}
+		pendingSaveSlotsRef.current.delete(slot);
+		pendingSaveRecordsRef.current.delete(slot);
+		const timer = saveTimersRef.current.get(slot);
+		if (timer !== undefined) {
+			clearTimeout(timer);
+			saveTimersRef.current.delete(slot);
+		}
+	}, []);
 
 	useEffect(() => {
 		tracksRef.current = tracks;
+	}, [tracks]);
+
+	useEffect(() => {
+		const prevUrls = prevUrlsRef.current;
+		for (const slot of SLOT_INDICES) {
+			const track = tracks[slot];
+			const nextUrl = track?.url ?? null;
+			const prevUrl = prevUrls[slot];
+			if (prevUrl && prevUrl !== nextUrl) {
+				URL.revokeObjectURL(prevUrl);
+			}
+			prevUrls[slot] = nextUrl;
+
+			if (pendingSaveSlotsRef.current.has(slot)) {
+				pendingSaveSlotsRef.current.delete(slot);
+				if (track) {
+					const { url: _unusedUrl, ...recordOnly } = track;
+					pendingSaveRecordsRef.current.set(slot, recordOnly);
+					const existingTimer = saveTimersRef.current.get(slot);
+					if (existingTimer !== undefined) clearTimeout(existingTimer);
+					const timer = setTimeout(() => {
+						saveTimersRef.current.delete(slot);
+						const record = pendingSaveRecordsRef.current.get(slot);
+						pendingSaveRecordsRef.current.delete(slot);
+						if (record) void saveTrack(record).catch(() => undefined);
+					}, 250);
+					saveTimersRef.current.set(slot, timer);
+				}
+			}
+		}
 	}, [tracks]);
 
 	useEffect(() => {
@@ -164,7 +227,12 @@ function App() {
 				if (cancelled) return;
 				const nextSlots: TrackSlots = [null, null, null, null];
 				for (const rec of savedTracks) {
-					if (rec.id >= 0 && rec.id <= 3 && rec.blob instanceof Blob) {
+					if (
+						Number.isInteger(rec.id) &&
+						rec.id >= 0 &&
+						rec.id <= 3 &&
+						rec.blob instanceof Blob
+					) {
 						const safeDuration = Math.max(0.1, rec.durationSec || 0.1);
 						const normalized: TrackItem = {
 							...rec,
@@ -188,7 +256,15 @@ function App() {
 				setSettings((prev) => ({
 					...prev,
 					...savedSettings,
-					bpm: clampBpm(savedSettings.bpm ?? prev.bpm),
+					bpm:
+						typeof savedSettings.bpm === "number"
+							? clampBpm(savedSettings.bpm)
+							: prev.bpm,
+					timeSignature:
+						savedSettings.timeSignature &&
+						TIME_SIGNATURES.includes(savedSettings.timeSignature)
+							? savedSettings.timeSignature
+							: prev.timeSignature,
 				}));
 				setHydrated(true);
 			})
@@ -250,12 +326,22 @@ function App() {
 	useEffect(() => {
 		const sessionRef = captureSessionRef;
 		const slotFxMap = slotFxMapRef.current;
+		const saveTimers = saveTimersRef.current;
+		const pendingRecords = pendingSaveRecordsRef.current;
 		return () => {
 			sessionRef.current++;
 			exportAbortRef.current?.abort();
 			if (beatFlashTimerRef.current !== null) {
 				clearTimeout(beatFlashTimerRef.current);
 			}
+			for (const timer of saveTimers.values()) {
+				clearTimeout(timer);
+			}
+			saveTimers.clear();
+			for (const record of pendingRecords.values()) {
+				void saveTrack(record).catch(() => undefined);
+			}
+			pendingRecords.clear();
 			if (recorderRef.current && recorderRef.current.state !== "inactive") {
 				recorderRef.current.stop();
 			}
@@ -394,7 +480,7 @@ function App() {
 			setMasterTime(0);
 		}
 
-		let anchorMs = performance.now() - startCursor * 1000;
+		playAnchorMsRef.current = performance.now() - startCursor * 1000;
 		let lastUiMs = 0;
 		let rafId = 0;
 
@@ -419,10 +505,10 @@ function App() {
 				return;
 			}
 
-			const elapsed = (nowMs - anchorMs) / 1000;
+			const elapsed = (nowMs - playAnchorMsRef.current) / 1000;
 			if (elapsed >= currentDuration) {
 				if (settingsRef.current.loopPlayback) {
-					anchorMs = nowMs;
+					playAnchorMsRef.current = nowMs;
 					masterTimeRef.current = 0;
 					setMasterTime(0);
 					syncVideosToMaster(0, true);
@@ -695,7 +781,12 @@ function App() {
 		if (recorderRef.current && recorderRef.current.state !== "inactive") {
 			recorderRef.current.ondataavailable = null;
 			recorderRef.current.onstop = null;
-			recorderRef.current.stop();
+			recorderRef.current.onerror = null;
+			try {
+				recorderRef.current.stop();
+			} catch {
+				// Ignore recorder state errors while tearing down an aborted session.
+			}
 		}
 		recorderRef.current = null;
 		stopMediaStream(liveStreamRef.current);
@@ -706,6 +797,15 @@ function App() {
 		pauseAllVideos();
 		setCapture(IDLE_CAPTURE);
 	}, [pauseAllVideos]);
+
+	const failCapture = useCallback(
+		(sessionId: number, error: unknown) => {
+			if (captureSessionRef.current !== sessionId) return;
+			abortCapture();
+			setErrorMessage(toFriendlyMediaError(error));
+		},
+		[abortCapture],
+	);
 
 	const handleStartRecord = useCallback(
 		(slot: SlotIndex) => {
@@ -756,6 +856,14 @@ function App() {
 						if (event.data.size > 0) chunks.push(event.data);
 					};
 
+					recorder.onerror = () => {
+						cancelAnimationFrame(overdubRaf);
+						failCapture(
+							sessionId,
+							new Error("Recording failed unexpectedly. Please try again."),
+						);
+					};
+
 					recorder.onstop = () => {
 						cancelAnimationFrame(overdubRaf);
 						metronomeRef.current?.stop();
@@ -801,10 +909,9 @@ function App() {
 								url: URL.createObjectURL(blob),
 							};
 
+							cancelPendingSave(slot);
 							setTracks((prev) => {
 								const next: TrackSlots = [...prev];
-								const old = next[slot];
-								if (old) URL.revokeObjectURL(old.url);
 								next[slot] = nextItem;
 								return next;
 							});
@@ -849,8 +956,18 @@ function App() {
 						},
 						onCountInComplete: () => {
 							if (captureSessionRef.current !== sessionId) return;
+							try {
+								if (stream.getTracks().every((t) => t.readyState === "ended")) {
+									throw new Error(
+										"Camera or microphone disconnected before recording started.",
+									);
+								}
+								recorder.start(250);
+							} catch (err) {
+								failCapture(sessionId, err);
+								return;
+							}
 							recordStartMs = performance.now();
-							recorder.start(250);
 							setCapture({
 								slot,
 								phase: "recording",
@@ -890,18 +1007,15 @@ function App() {
 						},
 					});
 				} catch (err) {
-					if (captureSessionRef.current === sessionId) {
-						stopMediaStream(liveStreamRef.current);
-						liveStreamRef.current = null;
-						setCapture(IDLE_CAPTURE);
-						setErrorMessage(toFriendlyMediaError(err));
-					}
+					failCapture(sessionId, err);
 				}
 			})();
 		},
 		[
+			cancelPendingSave,
 			capture.phase,
 			exportProgress,
+			failCapture,
 			flashBeatLed,
 			getMetronome,
 			pauseAllVideos,
@@ -947,6 +1061,8 @@ function App() {
 
 	const handleRestart = useCallback(() => {
 		if (capture.phase !== "idle" || exportProgress !== null) return;
+		setSoloSlot(null);
+		playAnchorMsRef.current = performance.now();
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		syncVideosToMaster(0, isPlayingAll);
@@ -976,19 +1092,16 @@ function App() {
 	);
 
 	const handlePatchTrack = useCallback((slot: SlotIndex, patch: TrackPatch) => {
+		pendingSaveSlotsRef.current.add(slot);
 		setTracks((prev) => {
 			const existing = prev[slot];
 			if (!existing) return prev;
-			const updated: TrackItem = {
+			const next: TrackSlots = [...prev];
+			next[slot] = {
 				...existing,
 				...patch,
 				effects: patch.effects ? clampEffects(patch.effects) : existing.effects,
 			};
-			const next: TrackSlots = [...prev];
-			next[slot] = updated;
-
-			const { url: _unusedUrl, ...recordOnly } = updated;
-			void saveTrack(recordOnly).catch(() => undefined);
 			return next;
 		});
 	}, []);
@@ -997,10 +1110,9 @@ function App() {
 		(slot: SlotIndex) => {
 			if (capture.phase !== "idle" || exportProgress !== null) return;
 			if (soloSlot === slot) setSoloSlot(null);
+			cancelPendingSave(slot);
 			setTracks((prev) => {
-				const existing = prev[slot];
-				if (!existing) return prev;
-				URL.revokeObjectURL(existing.url);
+				if (!prev[slot]) return prev;
 				const next: TrackSlots = [...prev];
 				next[slot] = null;
 				return next;
@@ -1012,7 +1124,7 @@ function App() {
 			});
 			void deleteTrack(slot).catch(() => undefined);
 		},
-		[capture.phase, exportProgress, soloSlot],
+		[cancelPendingSave, capture.phase, exportProgress, soloSlot],
 	);
 
 	const handleDownloadSlot = useCallback((slot: SlotIndex) => {
@@ -1026,15 +1138,13 @@ function App() {
 	const handleClearAll = useCallback(() => {
 		if (capture.phase !== "idle" || exportProgress !== null) return;
 		stopAllTransport();
-		setTracks((prev) => {
-			revokeTrackUrls(prev);
-			return EMPTY_TRACKS;
-		});
+		cancelPendingSave();
+		setTracks(EMPTY_TRACKS);
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
 		void clearTracks().catch(() => undefined);
-	}, [capture.phase, exportProgress, stopAllTransport]);
+	}, [cancelPendingSave, capture.phase, exportProgress, stopAllTransport]);
 
 	const handleExportGrid = useCallback(() => {
 		if (capture.phase !== "idle" || exportProgress !== null) return;

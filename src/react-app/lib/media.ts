@@ -46,7 +46,7 @@ export function buildMediaConstraints(options: {
 		width: { ideal: 1280 },
 		height: { ideal: 720 },
 		...(options.videoDeviceId
-			? { deviceId: { exact: options.videoDeviceId } }
+			? { deviceId: { ideal: options.videoDeviceId } }
 			: { facingMode: "user" }),
 	};
 
@@ -56,7 +56,7 @@ export function buildMediaConstraints(options: {
 		noiseSuppression: processing,
 		autoGainControl: processing,
 		...(options.audioDeviceId
-			? { deviceId: { exact: options.audioDeviceId } }
+			? { deviceId: { ideal: options.audioDeviceId } }
 			: {}),
 	};
 

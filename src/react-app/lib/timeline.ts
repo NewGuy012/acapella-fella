@@ -17,6 +17,7 @@ export function getBeatsPerBar(signature: TimeSignature): number {
 		case "6/8":
 			return 6;
 		case "4/4":
+		default:
 			return 4;
 	}
 }

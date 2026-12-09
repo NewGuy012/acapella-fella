@@ -58,6 +58,8 @@ export interface StudioSettings {
 
 export const SLOT_INDICES: readonly SlotIndex[] = [0, 1, 2, 3];
 
+export const TIME_SIGNATURES: readonly TimeSignature[] = ["4/4", "3/4", "6/8"];
+
 export const SLOT_ACCENTS: readonly TrackAccent[] = [
 	{
 		index: 0,

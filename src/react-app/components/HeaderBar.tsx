@@ -5,6 +5,7 @@ import {
 	MAX_BPM,
 	MIN_BPM,
 	type StudioSettings,
+	TIME_SIGNATURES,
 	type TimeSignature,
 } from "../lib/types.ts";
 import {
@@ -32,8 +33,6 @@ export interface HeaderBarProps {
 	onRefreshDevices: () => void;
 }
 
-const TIME_SIGNATURES: readonly TimeSignature[] = ["4/4", "3/4", "6/8"];
-
 /** Sticky studio header bar plus scrollable metronome and overdub controls bar. */
 export function HeaderBar({
 	settings,
@@ -54,6 +53,7 @@ export function HeaderBar({
 }: HeaderBarProps) {
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [confirmClear, setConfirmClear] = useState(false);
+	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -99,6 +99,23 @@ export function HeaderBar({
 		}
 		setConfirmClear(false);
 		onClearAll();
+	};
+
+	const commitBpmDraft = () => {
+		if (bpmDraft === null) return;
+		const trimmed = bpmDraft.trim();
+		if (trimmed !== "") {
+			const parsed = Number(trimmed);
+			if (Number.isFinite(parsed)) {
+				onUpdateSettings({ bpm: clampBpm(parsed) });
+			}
+		}
+		setBpmDraft(null);
+	};
+
+	const stepBpm = (delta: number) => {
+		setBpmDraft(null);
+		onUpdateSettings({ bpm: clampBpm(settings.bpm + delta) });
 	};
 
 	return (
@@ -281,9 +298,7 @@ export function HeaderBar({
 							<button
 								type="button"
 								className="icon-step-btn"
-								onClick={() =>
-									onUpdateSettings({ bpm: clampBpm(settings.bpm - 1) })
-								}
+								onClick={() => stepBpm(-1)}
 								aria-label="Decrease BPM"
 							>
 								-
@@ -294,12 +309,31 @@ export function HeaderBar({
 									className="bpm-input"
 									min={MIN_BPM}
 									max={MAX_BPM}
-									value={settings.bpm}
+									value={bpmDraft ?? String(settings.bpm)}
 									aria-label="Tempo BPM"
 									onChange={(event) => {
-										const parsed = Number(event.target.value);
-										if (!Number.isNaN(parsed)) {
-											onUpdateSettings({ bpm: clampBpm(parsed) });
+										const raw = event.target.value;
+										setBpmDraft(raw);
+										const trimmed = raw.trim();
+										if (trimmed !== "") {
+											const parsed = Number(trimmed);
+											if (
+												Number.isFinite(parsed) &&
+												parsed >= MIN_BPM &&
+												parsed <= MAX_BPM
+											) {
+												onUpdateSettings({ bpm: Math.round(parsed) });
+											}
+										}
+									}}
+									onBlur={commitBpmDraft}
+									onKeyDown={(event) => {
+										if (event.key === "Enter") {
+											commitBpmDraft();
+											event.currentTarget.blur();
+										} else if (event.key === "Escape") {
+											setBpmDraft(null);
+											event.currentTarget.blur();
 										}
 									}}
 								/>
@@ -308,9 +342,7 @@ export function HeaderBar({
 							<button
 								type="button"
 								className="icon-step-btn"
-								onClick={() =>
-									onUpdateSettings({ bpm: clampBpm(settings.bpm + 1) })
-								}
+								onClick={() => stepBpm(1)}
 								aria-label="Increase BPM"
 							>
 								+
@@ -320,7 +352,10 @@ export function HeaderBar({
 						<button
 							type="button"
 							className="ghost-btn compact"
-							onClick={onTapTempo}
+							onClick={() => {
+								setBpmDraft(null);
+								onTapTempo();
+							}}
 							title="Tap repeatedly to set BPM"
 						>
 							Tap
