@@ -23,9 +23,11 @@
 ---
 
 > [!IMPORTANT]
-> **100% Local-Only Storage:** Everything runs in your browser with no accounts, cloud sync, or server uploads. Recorded clips stay in memory only until page refresh—download individual clips or click **Export** to save copies—while studio settings persist locally in IndexedDB.
+> **100% Local-Only Storage:** Everything runs in your browser with no accounts, cloud sync, or server uploads. Unsaved scratchpad takes reset on page refresh unless you click **Save** (storing multi-track projects locally in OPFS + IndexedDB) or export a **`.acapella.zip`** backup archive that survives full browser data resets.
 
 ## Features
+
+- **Local Projects & `.acapella.zip` Backups**: Save, load, rename, duplicate, delete, and switch between multi-track SATB projects (including clips, trims, sync offsets, volumes, mutes, vocal FX, and tempo/layout settings) via the **Projects** sidebar, plus export/import portable `.acapella.zip` archives.
 
 - **2x2 SATB Vocal Grid & Layout**: Record up to 4 vocal parts (Soprano, Alto, Tenor, Bass) with configurable aspect ratio (`16:9` / `4:3` / `1:1` / `9:16`), resolution (`480p` / `720p` / `1080p`), track colors (`Part Colors` / `Custom Color` / `None`), and a `50%–200%` stage zoom control.
 - **Count-In & Toggleable Overdub**: 1-bar visual/audio count-in before recording, plus an option to hear existing tracks while recording new layers.
