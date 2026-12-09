@@ -40,8 +40,9 @@ export class MetronomeEngine {
 		this.stop();
 
 		const ctx = this.ensureContext();
+		if (!ctx) return;
 		if (ctx.state === "suspended") {
-			void ctx.resume();
+			void ctx.resume().catch(() => undefined);
 		}
 
 		this.bpm = clampBpm(options.bpm);
@@ -94,14 +95,19 @@ export class MetronomeEngine {
 	dispose(): void {
 		this.stop();
 		if (this.audioCtx) {
-			void this.audioCtx.close();
+			void this.audioCtx.close().catch(() => undefined);
 			this.audioCtx = null;
 		}
 	}
 
-	private ensureContext(): AudioContext {
+	private ensureContext(): AudioContext | null {
+		if (typeof AudioContext === "undefined") return null;
 		if (!this.audioCtx || this.audioCtx.state === "closed") {
-			this.audioCtx = new AudioContext();
+			try {
+				this.audioCtx = new AudioContext();
+			} catch {
+				return null;
+			}
 		}
 		return this.audioCtx;
 	}
@@ -109,10 +115,19 @@ export class MetronomeEngine {
 	private tickScheduler(): void {
 		if (!this.running || !this.audioCtx) return;
 
+		const now = this.audioCtx.currentTime;
+		const beatSec = getBeatIntervalSec(this.bpm);
+		if (now - this.nextNoteTime > beatSec) {
+			// Skip overdue beats after background-tab throttling so resuming doesn't burst clicks.
+			const skippedBeats = Math.floor((now - this.nextNoteTime) / beatSec);
+			this.nextNoteTime += skippedBeats * beatSec;
+			this.beatCounter += skippedBeats;
+		}
+
 		const lookaheadSec = 0.1;
-		while (this.nextNoteTime < this.audioCtx.currentTime + lookaheadSec) {
+		while (this.nextNoteTime < now + lookaheadSec) {
 			this.scheduleCurrentBeat(this.nextNoteTime);
-			this.nextNoteTime += getBeatIntervalSec(this.bpm);
+			this.nextNoteTime += beatSec;
 			this.beatCounter++;
 		}
 	}

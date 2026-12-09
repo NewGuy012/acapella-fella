@@ -352,7 +352,7 @@ function App() {
 			}
 			slotFxMap.clear();
 			if (playbackAudioCtxRef.current) {
-				void playbackAudioCtxRef.current.close();
+				void playbackAudioCtxRef.current.close().catch(() => undefined);
 				playbackAudioCtxRef.current = null;
 			}
 			revokeTrackUrls(tracksRef.current);

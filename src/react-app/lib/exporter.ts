@@ -1,5 +1,5 @@
 import { createTrackFxChain, type TrackFxNodeGraph } from "./effects.ts";
-import { pickRecorderMimeType } from "./media.ts";
+import { extensionForMimeType, pickRecorderMimeType } from "./media.ts";
 import { getMasterDuration, getTrackVideoTime } from "./timeline.ts";
 import { SLOT_ACCENTS, type SlotIndex, type TrackItem } from "./types.ts";
 
@@ -24,7 +24,14 @@ const CELL_GAP = 14;
 const CELL_WIDTH = (EXPORT_WIDTH - OUTER_PAD * 2 - CELL_GAP) / 2;
 const CELL_HEIGHT = (EXPORT_HEIGHT - OUTER_PAD * 2 - CELL_GAP) / 2;
 
-function loadExportVideo(url: string): Promise<HTMLVideoElement> {
+function loadExportVideo(
+	url: string,
+	signal?: AbortSignal,
+): Promise<HTMLVideoElement> {
+	if (signal?.aborted) {
+		return Promise.reject(new DOMException("Export cancelled", "AbortError"));
+	}
+
 	return new Promise((resolve, reject) => {
 		const video = document.createElement("video");
 		video.src = url;
@@ -34,9 +41,39 @@ function loadExportVideo(url: string): Promise<HTMLVideoElement> {
 		video.muted = false;
 		video.volume = 1;
 
-		video.oncanplay = () => resolve(video);
+		let settled = false;
+		const cleanup = () => {
+			clearTimeout(timeoutId);
+			signal?.removeEventListener("abort", onAbort);
+			video.oncanplay = null;
+			video.onerror = null;
+		};
+
+		const fail = (error: Error) => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			video.removeAttribute("src");
+			video.load();
+			reject(error);
+		};
+
+		const onAbort = () =>
+			fail(new DOMException("Export cancelled", "AbortError"));
+		const timeoutId = setTimeout(
+			() => fail(new Error("Timed out decoding track video for export.")),
+			15_000,
+		);
+
+		signal?.addEventListener("abort", onAbort, { once: true });
+		video.oncanplay = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			resolve(video);
+		};
 		video.onerror = () =>
-			reject(new Error("Failed to decode track video for export"));
+			fail(new Error("Failed to decode track video for export"));
 		video.load();
 	});
 }
@@ -113,12 +150,20 @@ export async function exportGridVideo(
 		throw new Error("Canvas 2D context is unavailable.");
 	}
 
-	const canvasStream = canvas.captureStream(30);
-	const audioCtx = new AudioContext();
-	const audioDest = audioCtx.createMediaStreamDestination();
+	if (typeof AudioContext === "undefined") {
+		throw new Error("Web Audio API is unavailable for export.");
+	}
+
+	let canvasStream: MediaStream | null = null;
+	let audioCtx: AudioContext | null = null;
+	let audioDest: MediaStreamAudioDestinationNode | null = null;
 	const channels = new Map<SlotIndex, ExportChannel>();
 
 	try {
+		canvasStream = canvas.captureStream(30);
+		audioCtx = new AudioContext();
+		audioDest = audioCtx.createMediaStreamDestination();
+
 		if (audioCtx.state === "suspended") {
 			await audioCtx.resume();
 		}
@@ -128,26 +173,37 @@ export async function exportGridVideo(
 				throw new DOMException("Export cancelled", "AbortError");
 			}
 			const url = URL.createObjectURL(track.blob);
-			const video = await loadExportVideo(url);
-			const initialSeek = getTrackVideoTime(0, track.syncOffsetMs);
-			if (initialSeek > 0 && initialSeek < track.trimEndSec) {
-				video.currentTime = initialSeek;
+			let video: HTMLVideoElement | null = null;
+			try {
+				video = await loadExportVideo(url, options.signal);
+				const initialSeek = getTrackVideoTime(0, track.syncOffsetMs);
+				if (initialSeek > 0 && initialSeek < track.trimEndSec) {
+					video.currentTime = initialSeek;
+				}
+				const source = audioCtx.createMediaElementSource(video);
+				const fx = createTrackFxChain(
+					audioCtx,
+					source,
+					audioDest,
+					track.effects,
+					0,
+				);
+				channels.set(track.id, {
+					slot: track.id,
+					track,
+					video,
+					fx,
+					url,
+				});
+			} catch (err) {
+				if (video) {
+					video.pause();
+					video.removeAttribute("src");
+					video.load();
+				}
+				URL.revokeObjectURL(url);
+				throw err;
 			}
-			const source = audioCtx.createMediaElementSource(video);
-			const fx = createTrackFxChain(
-				audioCtx,
-				source,
-				audioDest,
-				track.effects,
-				0,
-			);
-			channels.set(track.id, {
-				slot: track.id,
-				track,
-				video,
-				fx,
-				url,
-			});
 		}
 
 		const combinedStream = new MediaStream([
@@ -170,10 +226,16 @@ export async function exportGridVideo(
 		};
 
 		const resultBlob = await new Promise<Blob>((resolve, reject) => {
+			if (options.signal?.aborted) {
+				reject(new DOMException("Export cancelled", "AbortError"));
+				return;
+			}
+
 			let rafId = 0;
 			let stopped = false;
+			let settled = false;
 
-			const stopExporter = (cancelled: boolean) => {
+			const stopMedia = () => {
 				if (stopped) return;
 				stopped = true;
 				cancelAnimationFrame(rafId);
@@ -182,19 +244,40 @@ export async function exportGridVideo(
 					channel.video.pause();
 				}
 				if (recorder.state !== "inactive") {
-					recorder.stop();
-				}
-				if (cancelled) {
-					reject(new DOMException("Export cancelled", "AbortError"));
+					try {
+						recorder.stop();
+					} catch {
+						// Ignore stop errors if recorder already errored or ended.
+					}
 				}
 			};
 
-			const onAbort = () => stopExporter(true);
+			const cleanupListeners = () => {
+				options.signal?.removeEventListener("abort", onAbort);
+			};
+
+			const rejectExport = (error: Error) => {
+				if (settled) return;
+				settled = true;
+				cleanupListeners();
+				reject(error);
+			};
+
+			const onAbort = () => {
+				stopMedia();
+				rejectExport(new DOMException("Export cancelled", "AbortError"));
+			};
+
 			options.signal?.addEventListener("abort", onAbort, { once: true });
 
 			recorder.onstop = () => {
-				options.signal?.removeEventListener("abort", onAbort);
-				if (options.signal?.aborted) return;
+				if (settled) return;
+				if (options.signal?.aborted) {
+					rejectExport(new DOMException("Export cancelled", "AbortError"));
+					return;
+				}
+				settled = true;
+				cleanupListeners();
 				resolve(
 					new Blob(chunks, {
 						type: recorder.mimeType || mimeChoice.mimeType || "video/webm",
@@ -203,11 +286,21 @@ export async function exportGridVideo(
 			};
 
 			recorder.onerror = () => {
-				options.signal?.removeEventListener("abort", onAbort);
-				reject(new Error("MediaRecorder failed while exporting."));
+				stopMedia();
+				rejectExport(new Error("MediaRecorder failed while exporting."));
 			};
 
-			recorder.start(250);
+			try {
+				recorder.start(250);
+			} catch (err) {
+				stopMedia();
+				rejectExport(
+					err instanceof Error
+						? err
+						: new Error("Failed to start MediaRecorder for export."),
+				);
+				return;
+			}
 			const startMs = performance.now();
 
 			const renderFrame = () => {
@@ -256,7 +349,7 @@ export async function exportGridVideo(
 								if (Math.abs(channel.video.currentTime - localTime) > 0.03) {
 									channel.video.currentTime = localTime;
 								}
-								void channel.video.play();
+								void channel.video.play().catch(() => undefined);
 							} else if (
 								Math.abs(channel.video.currentTime - localTime) > 0.14
 							) {
@@ -296,7 +389,7 @@ export async function exportGridVideo(
 
 				if (elapsedSec >= masterDuration) {
 					options.onProgress?.(1);
-					stopExporter(false);
+					stopMedia();
 					return;
 				}
 
@@ -308,13 +401,13 @@ export async function exportGridVideo(
 
 		return {
 			blob: resultBlob,
-			extension: mimeChoice.extension,
+			extension: extensionForMimeType(resultBlob.type || mimeChoice.mimeType),
 		};
 	} finally {
-		for (const track of canvasStream.getTracks()) {
+		for (const track of canvasStream?.getTracks() ?? []) {
 			track.stop();
 		}
-		for (const track of audioDest.stream.getTracks()) {
+		for (const track of audioDest?.stream.getTracks() ?? []) {
 			track.stop();
 		}
 		for (const channel of channels.values()) {
@@ -324,6 +417,6 @@ export async function exportGridVideo(
 			channel.video.load();
 			URL.revokeObjectURL(channel.url);
 		}
-		await audioCtx.close();
+		await audioCtx?.close().catch(() => undefined);
 	}
 }
