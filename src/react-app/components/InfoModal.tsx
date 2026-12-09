@@ -22,6 +22,16 @@ const TONE_NAMES = TONE_PRESETS.map((tone) => tone.label).join(", ");
 
 const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 	{
+		title: "Overdub",
+		items: [
+			{
+				label: "Overdub On / Off",
+				description:
+					"Plays existing tracks while recording a new part. Use headphones to prevent bleed.",
+			},
+		],
+	},
+	{
 		title: "Metronome",
 		items: [
 			{
@@ -53,16 +63,6 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 				label: "Calibrate Sync",
 				description:
 					"Measures mic/speaker delay with 4 clicks in Settings to auto-align new recordings.",
-			},
-		],
-	},
-	{
-		title: "Overdub",
-		items: [
-			{
-				label: "Overdub On / Off",
-				description:
-					"Plays existing tracks while recording a new part. Use headphones to prevent bleed.",
 			},
 		],
 	},
@@ -163,8 +163,9 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 				<div className="info-storage-banner">
 					<strong>Local-Only Storage</strong>
 					<span>
-						Nothing is uploaded. Clips stay in memory until refresh (download or
-						Export to keep); settings save locally in IndexedDB.
+						Nothing is uploaded. Recordings only persist in memory during the
+						current session—refreshing will delete and reset all recordings
+						(download or Export to save). Settings save locally in IndexedDB.
 					</span>
 				</div>
 

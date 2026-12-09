@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ExportKind } from "../lib/exporter.ts";
 import { formatTime } from "../lib/timeline.ts";
+import { SLOT_INDICES } from "../lib/types.ts";
 import {
 	ChevronDownIcon,
 	DownloadIcon,
@@ -55,27 +56,28 @@ export function TransportBar({
 	onCancelExport,
 	onDismissError,
 }: TransportBarProps) {
+	const allTracksReady = recordedCount === SLOT_INDICES.length;
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const [showExportReminder, setShowExportReminder] = useState(
-		() => recordedCount > 0 && !isBusy && !errorMessage,
+		() => allTracksReady && !isBusy && !errorMessage,
 	);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
-	const prevRecordedCountRef = useRef(recordedCount);
+	const prevAllTracksReadyRef = useRef(allTracksReady);
 	const isExporting = exportProgress !== null;
 	const disabled = recordedCount === 0 || isBusy;
 
 	useEffect(() => {
-		if (recordedCount === 0 || isBusy || errorMessage) {
-			if (recordedCount === 0) prevRecordedCountRef.current = 0;
+		if (!allTracksReady || isBusy || errorMessage) {
+			if (!allTracksReady) prevAllTracksReadyRef.current = false;
 			setShowExportReminder(false);
 			return;
 		}
-		if (recordedCount > prevRecordedCountRef.current) {
+		if (!prevAllTracksReadyRef.current) {
 			setShowExportReminder(true);
 		}
-		prevRecordedCountRef.current = recordedCount;
-	}, [recordedCount, isBusy, errorMessage]);
+		prevAllTracksReadyRef.current = true;
+	}, [allTracksReady, isBusy, errorMessage]);
 
 	useEffect(() => {
 		if (!showExportReminder) return;
@@ -217,6 +219,7 @@ export function TransportBar({
 					) : (
 						<div className="split-btn-anchor" ref={exportMenuRef}>
 							{showExportReminder &&
+								allTracksReady &&
 								!errorMessage &&
 								!exportMenuOpen &&
 								!disabled && (
@@ -226,7 +229,7 @@ export function TransportBar({
 										aria-live="polite"
 										title="Recorded clips reset on browser refresh — download or Export to keep copies"
 									>
-										<span>Export before refresh</span>
+										<span>Export to save</span>
 										<button
 											type="button"
 											className="banner-close"

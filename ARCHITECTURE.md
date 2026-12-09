@@ -134,7 +134,7 @@ flowchart LR
 
 ### 4. In-Memory Clips & Local Settings (`storage.ts`)
 
-- **In-memory recordings:** Recorded `TrackItem` blobs and object URLs live strictly in React state (`App.tsx`) and reset on page refresh (guarded by a `beforeunload` prompt and an auto-dismissing export reminder banner above Export when tracks are recorded); object URLs are revoked when tracks are replaced, deleted, cleared, or unmounted.
+- **In-memory recordings:** Recorded `TrackItem` blobs and object URLs live strictly in React state (`App.tsx`) and reset on page refresh (guarded by a `beforeunload` prompt and an auto-dismissing export reminder banner above Export when all 4 tracks are ready); object URLs are revoked when tracks are replaced, deleted, cleared, or unmounted.
 - **IndexedDB settings (`acapella-fella-db`, version 2):** Persists `StudioSettings` under key `"studio"` in the `settings` object store (`150ms` debounced writes after hydration, sanitized via `sanitizeSettings`), and deletes the legacy `tracks` object store on upgrade from v1.
 
 ---

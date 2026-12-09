@@ -116,13 +116,20 @@ describe("App smoke render", () => {
 		expect(html).toContain("Tone");
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain("Local-Only Storage");
+		expect(html).toContain("current session");
+		expect(html).toContain("delete and reset all recordings");
 		expect(html).toContain("IndexedDB");
 		expect(html).toContain('<details class="info-section" open="">');
 		expect(html).not.toContain('<details class="info-section">');
 		expect(html).toContain('<ul class="info-list">');
 		expect(html).toContain('<li class="info-item">');
 		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
-			html.indexOf("Metronome"),
+			html.indexOf('<span class="info-section-title">Overdub</span>'),
+		);
+		expect(
+			html.indexOf('<span class="info-section-title">Overdub</span>'),
+		).toBeLessThan(
+			html.indexOf('<span class="info-section-title">Metronome</span>'),
 		);
 	});
 
@@ -290,7 +297,7 @@ describe("App smoke render", () => {
 		expect(calibratedSettingsHtml).toContain("Reset");
 	});
 
-	test("TransportBar renders compact status pill and export reminder banner above Export when tracks exist", () => {
+	test("TransportBar renders compact status pill and export reminder banner above Export only when all 4 tracks are ready", () => {
 		const baseProps = {
 			isPlayingAll: false,
 			isBusy: false,
@@ -319,45 +326,57 @@ describe("App smoke render", () => {
 		);
 		expect(emptyHtml).toContain("0/4 tracks ready");
 		expect(emptyHtml).not.toContain("has-unsaved");
-		expect(emptyHtml).not.toContain("Export before refresh");
+		expect(emptyHtml).not.toContain("Export to save");
 
-		const recordedHtml = renderToStaticMarkup(
+		const partialHtml = renderToStaticMarkup(
 			<TransportBar
 				{...baseProps}
-				recordedCount={2}
-				statusText="2/4 tracks ready"
+				recordedCount={3}
+				statusText="3/4 tracks ready"
 			/>,
 		);
-		expect(recordedHtml).toContain("status-pill has-unsaved");
-		expect(recordedHtml).toContain("2/4 tracks ready");
-		expect(recordedHtml).toContain('class="export-reminder-banner"');
-		expect(recordedHtml).toContain("Export before refresh");
-		expect(recordedHtml.indexOf("Export before refresh")).toBeGreaterThan(
-			recordedHtml.indexOf('class="split-btn-anchor"'),
+		expect(partialHtml).toContain("status-pill has-unsaved");
+		expect(partialHtml).toContain("3/4 tracks ready");
+		expect(partialHtml).not.toContain('class="export-reminder-banner"');
+		expect(partialHtml).not.toContain("Export to save");
+
+		const allReadyHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={4}
+				statusText="4/4 tracks ready"
+			/>,
 		);
-		expect(recordedHtml.indexOf("Export before refresh")).toBeLessThan(
-			recordedHtml.indexOf("<span>Export</span>"),
+		expect(allReadyHtml).toContain("status-pill has-unsaved");
+		expect(allReadyHtml).toContain("4/4 tracks ready");
+		expect(allReadyHtml).toContain('class="export-reminder-banner"');
+		expect(allReadyHtml).toContain("Export to save");
+		expect(allReadyHtml.indexOf("Export to save")).toBeGreaterThan(
+			allReadyHtml.indexOf('class="split-btn-anchor"'),
+		);
+		expect(allReadyHtml.indexOf("Export to save")).toBeLessThan(
+			allReadyHtml.indexOf("<span>Export</span>"),
 		);
 
 		const busyHtml = renderToStaticMarkup(
 			<TransportBar
 				{...baseProps}
-				recordedCount={2}
+				recordedCount={4}
 				isBusy
-				statusText="Recording Tenor"
+				statusText="Recording Bass"
 			/>,
 		);
-		expect(busyHtml).not.toContain("Export before refresh");
+		expect(busyHtml).not.toContain("Export to save");
 
 		const errorHtml = renderToStaticMarkup(
 			<TransportBar
 				{...baseProps}
-				recordedCount={2}
+				recordedCount={4}
 				errorMessage="Export failed."
-				statusText="2/4 tracks ready"
+				statusText="4/4 tracks ready"
 			/>,
 		);
-		expect(errorHtml).not.toContain("Export before refresh");
+		expect(errorHtml).not.toContain("Export to save");
 	});
 
 	test("TrackTile renders playback and FX strip by default, disabled until a recorded track is idle", () => {
