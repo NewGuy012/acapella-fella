@@ -220,23 +220,22 @@ describe("audio exporter", () => {
 		);
 
 		try {
+			const createdCanvas = {
+				width: 0,
+				height: 0,
+				getContext: () => ({}),
+				captureStream: () => ({
+					getVideoTracks: () => [],
+					getTracks: () => [],
+				}),
+			};
 			globalThis.document = {
 				hidden: false,
 				body: null,
 				addEventListener: () => undefined,
 				removeEventListener: () => undefined,
 				createElement: (tag: string) => {
-					if (tag === "canvas") {
-						return {
-							width: 0,
-							height: 0,
-							getContext: () => ({}),
-							captureStream: () => ({
-								getVideoTracks: () => [],
-								getTracks: () => [],
-							}),
-						};
-					}
+					if (tag === "canvas") return createdCanvas;
 					const video: Record<string, unknown> = {
 						readyState: 4,
 						seeking: false,
@@ -296,8 +295,12 @@ describe("audio exporter", () => {
 			await expect(
 				exportGridVideo({
 					tracks: [makeTrack({ id: 0 }), null, null, null],
+					videoAspectRatio: "9:16",
+					videoResolution: "1080p",
 				}),
 			).rejects.toThrow("Audio engine could not start for video export");
+			expect(createdCanvas.width).toBe(1080);
+			expect(createdCanvas.height).toBe(1920);
 			expect(closedCtx).toBe(true);
 			expect(revokedUrl).toBe("blob:export-track-0");
 		} finally {

@@ -4,6 +4,12 @@ export type SlotIndex = 0 | 1 | 2 | 3;
 
 export type TimeSignature = "4/4" | "3/4" | "6/8";
 
+export type VideoAspectRatio = "16:9" | "4:3" | "1:1" | "9:16";
+
+export type VideoResolution = "480p" | "720p" | "1080p";
+
+export type TrackOutlineMode = "part" | "custom" | "none";
+
 interface TrackAccent {
 	index: SlotIndex;
 	label: string;
@@ -51,11 +57,95 @@ export interface StudioSettings {
 	gridZoom: number;
 	videoDeviceId: string;
 	audioDeviceId: string;
+	videoAspectRatio: VideoAspectRatio;
+	videoResolution: VideoResolution;
+	trackOutlineMode: TrackOutlineMode;
+	trackOutlineColor: string;
 }
 
 export const SLOT_INDICES: readonly SlotIndex[] = [0, 1, 2, 3];
 
 export const TIME_SIGNATURES: readonly TimeSignature[] = ["4/4", "3/4", "6/8"];
+
+export const VIDEO_ASPECT_RATIOS: readonly {
+	value: VideoAspectRatio;
+	label: string;
+	cssAspect: string;
+	ratio: number;
+}[] = [
+	{
+		value: "16:9",
+		label: "16:9 (Landscape)",
+		cssAspect: "16 / 9",
+		ratio: 16 / 9,
+	},
+	{ value: "4:3", label: "4:3 (Classic)", cssAspect: "4 / 3", ratio: 4 / 3 },
+	{ value: "1:1", label: "1:1 (Square)", cssAspect: "1 / 1", ratio: 1 },
+	{
+		value: "9:16",
+		label: "9:16 (Portrait)",
+		cssAspect: "9 / 16",
+		ratio: 9 / 16,
+	},
+];
+
+export const VIDEO_RESOLUTIONS: readonly VideoResolution[] = [
+	"480p",
+	"720p",
+	"1080p",
+];
+
+export const TRACK_OUTLINE_MODES: readonly {
+	value: TrackOutlineMode;
+	label: string;
+}[] = [
+	{ value: "part", label: "Part Colors" },
+	{ value: "custom", label: "Custom Color" },
+	{ value: "none", label: "None" },
+];
+
+export const DEFAULT_TRACK_OUTLINE_COLOR = "#22d3ee";
+
+const RESOLUTION_SHORT_SIDE: Record<VideoResolution, number> = {
+	"480p": 480,
+	"720p": 720,
+	"1080p": 1080,
+};
+
+function roundEven(value: number): number {
+	return Math.max(2, Math.round(value / 2) * 2);
+}
+
+/** Returns even pixel dimensions for a video aspect ratio and resolution preset. */
+export function getVideoDimensions(
+	aspectRatio: VideoAspectRatio = "16:9",
+	resolution: VideoResolution = "720p",
+): { width: number; height: number } {
+	const shortSide = RESOLUTION_SHORT_SIDE[resolution] ?? 720;
+	const entry =
+		VIDEO_ASPECT_RATIOS.find((item) => item.value === aspectRatio) ??
+		VIDEO_ASPECT_RATIOS[0];
+	if (entry.ratio >= 1) {
+		return {
+			width: roundEven(shortSide * entry.ratio),
+			height: shortSide,
+		};
+	}
+	return {
+		width: shortSide,
+		height: roundEven(shortSide / entry.ratio),
+	};
+}
+
+/** Normalizes a persisted `#rrggbb` color string, falling back when invalid. */
+export function normalizeHexColor(
+	value: unknown,
+	fallback = DEFAULT_TRACK_OUTLINE_COLOR,
+): string {
+	return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+		? value.toLowerCase()
+		: fallback;
+}
 
 export const SLOT_ACCENTS: readonly TrackAccent[] = [
 	{
@@ -111,4 +201,8 @@ export const DEFAULT_SETTINGS: StudioSettings = {
 	gridZoom: DEFAULT_GRID_ZOOM,
 	videoDeviceId: "",
 	audioDeviceId: "",
+	videoAspectRatio: "16:9",
+	videoResolution: "720p",
+	trackOutlineMode: "part",
+	trackOutlineColor: DEFAULT_TRACK_OUTLINE_COLOR,
 };

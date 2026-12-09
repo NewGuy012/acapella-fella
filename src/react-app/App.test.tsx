@@ -17,10 +17,20 @@ describe("App smoke render", () => {
 		expect(html).toContain('aria-label="Export options"');
 		expect(html).toContain('aria-haspopup="menu"');
 		expect(html).toContain('aria-haspopup="dialog"');
-		expect(html).toContain("Audio / Cam");
+		expect(html).toContain("Settings");
+		expect(html).not.toContain("Audio / Cam");
 		expect(html).toContain('aria-label="Grid zoom"');
 		expect(html).toContain("--grid-zoom:1");
+		expect(html).toContain("--tile-aspect:16 / 9");
+		expect(html).toContain('data-outline-mode="part"');
 		expect(html).toContain("Clear All");
+		expect(html).toContain(
+			"The people whom I formed for myself that they might declare my praise.",
+		);
+		expect(html).toContain("Isaiah 43:21 ESV");
+		expect(html.indexOf("Isaiah 43:21 ESV")).toBeGreaterThan(
+			html.indexOf("Clear All"),
+		);
 	});
 
 	test("InfoModal renders closed when hidden and explains metronome, overdub, and FX settings when open", () => {
@@ -38,7 +48,7 @@ describe("App smoke render", () => {
 		expect(html).toContain("Test / Stop Click");
 		expect(html).toContain("Play Click");
 		expect(html).toContain("Metronome Sync On / Off");
-		expect(html).toContain("Calibrate Sync (Audio / Cam)");
+		expect(html).toContain("Calibrate Sync (Settings)");
 		expect(html).toContain("Overdub On / Off");
 		expect(html).toContain("Reverb");
 		expect(html).toContain("Echo (Mix &amp; Delay)");

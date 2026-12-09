@@ -13,7 +13,16 @@ import {
 	getTrackVideoTime,
 	type TimelineTrack,
 } from "./timeline.ts";
-import { SLOT_ACCENTS, type SlotIndex, type TrackItem } from "./types.ts";
+import {
+	getVideoDimensions,
+	normalizeHexColor,
+	SLOT_ACCENTS,
+	type SlotIndex,
+	type TrackItem,
+	type TrackOutlineMode,
+	type VideoAspectRatio,
+	type VideoResolution,
+} from "./types.ts";
 
 export type ExportKind = "video" | "audio";
 
@@ -36,19 +45,52 @@ interface ExportChannel {
 
 interface ExportGridOptions {
 	tracks: readonly (TrackItem | null)[];
+	videoAspectRatio?: VideoAspectRatio;
+	videoResolution?: VideoResolution;
+	trackOutlineMode?: TrackOutlineMode;
+	trackOutlineColor?: string;
 	onProgress?: (progress: number) => void;
 	signal?: AbortSignal;
 }
 
-const EXPORT_WIDTH = 1280;
-const EXPORT_HEIGHT = 720;
-const OUTER_PAD = 20;
-const CELL_GAP = 14;
-const CELL_WIDTH = (EXPORT_WIDTH - OUTER_PAD * 2 - CELL_GAP) / 2;
-const CELL_HEIGHT = (EXPORT_HEIGHT - OUTER_PAD * 2 - CELL_GAP) / 2;
+interface ExportLayout {
+	width: number;
+	height: number;
+	outerPad: number;
+	cellGap: number;
+	cellWidth: number;
+	cellHeight: number;
+	cornerRadius: number;
+	outlineWidth: number;
+	outlineMode: TrackOutlineMode;
+	outlineColor: string;
+}
+
 const AUDIO_EXPORT_SAMPLE_RATE = 48_000;
 const RENDER_FALLBACK_MS = 45;
 const PRIME_FRAME_TIMEOUT_MS = 350;
+
+function createExportLayout(options: ExportGridOptions): ExportLayout {
+	const { width, height } = getVideoDimensions(
+		options.videoAspectRatio,
+		options.videoResolution,
+	);
+	const scale = Math.min(width, height) / 720;
+	const outerPad = Math.round(20 * scale);
+	const cellGap = Math.round(14 * scale);
+	return {
+		width,
+		height,
+		outerPad,
+		cellGap,
+		cellWidth: (width - outerPad * 2 - cellGap) / 2,
+		cellHeight: (height - outerPad * 2 - cellGap) / 2,
+		cornerRadius: Math.round(16 * scale),
+		outlineWidth: Number((2.5 * scale).toFixed(2)),
+		outlineMode: options.trackOutlineMode ?? "part",
+		outlineColor: normalizeHexColor(options.trackOutlineColor),
+	};
+}
 export const HIDDEN_TAB_EXPORT_ERROR =
 	"Video export cancelled because the browser tab was hidden. Keep this tab visible while exporting.";
 
@@ -341,33 +383,43 @@ function drawCoverVideo(
 	ctx.restore();
 }
 
-function drawStageBackground(ctx: CanvasRenderingContext2D): void {
-	const bg = ctx.createLinearGradient(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
+function drawStageBackground(
+	ctx: CanvasRenderingContext2D,
+	layout: ExportLayout,
+): void {
+	const bg = ctx.createLinearGradient(0, 0, layout.width, layout.height);
 	bg.addColorStop(0, "#090b16");
 	bg.addColorStop(0.55, "#11152c");
 	bg.addColorStop(1, "#0b0e1c");
 	ctx.fillStyle = bg;
-	ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
+	ctx.fillRect(0, 0, layout.width, layout.height);
 }
 
 function paintExportGrid(
 	ctx: CanvasRenderingContext2D,
+	layout: ExportLayout,
 	channels: ReadonlyMap<SlotIndex, ExportChannel>,
 	clampedMaster: number,
 	shouldPlayVideos: boolean,
 	nowMs: number,
 ): void {
-	drawStageBackground(ctx);
+	drawStageBackground(ctx, layout);
 
 	for (const accent of SLOT_ACCENTS) {
 		const col = accent.index % 2;
 		const row = Math.floor(accent.index / 2);
-		const x = OUTER_PAD + col * (CELL_WIDTH + CELL_GAP);
-		const y = OUTER_PAD + row * (CELL_HEIGHT + CELL_GAP);
+		const x = layout.outerPad + col * (layout.cellWidth + layout.cellGap);
+		const y = layout.outerPad + row * (layout.cellHeight + layout.cellGap);
 
 		ctx.save();
 		ctx.beginPath();
-		ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
+		ctx.roundRect(
+			x,
+			y,
+			layout.cellWidth,
+			layout.cellHeight,
+			layout.cornerRadius,
+		);
 		ctx.clip();
 
 		const channel = channels.get(accent.index);
@@ -385,7 +437,7 @@ function paintExportGrid(
 				seekVideoSafely(channel.video, trimStartSec, 0.03);
 				if (!channel.bufferSource) channel.fx.setLevel(0, 0.01);
 				ctx.fillStyle = "#121629";
-				ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
+				ctx.fillRect(x, y, layout.cellWidth, layout.cellHeight);
 			} else if (localTime >= channel.track.trimEndSec) {
 				if (!channel.video.paused) channel.video.pause();
 				if (channel.video.playbackRate !== 1) channel.video.playbackRate = 1;
@@ -395,8 +447,8 @@ function paintExportGrid(
 					channel.video,
 					x,
 					y,
-					CELL_WIDTH,
-					CELL_HEIGHT,
+					layout.cellWidth,
+					layout.cellHeight,
 					channel.track.mirrored,
 				);
 			} else {
@@ -419,26 +471,39 @@ function paintExportGrid(
 					channel.video,
 					x,
 					y,
-					CELL_WIDTH,
-					CELL_HEIGHT,
+					layout.cellWidth,
+					layout.cellHeight,
 					channel.track.mirrored,
 				);
 			}
 		} else {
 			ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
-			ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
+			ctx.fillRect(x, y, layout.cellWidth, layout.cellHeight);
 		}
 
 		ctx.restore();
 
 		// Crisp per-slot accent frame
-		ctx.save();
-		ctx.beginPath();
-		ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
-		ctx.lineWidth = 2.5;
-		ctx.strokeStyle = channel ? accent.color : "rgba(255, 255, 255, 0.08)";
-		ctx.stroke();
-		ctx.restore();
+		if (layout.outlineMode !== "none") {
+			const strokeColor = !channel
+				? "rgba(255, 255, 255, 0.08)"
+				: layout.outlineMode === "custom"
+					? layout.outlineColor
+					: accent.color;
+			ctx.save();
+			ctx.beginPath();
+			ctx.roundRect(
+				x,
+				y,
+				layout.cellWidth,
+				layout.cellHeight,
+				layout.cornerRadius,
+			);
+			ctx.lineWidth = layout.outlineWidth;
+			ctx.strokeStyle = strokeColor;
+			ctx.stroke();
+			ctx.restore();
+		}
 	}
 }
 
@@ -451,9 +516,10 @@ export async function exportGridVideo(
 		throw createHiddenTabExportError();
 	}
 
+	const layout = createExportLayout(options);
 	const canvas = document.createElement("canvas");
-	canvas.width = EXPORT_WIDTH;
-	canvas.height = EXPORT_HEIGHT;
+	canvas.width = layout.width;
+	canvas.height = layout.height;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) {
 		throw new Error("Canvas 2D context is unavailable.");
@@ -627,18 +693,25 @@ export async function exportGridVideo(
 		document.removeEventListener("visibilitychange", onPrepVisibilityChange);
 
 		// Populate initial frame on canvas before MediaRecorder captures stream.
-		paintExportGrid(ctx, channels, 0, false, performance.now());
+		paintExportGrid(ctx, layout, channels, 0, false, performance.now());
 
 		const combinedStream = new MediaStream([
 			...canvasStream.getVideoTracks(),
 			...audioDest.stream.getAudioTracks(),
 		]);
 
+		const pixelCount = layout.width * layout.height;
+		const videoBitsPerSecond =
+			pixelCount > 1280 * 720
+				? 6_000_000
+				: pixelCount < 1280 * 720
+					? 2_500_000
+					: 4_000_000;
 		const mimeChoice = pickRecorderMimeType();
 		const recorder = mimeChoice.mimeType
 			? new MediaRecorder(combinedStream, {
 					mimeType: mimeChoice.mimeType,
-					videoBitsPerSecond: 4_000_000,
+					videoBitsPerSecond,
 					audioBitsPerSecond: 128_000,
 				})
 			: new MediaRecorder(combinedStream);
@@ -804,6 +877,7 @@ export async function exportGridVideo(
 
 				paintExportGrid(
 					ctx,
+					layout,
 					channels,
 					clampedMaster,
 					hasStarted,

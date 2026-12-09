@@ -147,6 +147,11 @@ export function TransportBar({
 					</button>
 				</div>
 			</div>
+
+			<p className="transport-verse">
+				“The people whom I formed for myself that they might declare my praise.”{" "}
+				<span className="transport-verse-ref">— Isaiah 43:21 ESV</span>
+			</p>
 		</footer>
 	);
 }

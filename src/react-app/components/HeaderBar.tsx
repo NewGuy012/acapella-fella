@@ -3,6 +3,7 @@ import logoUrl from "../../../public/logo.svg";
 import { clampBpm, clampGridZoom, getBeatsPerBar } from "../lib/timeline.ts";
 import {
 	DEFAULT_GRID_ZOOM,
+	getVideoDimensions,
 	MAX_BPM,
 	MAX_GRID_ZOOM,
 	MIN_BPM,
@@ -10,6 +11,12 @@ import {
 	type StudioSettings,
 	TIME_SIGNATURES,
 	type TimeSignature,
+	TRACK_OUTLINE_MODES,
+	type TrackOutlineMode,
+	VIDEO_ASPECT_RATIOS,
+	VIDEO_RESOLUTIONS,
+	type VideoAspectRatio,
+	type VideoResolution,
 } from "../lib/types.ts";
 import {
 	ChevronDownIcon,
@@ -109,6 +116,10 @@ export function HeaderBar({
 			: "Tempo locked to recorded tracks while Metronome Sync is On (toggle Off or clear tracks to edit)";
 	const zoomPercent = Math.round(settings.gridZoom * 100);
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
+	const exportDims = getVideoDimensions(
+		settings.videoAspectRatio,
+		settings.videoResolution,
+	);
 
 	useEffect(() => {
 		if (openPanel === "export" && (exportDisabled || isExporting)) {
@@ -185,17 +196,17 @@ export function HeaderBar({
 								className={`ghost-btn ${settingsOpen ? "is-active" : ""}`}
 								onClick={() => togglePanel("settings")}
 								aria-expanded={settingsOpen}
-								title="Camera and microphone settings"
+								title="Studio settings"
 							>
 								<SlidersIcon />
-								<span>Audio / Cam</span>
+								<span>Settings</span>
 							</button>
 
 							{settingsOpen && (
 								<div
 									className="settings-popover"
 									role="dialog"
-									aria-label="Camera and microphone settings"
+									aria-label="Studio settings"
 								>
 									<div className="popover-field">
 										<label htmlFor="camera-select">Camera</label>
@@ -237,6 +248,92 @@ export function HeaderBar({
 												</option>
 											))}
 										</select>
+									</div>
+
+									<div className="popover-field-row">
+										<div className="popover-field">
+											<label htmlFor="aspect-ratio-select">Aspect Ratio</label>
+											<select
+												id="aspect-ratio-select"
+												value={settings.videoAspectRatio}
+												onChange={(event) =>
+													onUpdateSettings({
+														videoAspectRatio: event.target
+															.value as VideoAspectRatio,
+													})
+												}
+											>
+												{VIDEO_ASPECT_RATIOS.map((aspect) => (
+													<option key={aspect.value} value={aspect.value}>
+														{aspect.label}
+													</option>
+												))}
+											</select>
+										</div>
+
+										<div className="popover-field">
+											<label htmlFor="resolution-select">Resolution</label>
+											<select
+												id="resolution-select"
+												value={settings.videoResolution}
+												onChange={(event) =>
+													onUpdateSettings({
+														videoResolution: event.target
+															.value as VideoResolution,
+													})
+												}
+											>
+												{VIDEO_RESOLUTIONS.map((res) => {
+													const dims = getVideoDimensions(
+														settings.videoAspectRatio,
+														res,
+													);
+													return (
+														<option key={res} value={res}>
+															{res} ({dims.width}×{dims.height})
+														</option>
+													);
+												})}
+											</select>
+										</div>
+									</div>
+
+									<div className="popover-field">
+										<label htmlFor="track-outline-select">
+											Track Box Outline
+										</label>
+										<div className="popover-inline-control">
+											<select
+												id="track-outline-select"
+												value={settings.trackOutlineMode}
+												onChange={(event) =>
+													onUpdateSettings({
+														trackOutlineMode: event.target
+															.value as TrackOutlineMode,
+													})
+												}
+											>
+												{TRACK_OUTLINE_MODES.map((mode) => (
+													<option key={mode.value} value={mode.value}>
+														{mode.label}
+													</option>
+												))}
+											</select>
+											{settings.trackOutlineMode === "custom" && (
+												<input
+													type="color"
+													className="popover-color-input"
+													value={settings.trackOutlineColor}
+													aria-label="Track box outline color"
+													title="Choose track box outline color"
+													onChange={(event) =>
+														onUpdateSettings({
+															trackOutlineColor: event.target.value,
+														})
+													}
+												/>
+											)}
+										</div>
 									</div>
 
 									<label className="popover-toggle">
@@ -374,7 +471,10 @@ export function HeaderBar({
 											<VideoIcon />
 											<div>
 												<span>Export 2x2 Video</span>
-												<small>1280×720 grid video + audio</small>
+												<small>
+													{exportDims.width}×{exportDims.height} grid video +
+													audio
+												</small>
 											</div>
 										</button>
 										<button

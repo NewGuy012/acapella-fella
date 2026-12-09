@@ -15,6 +15,7 @@ import {
 	syncVideoPlayback,
 	waitForPlaybackReady,
 } from "./media.ts";
+import { getVideoDimensions, normalizeHexColor } from "./types.ts";
 
 describe("media helpers", () => {
 	const originalNavigator = globalThis.navigator;
@@ -75,6 +76,32 @@ describe("media helpers", () => {
 			height: { ideal: 720 },
 			deviceId: { ideal: "cam-2" },
 		});
+
+		const portrait = buildMediaConstraints({
+			rawVocalMode: true,
+			videoAspectRatio: "9:16",
+			videoResolution: "1080p",
+		});
+		expect(portrait.video).toEqual({
+			width: { ideal: 1080 },
+			height: { ideal: 1920 },
+			facingMode: "user",
+		});
+
+		expect(getVideoDimensions("16:9", "480p")).toEqual({
+			width: 854,
+			height: 480,
+		});
+		expect(getVideoDimensions("4:3", "720p")).toEqual({
+			width: 960,
+			height: 720,
+		});
+		expect(getVideoDimensions("1:1", "1080p")).toEqual({
+			width: 1080,
+			height: 1080,
+		});
+		expect(normalizeHexColor("#FFAA00")).toBe("#ffaa00");
+		expect(normalizeHexColor("bad", "#ffffff")).toBe("#ffffff");
 	});
 
 	test("reads browser audio latency and detects acoustic calibration pulses", () => {

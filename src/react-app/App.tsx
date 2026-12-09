@@ -66,14 +66,18 @@ import {
 } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
+	normalizeHexColor,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
 	TIME_SIGNATURES,
+	TRACK_OUTLINE_MODES,
 	type SlotIndex,
 	type StudioSettings,
 	type TrackItem,
 	type TrackPatch,
 	type TrackRecord,
+	VIDEO_ASPECT_RATIOS,
+	VIDEO_RESOLUTIONS,
 } from "./lib/types.ts";
 
 type TrackSlots = [
@@ -166,7 +170,7 @@ function toFriendlyMediaError(error: unknown): string {
 			error.name === "NotFoundError" ||
 			error.name === "DevicesNotFoundError"
 		) {
-			return "No camera or microphone was detected. Connect a device or check Audio / Cam settings.";
+			return "No camera or microphone was detected. Connect a device or check Settings.";
 		}
 		if (error.name === "NotReadableError" || error.name === "TrackStartError") {
 			return "Your camera or microphone is already in use by another app.";
@@ -175,7 +179,7 @@ function toFriendlyMediaError(error: unknown): string {
 			error.name === "OverconstrainedError" ||
 			error.name === "ConstraintNotSatisfiedError"
 		) {
-			return "The selected camera or microphone is unavailable. Check Audio / Cam settings.";
+			return "The selected camera or microphone is unavailable. Check Settings.";
 		}
 	}
 	return error instanceof Error
@@ -534,6 +538,29 @@ function App() {
 						typeof savedSettings.gridZoom === "number"
 							? clampGridZoom(savedSettings.gridZoom)
 							: prev.gridZoom,
+					videoAspectRatio:
+						savedSettings.videoAspectRatio &&
+						VIDEO_ASPECT_RATIOS.some(
+							(item) => item.value === savedSettings.videoAspectRatio,
+						)
+							? savedSettings.videoAspectRatio
+							: prev.videoAspectRatio,
+					videoResolution:
+						savedSettings.videoResolution &&
+						VIDEO_RESOLUTIONS.includes(savedSettings.videoResolution)
+							? savedSettings.videoResolution
+							: prev.videoResolution,
+					trackOutlineMode:
+						savedSettings.trackOutlineMode &&
+						TRACK_OUTLINE_MODES.some(
+							(mode) => mode.value === savedSettings.trackOutlineMode,
+						)
+							? savedSettings.trackOutlineMode
+							: prev.trackOutlineMode,
+					trackOutlineColor: normalizeHexColor(
+						savedSettings.trackOutlineColor,
+						prev.trackOutlineColor,
+					),
 				}));
 				setHydrated(true);
 			})
@@ -1565,6 +1592,8 @@ function App() {
 							videoDeviceId: settingsRef.current.videoDeviceId,
 							audioDeviceId: settingsRef.current.audioDeviceId,
 							rawVocalMode: settingsRef.current.rawVocalMode,
+							videoAspectRatio: settingsRef.current.videoAspectRatio,
+							videoResolution: settingsRef.current.videoResolution,
 						}),
 					);
 
@@ -2097,6 +2126,10 @@ function App() {
 
 			void runExport({
 				tracks: tracksRef.current,
+				videoAspectRatio: settingsRef.current.videoAspectRatio,
+				videoResolution: settingsRef.current.videoResolution,
+				trackOutlineMode: settingsRef.current.trackOutlineMode,
+				trackOutlineColor: settingsRef.current.trackOutlineColor,
 				signal: controller.signal,
 				onProgress: (progress) => setExportState({ kind, progress }),
 			})
@@ -2180,6 +2213,11 @@ function App() {
 		recordedTracks.length,
 	]);
 
+	const aspectEntry =
+		VIDEO_ASPECT_RATIOS.find(
+			(item) => item.value === settings.videoAspectRatio,
+		) ?? VIDEO_ASPECT_RATIOS[0];
+
 	return (
 		<div className="studio-shell">
 			<HeaderBar
@@ -2206,7 +2244,17 @@ function App() {
 			<main className="stage-main">
 				<div
 					className="video-grid"
-					style={{ "--grid-zoom": settings.gridZoom } as CSSProperties}
+					data-outline-mode={settings.trackOutlineMode}
+					style={
+						{
+							"--grid-zoom": settings.gridZoom,
+							"--tile-aspect": aspectEntry.cssAspect,
+							"--tile-aspect-ratio": aspectEntry.ratio,
+							...(settings.trackOutlineMode === "custom"
+								? { "--tile-outline": settings.trackOutlineColor }
+								: {}),
+						} as CSSProperties
+					}
 				>
 					{SLOT_INDICES.map((slot) => (
 						<TrackTile

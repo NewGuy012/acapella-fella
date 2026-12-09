@@ -1,4 +1,9 @@
 import { clampRecordingLatencyMs } from "./timeline.ts";
+import {
+	getVideoDimensions,
+	type VideoAspectRatio,
+	type VideoResolution,
+} from "./types.ts";
 
 interface RecorderMimeChoice {
 	mimeType: string;
@@ -50,10 +55,16 @@ export function buildMediaConstraints(options: {
 	videoDeviceId?: string;
 	audioDeviceId?: string;
 	rawVocalMode: boolean;
+	videoAspectRatio?: VideoAspectRatio;
+	videoResolution?: VideoResolution;
 }): MediaStreamConstraints {
+	const { width, height } = getVideoDimensions(
+		options.videoAspectRatio,
+		options.videoResolution,
+	);
 	const video: MediaTrackConstraints = {
-		width: { ideal: 1280 },
-		height: { ideal: 720 },
+		width: { ideal: width },
+		height: { ideal: height },
 		...(options.videoDeviceId
 			? { deviceId: { ideal: options.videoDeviceId } }
 			: { facingMode: "user" }),

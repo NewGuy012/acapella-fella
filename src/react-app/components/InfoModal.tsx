@@ -44,7 +44,7 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 					"Default On. Locks BPM and time signature once tracks exist, syncs overdubs and Play Click to one sample-accurate audio clock, pre-rolls recording start, and pre-fills device latency compensation.",
 			},
 			{
-				label: "Calibrate Sync (Audio / Cam)",
+				label: "Calibrate Sync (Settings)",
 				description:
 					"Plays 4 short clicks into your mic to measure speaker, headphone, or Bluetooth round-trip latency and auto-compensate new recordings.",
 			},
