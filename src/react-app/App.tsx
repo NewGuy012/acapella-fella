@@ -100,6 +100,7 @@ interface ActiveBufferPlayback {
 
 interface PlaybackClock {
 	mode: "all" | "solo";
+	slot?: SlotIndex;
 	audioCtx: AudioContext | null;
 	anchorAudioTime: number;
 }
@@ -119,17 +120,9 @@ function revokeTrackUrls(slots: readonly (TrackItem | null)[]): void {
 	}
 }
 
-function seekVideoToInitialTime(
-	video: HTMLVideoElement,
-	track: TrackItem,
-): void {
-	const initialLocal = getInitialTrackTime(track);
-	if (
-		Number.isFinite(initialLocal) &&
-		Math.abs(video.currentTime - initialLocal) > 0.02
-	) {
-		video.currentTime = initialLocal;
-	}
+function getSoloOriginSec(track: TrackItem): number {
+	const origin = getInitialTrackTime(track);
+	return origin < track.trimEndSec - 0.02 ? origin : getTrackStartSec(track);
 }
 
 function disposeBufferPlayback(active: ActiveBufferPlayback): void {
@@ -264,7 +257,7 @@ function App() {
 
 			if (track && prevUrl !== nextUrl) {
 				const video = videoRefs.current.get(slot);
-				if (video) seekVideoToInitialTime(video, track);
+				if (video) seekVideoSafely(video, getInitialTrackTime(track), 0.02);
 			}
 		}
 	}, [tracks]);
@@ -487,12 +480,12 @@ function App() {
 				) {
 					const decoded = audioBuffersRef.current.get(track.blob);
 					if (decoded) {
-						const startSec = getTrackStartSec(track);
+						const soloOrigin = getSoloOriginSec(track);
 						const startAt = Math.max(
 							clock.audioCtx.currentTime + 0.01,
 							clock.anchorAudioTime,
 						);
-						const nowLocal = startSec + (startAt - clock.anchorAudioTime);
+						const nowLocal = soloOrigin + (startAt - clock.anchorAudioTime);
 						scheduleSlotBufferPlayback({
 							audioCtx: clock.audioCtx,
 							slot,
@@ -1046,12 +1039,12 @@ function App() {
 			return;
 		}
 
-		const trimStartSec = getTrackStartSec(track);
+		const soloOrigin = getSoloOriginSec(track);
 		let startLocal = video.currentTime;
-		if (startLocal < trimStartSec || startLocal >= track.trimEndSec - 0.02) {
-			startLocal = trimStartSec;
+		if (startLocal < soloOrigin || startLocal >= track.trimEndSec - 0.02) {
+			startLocal = soloOrigin;
 		}
-		const soloTimelineStart = Math.max(0, startLocal - trimStartSec);
+		const soloTimelineStart = Math.max(0, startLocal - soloOrigin);
 
 		const audioCtx = ensurePlaybackAudioContext();
 		const targets: PlaybackVideoTarget[] = [
@@ -1125,6 +1118,7 @@ function App() {
 
 			playbackClockRef.current = {
 				mode: "solo",
+				slot: soloSlot,
 				audioCtx: useAudioClock ? audioCtx : null,
 				anchorAudioTime: soloAnchorAudioTime,
 			};
@@ -1150,10 +1144,10 @@ function App() {
 					return;
 				}
 
-				const latestStart = getTrackStartSec(latestTrack);
+				const latestOrigin = getSoloOriginSec(latestTrack);
 				const current =
 					useAudioClock && audioCtx
-						? latestStart +
+						? latestOrigin +
 							Math.max(0, audioCtx.currentTime - soloAnchorAudioTime)
 						: video.currentTime;
 
@@ -1165,11 +1159,12 @@ function App() {
 						if (useAudioClock && audioCtx && decoded) {
 							const nextAnchor = Math.max(
 								audioCtx.currentTime + 0.02,
-								soloAnchorAudioTime + (latestTrack.trimEndSec - latestStart),
+								soloAnchorAudioTime + (latestTrack.trimEndSec - latestOrigin),
 							);
 							soloAnchorAudioTime = nextAnchor;
 							playbackClockRef.current = {
 								mode: "solo",
+								slot: soloSlot,
 								audioCtx,
 								anchorAudioTime: nextAnchor,
 							};
@@ -1181,7 +1176,7 @@ function App() {
 								anchorAudioTime: nextAnchor,
 								startMasterSec: 0,
 								timelineTrack: {
-									trimStartSec: latestStart,
+									trimStartSec: latestOrigin,
 									trimEndSec: latestTrack.trimEndSec,
 									syncOffsetMs: 0,
 								},
@@ -1191,12 +1186,12 @@ function App() {
 							}
 						}
 						lastVideoSeekMsRef.current.delete(soloSlot);
-						seekVideoSafely(video, latestStart, 0.02, true);
+						seekVideoSafely(video, latestOrigin, 0.02, true);
 						video.playbackRate = 1;
 						void video.play().catch(() => undefined);
 						setPlayheads((prev) => {
 							const next: PlayheadTuple = [...prev];
-							next[soloSlot] = latestStart;
+							next[soloSlot] = latestOrigin;
 							return next;
 						});
 					} else {
@@ -1294,9 +1289,22 @@ function App() {
 		if (!clock) return;
 
 		if (settings.metronomeDuringPlayback) {
-			const timelinePos = clock.audioCtx
-				? Math.max(0, clock.audioCtx.currentTime - clock.anchorAudioTime)
-				: masterTimeRef.current;
+			let timelinePos = masterTimeRef.current;
+			if (clock.audioCtx) {
+				timelinePos = Math.max(
+					0,
+					clock.audioCtx.currentTime - clock.anchorAudioTime,
+				);
+			} else if (clock.mode === "solo" && clock.slot !== undefined) {
+				const soloTrack = tracksRef.current[clock.slot];
+				const soloVideo = videoRefs.current.get(clock.slot);
+				if (soloTrack && soloVideo) {
+					timelinePos = Math.max(
+						0,
+						soloVideo.currentTime - getSoloOriginSec(soloTrack),
+					);
+				}
+			}
 			startPlaybackMetronome(
 				clock.audioCtx,
 				clock.anchorAudioTime,
@@ -1373,7 +1381,7 @@ function App() {
 				element.muted = true;
 				const track = tracksRef.current[slot];
 				if (track && element.getAttribute("src") === track.url) {
-					seekVideoToInitialTime(element, track);
+					seekVideoSafely(element, getInitialTrackTime(track), 0.02);
 				}
 			} else {
 				videoRefs.current.delete(slot);

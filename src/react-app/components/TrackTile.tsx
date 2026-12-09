@@ -8,10 +8,12 @@ import {
 	type TrackEffects,
 	type VocalTonePreset,
 } from "../lib/effects.ts";
+import { seekVideoSafely } from "../lib/media.ts";
 import {
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	formatTime,
+	getInitialTrackTime,
 	getTrackStartSec,
 } from "../lib/timeline.ts";
 import {
@@ -243,6 +245,12 @@ export function TrackTile({
 							className={`tile-video ${track.mirrored ? "is-mirrored" : ""}`}
 							playsInline
 							preload="auto"
+							onLoadedMetadata={(event) => {
+								const video = event.currentTarget;
+								if (!isPlayAllActive && !isSoloPlaying && video.paused) {
+									seekVideoSafely(video, getInitialTrackTime(track), 0.02);
+								}
+							}}
 							onClick={() => {
 								if (!isPlayAllActive && !disableActions) onToggleSolo(slot);
 							}}
