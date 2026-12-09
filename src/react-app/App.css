@@ -9,7 +9,7 @@
 .studio-header {
 	position: sticky;
 	top: 0;
-	z-index: 30;
+	z-index: 35;
 	background: rgba(9, 12, 24, 0.88);
 	backdrop-filter: blur(16px);
 	border-bottom: 1px solid var(--border-subtle);
@@ -67,6 +67,8 @@
 }
 
 .header-controls {
+	position: relative;
+	z-index: 29;
 	border-bottom: 1px solid var(--border-subtle);
 	background: rgba(9, 12, 24, 0.65);
 }
@@ -75,19 +77,66 @@
 	max-width: 1120px;
 	margin: 0 auto;
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.35rem 0.65rem;
+	gap: 0.45rem;
 	padding: 0.34rem 1.1rem;
 }
 
-/* Metronome Panel */
-.metronome-panel {
+.live-strip-group {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
-	gap: 0.32rem;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.live-strip-group .ghost-btn {
+	white-space: nowrap;
+}
+
+.strip-label-short {
+	display: none;
+}
+
+.tempo-chip-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.42rem;
+	min-height: 28px;
+	padding: 0.22rem 0.52rem;
+	border-radius: 8px;
+	border: 1px solid var(--border-subtle);
+	background: rgba(0, 0, 0, 0.28);
+	color: #e2e8f0;
+	font-size: 0.76rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease;
+}
+
+.tempo-chip-btn:hover,
+.tempo-chip-btn.is-active {
+	background: rgba(34, 211, 238, 0.14);
+	border-color: rgba(34, 211, 238, 0.5);
+	color: #cffafe;
+}
+
+.tempo-chip-unit {
+	color: var(--text-dim);
+	font-size: 0.68rem;
+}
+
+.controls-chevron {
+	transition: transform 150ms ease;
+}
+
+.controls-chevron.is-open {
+	transform: rotate(180deg);
 }
 
 .bpm-control,
@@ -99,13 +148,6 @@
 	background: rgba(0, 0, 0, 0.28);
 	border: 1px solid var(--border-subtle);
 	overflow: hidden;
-}
-
-.stage-controls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem;
 }
 
 .zoom-icon {
@@ -297,6 +339,11 @@
 	font-size: 0.76rem;
 }
 
+.ghost-btn.icon-only-btn {
+	padding: 0.36rem 0.52rem;
+	justify-content: center;
+}
+
 .ghost-btn.is-active {
 	background: rgba(34, 211, 238, 0.16);
 	border-color: rgba(34, 211, 238, 0.55);
@@ -379,6 +426,7 @@
 	transform: rotate(180deg);
 }
 
+.controls-popover,
 .settings-popover,
 .export-menu {
 	position: absolute;
@@ -445,16 +493,67 @@
 	color: #ffe4e6;
 }
 
-/* Popover */
+/* Popovers */
+.controls-popover,
 .settings-popover {
 	width: 320px;
 	max-height: calc(100vh - 5rem);
 	max-height: calc(100dvh - 5rem);
 	overflow-y: auto;
-	padding: 0.9rem;
+	padding: 0.85rem;
 	border-radius: 14px;
 	gap: 0.72rem;
 	z-index: 40;
+}
+
+.controls-popover {
+	width: 304px;
+}
+
+.popover-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+}
+
+.popover-section + .popover-section {
+	padding-top: 0.7rem;
+	border-top: 1px solid var(--border-subtle);
+}
+
+.popover-section-title {
+	margin: 0;
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--brand-cyan);
+}
+
+.controls-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.controls-sync-btn {
+	align-self: flex-start;
+}
+
+.popover-hint {
+	font-size: 0.71rem;
+	color: var(--text-muted);
+	line-height: 1.3;
+}
+
+.controls-popover .zoom-control {
+	width: 100%;
+}
+
+.controls-popover .zoom-slider {
+	flex: 1;
+	width: auto;
 }
 
 .popover-field {
@@ -537,8 +636,6 @@
 }
 
 .popover-calibration {
-	padding-top: 0.65rem;
-	border-top: 1px solid var(--border-subtle);
 	display: flex;
 	flex-direction: column;
 	gap: 0.42rem;
@@ -1250,7 +1347,7 @@
 .transport-bar {
 	position: sticky;
 	bottom: 0;
-	z-index: 30;
+	z-index: 25;
 	background: rgba(9, 12, 24, 0.9);
 	backdrop-filter: blur(16px);
 	border-top: 1px solid var(--border-subtle);
@@ -1444,7 +1541,8 @@
 }
 
 @media (max-width: 560px) {
-	.header-top {
+	.header-top,
+	.header-controls {
 		position: relative;
 	}
 
@@ -1453,12 +1551,34 @@
 		position: static;
 	}
 
+	.controls-popover,
 	.settings-popover,
 	.export-menu {
 		left: 0.75rem;
 		right: 0.75rem;
 		top: calc(100% + 0.35rem);
 		width: auto;
+	}
+
+	.strip-label-full {
+		display: none;
+	}
+
+	.strip-label-short {
+		display: inline;
+	}
+
+	.tempo-chip-btn {
+		padding: 0.22rem 0.42rem;
+		gap: 0.32rem;
+	}
+
+	.tempo-chip-unit {
+		display: none;
+	}
+
+	.live-strip-group {
+		gap: 0.28rem;
 	}
 }
 

@@ -24,6 +24,7 @@ import {
 	InfoIcon,
 	MetronomeIcon,
 	MusicIcon,
+	SettingsIcon,
 	SlidersIcon,
 	VideoIcon,
 	ZoomIcon,
@@ -51,9 +52,9 @@ export interface HeaderBarProps {
 	onRefreshDevices: () => void;
 }
 
-type HeaderPanel = "none" | "settings" | "export" | "info";
+type HeaderPanel = "none" | "controls" | "settings" | "export" | "info";
 
-/** Sticky studio header bar plus scrollable metronome and overdub controls bar. */
+/** Sticky studio header bar plus single-row live strip with anchored Controls and Settings popovers. */
 export function HeaderBar({
 	settings,
 	onUpdateSettings,
@@ -76,25 +77,29 @@ export function HeaderBar({
 }: HeaderBarProps) {
 	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
+	const controlsRef = useRef<HTMLDivElement>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
+	const controlsOpen = openPanel === "controls";
 	const settingsOpen = openPanel === "settings";
 	const exportMenuOpen = openPanel === "export";
 	const infoOpen = openPanel === "info";
 
 	useEffect(() => {
-		if (!settingsOpen && !exportMenuOpen) return;
+		if (!settingsOpen && !exportMenuOpen && !controlsOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") setOpenPanel("none");
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
-			const insideActive = settingsOpen
-				? popoverRef.current?.contains(target)
-				: exportMenuRef.current?.contains(target);
-			if (!insideActive) setOpenPanel("none");
+			const activeContainer = settingsOpen
+				? popoverRef.current
+				: controlsOpen
+					? controlsRef.current
+					: exportMenuRef.current;
+			if (!activeContainer?.contains(target)) setOpenPanel("none");
 		};
 		document.addEventListener("keydown", onKeyDown);
 		document.addEventListener("pointerdown", onPointerDown);
@@ -102,7 +107,7 @@ export function HeaderBar({
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
-	}, [settingsOpen, exportMenuOpen]);
+	}, [settingsOpen, exportMenuOpen, controlsOpen]);
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
@@ -120,6 +125,11 @@ export function HeaderBar({
 		settings.videoAspectRatio,
 		settings.videoResolution,
 	);
+	const controlsHighlighted =
+		controlsOpen ||
+		practiceClickActive ||
+		isCustomZoom ||
+		!settings.metronomeSync;
 
 	useEffect(() => {
 		if (openPanel === "export" && (exportDisabled || isExporting)) {
@@ -180,26 +190,26 @@ export function HeaderBar({
 						<button
 							ref={infoBtnRef}
 							type="button"
-							className={`ghost-btn ${infoOpen ? "is-active" : ""}`}
+							className={`ghost-btn icon-only-btn ${infoOpen ? "is-active" : ""}`}
 							onClick={() => togglePanel("info")}
 							aria-haspopup="dialog"
 							aria-expanded={infoOpen}
-							title="Guide to metronome, overdub, and sound effect settings"
+							aria-label="Info"
+							title="Studio settings guide"
 						>
 							<InfoIcon />
-							<span>Info</span>
 						</button>
 
 						<div className="popover-anchor" ref={popoverRef}>
 							<button
 								type="button"
-								className={`ghost-btn ${settingsOpen ? "is-active" : ""}`}
+								className={`ghost-btn icon-only-btn ${settingsOpen ? "is-active" : ""}`}
 								onClick={() => togglePanel("settings")}
 								aria-expanded={settingsOpen}
+								aria-label="Settings"
 								title="Studio settings"
 							>
-								<SlidersIcon />
-								<span>Settings</span>
+								<SettingsIcon />
 							</button>
 
 							{settingsOpen && (
@@ -208,206 +218,230 @@ export function HeaderBar({
 									role="dialog"
 									aria-label="Studio settings"
 								>
-									<div className="popover-field">
-										<label htmlFor="camera-select">Camera</label>
-										<select
-											id="camera-select"
-											value={settings.videoDeviceId}
-											onChange={(event) =>
-												onUpdateSettings({ videoDeviceId: event.target.value })
-											}
-										>
-											<option value="">System Default Camera</option>
-											{cameras.map((cam, index) => (
-												<option
-													key={cam.deviceId || index}
-													value={cam.deviceId}
-												>
-													{cam.label || `Camera ${index + 1}`}
-												</option>
-											))}
-										</select>
-									</div>
+									<div className="popover-section">
+										<h3 className="popover-section-title">
+											Audio &amp; Camera
+										</h3>
 
-									<div className="popover-field">
-										<label htmlFor="mic-select">Microphone</label>
-										<select
-											id="mic-select"
-											value={settings.audioDeviceId}
-											onChange={(event) =>
-												onUpdateSettings({ audioDeviceId: event.target.value })
-											}
-										>
-											<option value="">System Default Microphone</option>
-											{microphones.map((mic, index) => (
-												<option
-													key={mic.deviceId || index}
-													value={mic.deviceId}
-												>
-													{mic.label || `Microphone ${index + 1}`}
-												</option>
-											))}
-										</select>
-									</div>
-
-									<div className="popover-field-row">
 										<div className="popover-field">
-											<label htmlFor="aspect-ratio-select">Aspect Ratio</label>
+											<label htmlFor="camera-select">Camera</label>
 											<select
-												id="aspect-ratio-select"
-												value={settings.videoAspectRatio}
+												id="camera-select"
+												value={settings.videoDeviceId}
 												onChange={(event) =>
 													onUpdateSettings({
-														videoAspectRatio: event.target
-															.value as VideoAspectRatio,
+														videoDeviceId: event.target.value,
 													})
 												}
 											>
-												{VIDEO_ASPECT_RATIOS.map((aspect) => (
-													<option key={aspect.value} value={aspect.value}>
-														{aspect.label}
+												<option value="">System Default Camera</option>
+												{cameras.map((cam, index) => (
+													<option
+														key={cam.deviceId || index}
+														value={cam.deviceId}
+													>
+														{cam.label || `Camera ${index + 1}`}
 													</option>
 												))}
 											</select>
 										</div>
 
 										<div className="popover-field">
-											<label htmlFor="resolution-select">Resolution</label>
+											<label htmlFor="mic-select">Microphone</label>
 											<select
-												id="resolution-select"
-												value={settings.videoResolution}
+												id="mic-select"
+												value={settings.audioDeviceId}
 												onChange={(event) =>
 													onUpdateSettings({
-														videoResolution: event.target
-															.value as VideoResolution,
+														audioDeviceId: event.target.value,
 													})
 												}
 											>
-												{VIDEO_RESOLUTIONS.map((res) => {
-													const dims = getVideoDimensions(
-														settings.videoAspectRatio,
-														res,
-													);
-													return (
-														<option key={res} value={res}>
-															{res} ({dims.width}×{dims.height})
-														</option>
-													);
-												})}
+												<option value="">System Default Microphone</option>
+												{microphones.map((mic, index) => (
+													<option
+														key={mic.deviceId || index}
+														value={mic.deviceId}
+													>
+														{mic.label || `Microphone ${index + 1}`}
+													</option>
+												))}
 											</select>
 										</div>
-									</div>
 
-									<div className="popover-field">
-										<label htmlFor="track-outline-select">
-											Track Box Outline
+										<label className="popover-toggle">
+											<input
+												type="checkbox"
+												checked={settings.mirrorPreview}
+												onChange={(event) =>
+													onUpdateSettings({
+														mirrorPreview: event.target.checked,
+													})
+												}
+											/>
+											<span>Mirror camera preview</span>
 										</label>
-										<div className="popover-inline-control">
-											<select
-												id="track-outline-select"
-												value={settings.trackOutlineMode}
+
+										<label className="popover-toggle">
+											<input
+												type="checkbox"
+												checked={settings.rawVocalMode}
 												onChange={(event) =>
 													onUpdateSettings({
-														trackOutlineMode: event.target
-															.value as TrackOutlineMode,
+														rawVocalMode: event.target.checked,
 													})
 												}
-											>
-												{TRACK_OUTLINE_MODES.map((mode) => (
-													<option key={mode.value} value={mode.value}>
-														{mode.label}
-													</option>
-												))}
-											</select>
-											{settings.trackOutlineMode === "custom" && (
-												<input
-													type="color"
-													className="popover-color-input"
-													value={settings.trackOutlineColor}
-													aria-label="Track box outline color"
-													title="Choose track box outline color"
+											/>
+											<div>
+												<span>Headphones / Raw Vocal</span>
+												<small>
+													Disables browser echo cancellation &amp; noise
+													suppression for cleaner singing with headphones.
+												</small>
+											</div>
+										</label>
+									</div>
+
+									<div className="popover-section">
+										<h3 className="popover-section-title">Grid &amp; Export</h3>
+
+										<div className="popover-field-row">
+											<div className="popover-field">
+												<label htmlFor="aspect-ratio-select">
+													Aspect Ratio
+												</label>
+												<select
+													id="aspect-ratio-select"
+													value={settings.videoAspectRatio}
 													onChange={(event) =>
 														onUpdateSettings({
-															trackOutlineColor: event.target.value,
+															videoAspectRatio: event.target
+																.value as VideoAspectRatio,
 														})
 													}
-												/>
-											)}
+												>
+													{VIDEO_ASPECT_RATIOS.map((aspect) => (
+														<option key={aspect.value} value={aspect.value}>
+															{aspect.label}
+														</option>
+													))}
+												</select>
+											</div>
+
+											<div className="popover-field">
+												<label htmlFor="resolution-select">Resolution</label>
+												<select
+													id="resolution-select"
+													value={settings.videoResolution}
+													onChange={(event) =>
+														onUpdateSettings({
+															videoResolution: event.target
+																.value as VideoResolution,
+														})
+													}
+												>
+													{VIDEO_RESOLUTIONS.map((res) => {
+														const dims = getVideoDimensions(
+															settings.videoAspectRatio,
+															res,
+														);
+														return (
+															<option key={res} value={res}>
+																{res} ({dims.width}×{dims.height})
+															</option>
+														);
+													})}
+												</select>
+											</div>
+										</div>
+
+										<div className="popover-field">
+											<label htmlFor="track-outline-select">
+												Track Box Outline
+											</label>
+											<div className="popover-inline-control">
+												<select
+													id="track-outline-select"
+													value={settings.trackOutlineMode}
+													onChange={(event) =>
+														onUpdateSettings({
+															trackOutlineMode: event.target
+																.value as TrackOutlineMode,
+														})
+													}
+												>
+													{TRACK_OUTLINE_MODES.map((mode) => (
+														<option key={mode.value} value={mode.value}>
+															{mode.label}
+														</option>
+													))}
+												</select>
+												{settings.trackOutlineMode === "custom" && (
+													<input
+														type="color"
+														className="popover-color-input"
+														value={settings.trackOutlineColor}
+														aria-label="Track box outline color"
+														title="Choose track box outline color"
+														onChange={(event) =>
+															onUpdateSettings({
+																trackOutlineColor: event.target.value,
+															})
+														}
+													/>
+												)}
+											</div>
 										</div>
 									</div>
 
-									<label className="popover-toggle">
-										<input
-											type="checkbox"
-											checked={settings.mirrorPreview}
-											onChange={(event) =>
-												onUpdateSettings({
-													mirrorPreview: event.target.checked,
-												})
-											}
-										/>
-										<span>Mirror camera preview</span>
-									</label>
+									<div className="popover-section">
+										<h3 className="popover-section-title">
+											Latency Calibration
+										</h3>
 
-									<label className="popover-toggle">
-										<input
-											type="checkbox"
-											checked={settings.rawVocalMode}
-											onChange={(event) =>
-												onUpdateSettings({ rawVocalMode: event.target.checked })
-											}
-										/>
-										<div>
-											<span>Headphones / Raw Vocal</span>
-											<small>
-												Disables browser echo cancellation &amp; noise
-												suppression for cleaner singing with headphones.
-											</small>
-										</div>
-									</label>
-
-									<div className="popover-calibration">
-										<div className="popover-calibration-header">
-											<span>Audio Latency Sync</span>
-											<strong>
-												{settings.recordingLatencyMs > 0
-													? `Calibrated: ${settings.recordingLatencyMs}ms`
-													: "Auto (device latency)"}
-											</strong>
-										</div>
-										<div className="popover-calibration-actions">
-											<button
-												type="button"
-												className="ghost-btn compact"
-												onClick={onCalibrateSync}
-												disabled={
-													isBusyRecording || isExporting || isCalibrating
-												}
-											>
-												{isCalibrating ? "Listening..." : "Calibrate Sync"}
-											</button>
-											{settings.recordingLatencyMs > 0 && (
+										<div className="popover-calibration">
+											<div className="popover-calibration-header">
+												<span>Audio Latency Sync</span>
+												<strong>
+													{settings.recordingLatencyMs > 0
+														? `Calibrated: ${settings.recordingLatencyMs}ms`
+														: "Auto (device latency)"}
+												</strong>
+											</div>
+											<div className="popover-calibration-actions">
 												<button
 													type="button"
 													className="ghost-btn compact"
-													onClick={() =>
-														onUpdateSettings({ recordingLatencyMs: 0 })
+													onClick={onCalibrateSync}
+													disabled={
+														isBusyRecording || isExporting || isCalibrating
 													}
-													disabled={isCalibrating}
 												>
-													Reset
+													{isCalibrating ? "Listening..." : "Calibrate Sync"}
 												</button>
+												{settings.recordingLatencyMs > 0 && (
+													<button
+														type="button"
+														className="ghost-btn compact"
+														onClick={() =>
+															onUpdateSettings({ recordingLatencyMs: 0 })
+														}
+														disabled={isCalibrating}
+													>
+														Reset
+													</button>
+												)}
+											</div>
+											<small>
+												Plays 4 quick clicks to measure speaker, mic, or
+												Bluetooth delay for future recordings.
+											</small>
+											{calibrationError && (
+												<p className="popover-calibration-error" role="alert">
+													{calibrationError}
+												</p>
 											)}
 										</div>
-										<small>
-											Plays 4 quick clicks to measure speaker, mic, or Bluetooth
-											delay for future recordings.
-										</small>
-										{calibrationError && (
-											<p className="popover-calibration-error" role="alert">
-												{calibrationError}
-											</p>
-										)}
 									</div>
 								</div>
 							)}
@@ -437,7 +471,7 @@ export function HeaderBar({
 										title="Export 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
 									>
 										<DownloadIcon />
-										<span>Export 2x2</span>
+										<span>Export</span>
 									</button>
 									<button
 										type="button"
@@ -502,7 +536,7 @@ export function HeaderBar({
 
 			<div className="header-controls">
 				<div className="header-controls-inner">
-					<section className="metronome-panel" aria-label="Metronome controls">
+					<section className="live-strip-group" aria-label="Metronome status">
 						<button
 							type="button"
 							className={`ghost-btn compact ${settings.metronomeEnabled ? "is-active" : ""}`}
@@ -515,220 +549,54 @@ export function HeaderBar({
 							title="Enable metronome click during count-in and recording"
 						>
 							<MetronomeIcon />
-							<span>Metronome {settings.metronomeEnabled ? "On" : "Off"}</span>
-						</button>
-
-						<button
-							type="button"
-							className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
-							onClick={onTogglePracticeClick}
-							disabled={isBusyRecording || isExporting || isCalibrating}
-							aria-pressed={practiceClickActive}
-							title="Hear standalone click to test tempo"
-						>
-							{practiceClickActive ? "Stop Click" : "Test"}
-						</button>
-
-						<div
-							className={`bpm-control ${tempoLocked ? "is-locked" : ""}`}
-							title={tempoLocked ? tempoLockReason : undefined}
-						>
-							<button
-								type="button"
-								className="icon-step-btn"
-								onClick={() => stepBpm(-1)}
-								disabled={tempoLocked}
-								aria-label="Decrease BPM"
-							>
-								-
-							</button>
-							<label className="bpm-input-wrap">
-								<input
-									type="number"
-									className="bpm-input"
-									min={MIN_BPM}
-									max={MAX_BPM}
-									value={bpmDraft ?? String(settings.bpm)}
-									disabled={tempoLocked}
-									aria-label="Tempo BPM"
-									onChange={(event) => {
-										const raw = event.target.value;
-										setBpmDraft(raw);
-										const trimmed = raw.trim();
-										if (trimmed !== "") {
-											const parsed = Number(trimmed);
-											if (
-												Number.isFinite(parsed) &&
-												parsed >= MIN_BPM &&
-												parsed <= MAX_BPM
-											) {
-												onUpdateSettings({ bpm: Math.round(parsed) });
-											}
-										}
-									}}
-									onBlur={commitBpmDraft}
-									onKeyDown={(event) => {
-										if (event.key === "Enter") {
-											commitBpmDraft();
-											event.currentTarget.blur();
-										} else if (event.key === "Escape") {
-											setBpmDraft(null);
-											event.currentTarget.blur();
-										}
-									}}
-								/>
-								<span className="bpm-unit">BPM</span>
-							</label>
-							<button
-								type="button"
-								className="icon-step-btn"
-								onClick={() => stepBpm(1)}
-								disabled={tempoLocked}
-								aria-label="Increase BPM"
-							>
-								+
-							</button>
-						</div>
-
-						<button
-							type="button"
-							className="ghost-btn compact"
-							onClick={() => {
-								setBpmDraft(null);
-								onTapTempo();
-							}}
-							disabled={tempoLocked}
-							title={
-								tempoLocked ? tempoLockReason : "Tap repeatedly to set BPM"
-							}
-						>
-							Tap
-						</button>
-
-						<select
-							className="sig-select"
-							value={settings.timeSignature}
-							disabled={tempoLocked}
-							aria-label="Time signature"
-							title={tempoLocked ? tempoLockReason : "Time signature"}
-							onChange={(event) =>
-								onUpdateSettings({
-									timeSignature: event.target.value as TimeSignature,
-								})
-							}
-						>
-							{TIME_SIGNATURES.map((sig) => (
-								<option key={sig} value={sig}>
-									{sig}
-								</option>
-							))}
-						</select>
-
-						<div className="beat-leds" aria-label="Visual beat indicator">
-							{Array.from({ length: beatsPerBar }, (_, index) => {
-								const lit = activeBeat?.beatInBar === index;
-								const isDownbeat = index === 0;
-								return (
-									<span
-										key={index}
-										className={`beat-led ${isDownbeat ? "is-downbeat" : ""} ${lit ? "is-lit" : ""} ${lit && activeBeat?.isCountIn ? "is-count-in" : ""}`}
-									/>
-								);
-							})}
-						</div>
-
-						<label
-							className="checkbox-chip"
-							title="Also play metronome click during Play All / Solo playback"
-						>
-							<input
-								type="checkbox"
-								checked={settings.metronomeDuringPlayback}
-								onChange={(event) =>
-									onUpdateSettings({
-										metronomeDuringPlayback: event.target.checked,
-									})
-								}
-							/>
-							<span>Play Click</span>
-						</label>
-					</section>
-
-					<div className="stage-controls">
-						<div className="zoom-control" role="group" aria-label="Grid zoom">
-							<ZoomIcon className="zoom-icon" width={14} height={14} />
-							<button
-								type="button"
-								className="icon-step-btn"
-								onClick={() => stepZoom(-0.1)}
-								disabled={settings.gridZoom <= MIN_GRID_ZOOM}
-								aria-label="Zoom out grid"
-								title="Zoom out grid"
-							>
-								-
-							</button>
-							<input
-								type="range"
-								className="zoom-slider"
-								min={MIN_GRID_ZOOM}
-								max={MAX_GRID_ZOOM}
-								step={0.05}
-								value={settings.gridZoom}
-								aria-label="Grid zoom percentage"
-								aria-valuetext={`${zoomPercent}%`}
-								title="Adjust 2x2 grid size to fit your screen"
-								onChange={(event) =>
-									onUpdateSettings({
-										gridZoom: clampGridZoom(Number(event.target.value)),
-									})
-								}
-							/>
-							<button
-								type="button"
-								className="icon-step-btn"
-								onClick={() => stepZoom(0.1)}
-								disabled={settings.gridZoom >= MAX_GRID_ZOOM}
-								aria-label="Zoom in grid"
-								title="Zoom in grid"
-							>
-								+
-							</button>
-							<button
-								type="button"
-								className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
-								onClick={() =>
-									onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
-								}
-								aria-label={
-									isCustomZoom
-										? `Reset grid zoom from ${zoomPercent}% to 100%`
-										: "Grid zoom 100%"
-								}
-								title={
-									isCustomZoom
-										? "Reset grid zoom to 100% (Fit)"
-										: "Default screen fit (100%)"
-								}
-							>
-								{zoomPercent}%
-							</button>
-						</div>
-
-						<button
-							type="button"
-							className={`ghost-btn compact ${settings.metronomeSync ? "is-sync" : ""}`}
-							onClick={() =>
-								onUpdateSettings({ metronomeSync: !settings.metronomeSync })
-							}
-							disabled={isBusyRecording}
-							aria-pressed={settings.metronomeSync}
-							title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
-						>
-							<span>
-								Metronome Sync {settings.metronomeSync ? "On" : "Off"}
+							<span className="strip-label-full">
+								Metronome {settings.metronomeEnabled ? "On" : "Off"}
+							</span>
+							<span className="strip-label-short" aria-hidden="true">
+								{settings.metronomeEnabled ? "On" : "Off"}
 							</span>
 						</button>
 
+						<button
+							type="button"
+							className={`tempo-chip-btn ${controlsOpen ? "is-active" : ""}`}
+							onClick={() => togglePanel("controls")}
+							aria-expanded={controlsOpen}
+							aria-label={`Tempo ${settings.bpm} BPM, ${settings.timeSignature}. Open controls`}
+							title="Open Controls to adjust tempo, time signature, and click"
+						>
+							<span className="tempo-chip-text">
+								{settings.bpm} <span className="tempo-chip-unit">BPM</span> ·{" "}
+								{settings.timeSignature}
+							</span>
+							<span className="beat-leds" aria-hidden="true">
+								{Array.from({ length: beatsPerBar }, (_, index) => {
+									const lit = activeBeat?.beatInBar === index;
+									const isDownbeat = index === 0;
+									return (
+										<span
+											key={index}
+											className={`beat-led ${isDownbeat ? "is-downbeat" : ""} ${lit ? "is-lit" : ""} ${lit && activeBeat?.isCountIn ? "is-count-in" : ""}`}
+										/>
+									);
+								})}
+							</span>
+						</button>
+
+						{practiceClickActive && (
+							<button
+								type="button"
+								className="ghost-btn compact is-active"
+								onClick={onTogglePracticeClick}
+								disabled={isBusyRecording || isExporting || isCalibrating}
+								title="Stop standalone test click"
+							>
+								Stop Click
+							</button>
+						)}
+					</section>
+
+					<div className="live-strip-group">
 						<button
 							type="button"
 							className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
@@ -739,8 +607,264 @@ export function HeaderBar({
 							aria-pressed={settings.overdubEnabled}
 							title="Play existing recorded tracks while recording a new slot"
 						>
-							<span>Overdub {settings.overdubEnabled ? "On" : "Off"}</span>
+							<span className="strip-label-full">
+								Overdub {settings.overdubEnabled ? "On" : "Off"}
+							</span>
+							<span className="strip-label-short" aria-hidden="true">
+								Overdub
+							</span>
 						</button>
+
+						<div className="popover-anchor" ref={controlsRef}>
+							<button
+								type="button"
+								className={`ghost-btn compact controls-trigger-btn ${controlsHighlighted ? "is-active" : ""}`}
+								onClick={() => togglePanel("controls")}
+								aria-expanded={controlsOpen}
+								title="Tempo, click, sync, and stage zoom controls"
+							>
+								<SlidersIcon width={14} height={14} />
+								<span>Controls</span>
+								<ChevronDownIcon
+									className={`controls-chevron ${controlsOpen ? "is-open" : ""}`}
+									width={13}
+									height={13}
+								/>
+							</button>
+
+							{controlsOpen && (
+								<div
+									className="controls-popover"
+									role="dialog"
+									aria-label="Studio controls"
+								>
+									<div className="popover-section">
+										<h3 className="popover-section-title">Tempo &amp; Click</h3>
+
+										<div className="controls-row">
+											<div
+												className={`bpm-control ${tempoLocked ? "is-locked" : ""}`}
+												title={tempoLocked ? tempoLockReason : undefined}
+											>
+												<button
+													type="button"
+													className="icon-step-btn"
+													onClick={() => stepBpm(-1)}
+													disabled={tempoLocked}
+													aria-label="Decrease BPM"
+												>
+													-
+												</button>
+												<label className="bpm-input-wrap">
+													<input
+														type="number"
+														className="bpm-input"
+														min={MIN_BPM}
+														max={MAX_BPM}
+														value={bpmDraft ?? String(settings.bpm)}
+														disabled={tempoLocked}
+														aria-label="Tempo BPM"
+														onChange={(event) => {
+															const raw = event.target.value;
+															setBpmDraft(raw);
+															const trimmed = raw.trim();
+															if (trimmed !== "") {
+																const parsed = Number(trimmed);
+																if (
+																	Number.isFinite(parsed) &&
+																	parsed >= MIN_BPM &&
+																	parsed <= MAX_BPM
+																) {
+																	onUpdateSettings({ bpm: Math.round(parsed) });
+																}
+															}
+														}}
+														onBlur={commitBpmDraft}
+														onKeyDown={(event) => {
+															if (event.key === "Enter") {
+																commitBpmDraft();
+																event.currentTarget.blur();
+															} else if (event.key === "Escape") {
+																setBpmDraft(null);
+																event.currentTarget.blur();
+															}
+														}}
+													/>
+													<span className="bpm-unit">BPM</span>
+												</label>
+												<button
+													type="button"
+													className="icon-step-btn"
+													onClick={() => stepBpm(1)}
+													disabled={tempoLocked}
+													aria-label="Increase BPM"
+												>
+													+
+												</button>
+											</div>
+
+											<button
+												type="button"
+												className="ghost-btn compact"
+												onClick={() => {
+													setBpmDraft(null);
+													onTapTempo();
+												}}
+												disabled={tempoLocked}
+												title={
+													tempoLocked
+														? tempoLockReason
+														: "Tap repeatedly to set BPM"
+												}
+											>
+												Tap
+											</button>
+
+											<select
+												className="sig-select"
+												value={settings.timeSignature}
+												disabled={tempoLocked}
+												aria-label="Time signature"
+												title={tempoLocked ? tempoLockReason : "Time signature"}
+												onChange={(event) =>
+													onUpdateSettings({
+														timeSignature: event.target.value as TimeSignature,
+													})
+												}
+											>
+												{TIME_SIGNATURES.map((sig) => (
+													<option key={sig} value={sig}>
+														{sig}
+													</option>
+												))}
+											</select>
+										</div>
+
+										<div className="controls-row">
+											<button
+												type="button"
+												className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
+												onClick={onTogglePracticeClick}
+												disabled={
+													isBusyRecording || isExporting || isCalibrating
+												}
+												aria-pressed={practiceClickActive}
+												title="Hear standalone click to test tempo"
+											>
+												{practiceClickActive ? "Stop Click" : "Test"}
+											</button>
+
+											<label
+												className="checkbox-chip"
+												title="Also play metronome click during Play All / Solo playback"
+											>
+												<input
+													type="checkbox"
+													checked={settings.metronomeDuringPlayback}
+													onChange={(event) =>
+														onUpdateSettings({
+															metronomeDuringPlayback: event.target.checked,
+														})
+													}
+												/>
+												<span>Play Click</span>
+											</label>
+										</div>
+									</div>
+
+									<div className="popover-section">
+										<h3 className="popover-section-title">Sync</h3>
+										<button
+											type="button"
+											className={`ghost-btn compact controls-sync-btn ${settings.metronomeSync ? "is-sync" : ""}`}
+											onClick={() =>
+												onUpdateSettings({
+													metronomeSync: !settings.metronomeSync,
+												})
+											}
+											disabled={isBusyRecording}
+											aria-pressed={settings.metronomeSync}
+											title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
+										>
+											<span>
+												Metronome Sync {settings.metronomeSync ? "On" : "Off"}
+											</span>
+										</button>
+										<small className="popover-hint">
+											{tempoLocked
+												? tempoLockReason
+												: "Locks tempo and aligns overdubs to one audio clock."}
+										</small>
+									</div>
+
+									<div className="popover-section">
+										<h3 className="popover-section-title">Stage Zoom</h3>
+										<div
+											className="zoom-control"
+											role="group"
+											aria-label="Grid zoom"
+										>
+											<ZoomIcon className="zoom-icon" width={14} height={14} />
+											<button
+												type="button"
+												className="icon-step-btn"
+												onClick={() => stepZoom(-0.1)}
+												disabled={settings.gridZoom <= MIN_GRID_ZOOM}
+												aria-label="Zoom out grid"
+												title="Zoom out grid"
+											>
+												-
+											</button>
+											<input
+												type="range"
+												className="zoom-slider"
+												min={MIN_GRID_ZOOM}
+												max={MAX_GRID_ZOOM}
+												step={0.05}
+												value={settings.gridZoom}
+												aria-label="Grid zoom percentage"
+												aria-valuetext={`${zoomPercent}%`}
+												title="Adjust 2x2 grid size to fit your screen"
+												onChange={(event) =>
+													onUpdateSettings({
+														gridZoom: clampGridZoom(Number(event.target.value)),
+													})
+												}
+											/>
+											<button
+												type="button"
+												className="icon-step-btn"
+												onClick={() => stepZoom(0.1)}
+												disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+												aria-label="Zoom in grid"
+												title="Zoom in grid"
+											>
+												+
+											</button>
+											<button
+												type="button"
+												className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
+												onClick={() =>
+													onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
+												}
+												aria-label={
+													isCustomZoom
+														? `Reset grid zoom from ${zoomPercent}% to 100%`
+														: "Grid zoom 100%"
+												}
+												title={
+													isCustomZoom
+														? "Reset grid zoom to 100% (Fit)"
+														: "Default screen fit (100%)"
+												}
+											>
+												{zoomPercent}%
+											</button>
+										</div>
+									</div>
+								</div>
+							)}
+						</div>
 					</div>
 				</div>
 			</div>
