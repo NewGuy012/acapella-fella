@@ -94,7 +94,7 @@ sequenceDiagram
   App->>IDB: saveTrack(record)
 ```
 
-- **Isolation of click track:** `MetronomeEngine` synthesizes oscillator clicks on its own `AudioContext` directly to speakers/headphones so the click is never mixed into the microphone `MediaStream`.
+- **Unified clock & pre-roll alignment:** `MetronomeEngine` shares the studio's playback `AudioContext`, schedules `AudioBufferSourceNode` overdubs cleanly onto the downbeat, and (when `Metronome Sync` is enabled) pre-rolls `MediaRecorder` for ~0.5s via `trimStartSec` while pre-filling device latency compensation (`syncOffsetMs`).
 - **Session cancellation:** `captureSessionRef` increments on abort/error/unmount so late `getUserMedia`, `MetronomeEngine`, or `resolveBlobDuration` callbacks become no-ops.
 
 ### 2. Web Audio Playback & Vocal FX Pipeline
@@ -118,9 +118,9 @@ flowchart LR
 
 ### 3. Timeline Synchronization & 2x2 Export
 
-- **Non-destructive timing:** Each track keeps its raw `Blob` and applies `trimEndSec` (clip end) and `syncOffsetMs` (`-500ms` to `+500ms`) dynamically via `getTrackVideoTime(masterTimeSec, syncOffsetMs)`.
-- **Play All vs. Solo:** `App.tsx` drives a `requestAnimationFrame` clock anchored to `playAnchorMsRef` for Play All (correcting video drift while throttling React `masterTime`/`playheads` updates to ~30fps) or monitors the single active `<video>` element for Solo.
-- **2x2 Export (`exporter.ts`):** Decodes each recorded blob into an offscreen `<video>`, draws the 2x2 rounded-tile layout (`1280x720`, `30fps`) on a `<canvas>`, routes every slot through `createTrackFxChain` into a `MediaStreamAudioDestinationNode`, and records the combined stream via `MediaRecorder` with `AbortSignal` cancellation and full cleanup in `finally`.
+- **Non-destructive timing:** Each track keeps its raw `Blob` and applies `trimStartSec` (count-in pre-roll trim), `trimEndSec` (clip end), and `syncOffsetMs` (`-1000ms` to `+1000ms`) dynamically via `getTrackVideoTime(masterTimeSec, syncOffsetMs, trimStartSec)`.
+- **Play All vs. Solo:** `App.tsx` plays decoded `AudioBufferSourceNode`s through `createTrackFxChain` on the shared `AudioContext` clock (`playAnchorAudioTimeRef`) while keeping muted `<video>` elements frame-synced (and phase-locking `Play Click` across seeks, restarts, and loop wraps).
+- **2x2 Export (`exporter.ts`):** Decodes each recorded blob into an offscreen `<video>` and `AudioBuffer`, draws the 2x2 rounded-tile layout (`1280x720`, `30fps`) on a `<canvas>`, routes every slot through `createTrackFxChain` into a `MediaStreamAudioDestinationNode`, and records the combined stream via `MediaRecorder` with `AbortSignal` cancellation and full cleanup in `finally`.
 
 ### 4. Local Storage (`storage.ts`)
 

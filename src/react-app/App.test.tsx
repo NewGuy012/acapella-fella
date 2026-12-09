@@ -13,6 +13,7 @@ describe("App smoke render", () => {
 		expect(html).toContain("Record Bass");
 		expect(html).toContain("Play All");
 		expect(html).toContain("Export 2x2");
+		expect(html).toContain("Metronome Sync On");
 		expect(html).toContain('aria-label="Export options"');
 		expect(html).toContain('aria-haspopup="menu"');
 		expect(html).toContain('aria-label="Grid zoom"');
@@ -47,6 +48,8 @@ describe("App smoke render", () => {
 		expect(html).toContain("Metronome On / Off");
 		expect(html).toContain("Test / Stop Click");
 		expect(html).toContain("Play Click");
+		expect(html).toContain("Metronome Sync On / Off");
+		expect(html).toContain("Calibrate Sync (Audio / Cam)");
 		expect(html).toContain("Overdub On / Off");
 		expect(html).toContain("Reverb");
 		expect(html).toContain("Echo (Mix &amp; Delay)");
