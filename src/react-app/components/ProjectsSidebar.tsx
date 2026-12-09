@@ -45,11 +45,11 @@ interface ProjectsSidebarProps {
 
 function formatSavedAt(timestampMs: number): string {
 	const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-	if (diffSec < 60) return "Just now";
+	if (diffSec < 60) return "now";
 	const diffMin = Math.floor(diffSec / 60);
-	if (diffMin < 60) return `${diffMin}m ago`;
+	if (diffMin < 60) return `${diffMin}m`;
 	const diffHr = Math.floor(diffMin / 60);
-	if (diffHr < 24) return `${diffHr}h ago`;
+	if (diffHr < 24) return `${diffHr}h`;
 	return new Date(timestampMs).toLocaleDateString(undefined, {
 		month: "short",
 		day: "numeric",

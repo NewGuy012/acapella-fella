@@ -411,8 +411,8 @@ describe("App smoke render", () => {
 			'class="projects-section-badge">1</span>',
 		);
 		expect(populatedSidebarHtml).toContain("Sunday Quartet");
-		expect(populatedSidebarHtml).toContain("100 BPM");
-		expect(populatedSidebarHtml).toContain("12 MB");
+		expect(populatedSidebarHtml).toContain("100 BPM · 12 MB · now");
+		expect(populatedSidebarHtml).not.toContain("Just now");
 		expect(populatedSidebarHtml).toContain("Local: 12 MB");
 		expect(populatedSidebarHtml).toContain("12%");
 		expect(populatedSidebarHtml).toContain("Save As");
