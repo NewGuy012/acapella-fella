@@ -34,7 +34,7 @@ export interface HeaderBarProps {
 
 const TIME_SIGNATURES: readonly TimeSignature[] = ["4/4", "3/4", "6/8"];
 
-/** Top studio bar containing branding, metronome, overdub toggle, device settings, and export actions. */
+/** Sticky studio header bar plus scrollable metronome and overdub controls bar. */
 export function HeaderBar({
 	settings,
 	onUpdateSettings,
@@ -102,141 +102,151 @@ export function HeaderBar({
 	};
 
 	return (
-		<header className="studio-header">
-			<div className="header-top">
-				<div className="brand-group">
-					<img
-						src={logoUrl}
-						alt="Acapella Fella logo"
-						className="brand-logo"
-						width={36}
-						height={36}
-					/>
-					<div>
-						<h1 className="brand-title">Acapella Fella</h1>
-						<p className="brand-subtitle">4-Track SATB Vocal Studio</p>
+		<>
+			<header className="studio-header">
+				<div className="header-top">
+					<div className="brand-group">
+						<img
+							src={logoUrl}
+							alt="Acapella Fella logo"
+							className="brand-logo"
+							width={36}
+							height={36}
+						/>
+						<div>
+							<h1 className="brand-title">Acapella Fella</h1>
+							<p className="brand-subtitle">4-Track SATB Vocal Studio</p>
+						</div>
 					</div>
-				</div>
 
-				<div className="header-actions">
-					<button
-						type="button"
-						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
-						onClick={handleClearClick}
-						disabled={!hasTracks || isBusyRecording || isExporting}
-						title="Remove all recorded tracks"
-					>
-						<TrashIcon />
-						<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
-					</button>
-
-					<div className="popover-anchor" ref={popoverRef}>
+					<div className="header-actions">
 						<button
 							type="button"
-							className={`ghost-btn ${settingsOpen ? "is-active" : ""}`}
-							onClick={handleToggleSettings}
-							aria-expanded={settingsOpen}
-							title="Camera and microphone settings"
+							className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
+							onClick={handleClearClick}
+							disabled={!hasTracks || isBusyRecording || isExporting}
+							title="Remove all recorded tracks"
 						>
-							<SlidersIcon />
-							<span>Audio / Cam</span>
+							<TrashIcon />
+							<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
 						</button>
 
-						{settingsOpen && (
-							<div
-								className="settings-popover"
-								role="dialog"
-								aria-label="Camera and microphone settings"
+						<div className="popover-anchor" ref={popoverRef}>
+							<button
+								type="button"
+								className={`ghost-btn ${settingsOpen ? "is-active" : ""}`}
+								onClick={handleToggleSettings}
+								aria-expanded={settingsOpen}
+								title="Camera and microphone settings"
 							>
-								<div className="popover-field">
-									<label htmlFor="camera-select">Camera</label>
-									<select
-										id="camera-select"
-										value={settings.videoDeviceId}
-										onChange={(event) =>
-											onUpdateSettings({ videoDeviceId: event.target.value })
-										}
-									>
-										<option value="">System Default Camera</option>
-										{cameras.map((cam, index) => (
-											<option key={cam.deviceId || index} value={cam.deviceId}>
-												{cam.label || `Camera ${index + 1}`}
-											</option>
-										))}
-									</select>
-								</div>
+								<SlidersIcon />
+								<span>Audio / Cam</span>
+							</button>
 
-								<div className="popover-field">
-									<label htmlFor="mic-select">Microphone</label>
-									<select
-										id="mic-select"
-										value={settings.audioDeviceId}
-										onChange={(event) =>
-											onUpdateSettings({ audioDeviceId: event.target.value })
-										}
-									>
-										<option value="">System Default Microphone</option>
-										{microphones.map((mic, index) => (
-											<option key={mic.deviceId || index} value={mic.deviceId}>
-												{mic.label || `Microphone ${index + 1}`}
-											</option>
-										))}
-									</select>
-								</div>
-
-								<label className="popover-toggle">
-									<input
-										type="checkbox"
-										checked={settings.mirrorPreview}
-										onChange={(event) =>
-											onUpdateSettings({ mirrorPreview: event.target.checked })
-										}
-									/>
-									<span>Mirror camera preview</span>
-								</label>
-
-								<label className="popover-toggle">
-									<input
-										type="checkbox"
-										checked={settings.rawVocalMode}
-										onChange={(event) =>
-											onUpdateSettings({ rawVocalMode: event.target.checked })
-										}
-									/>
-									<div>
-										<span>Headphones / Raw Vocal</span>
-										<small>
-											Disables browser echo cancellation &amp; noise suppression
-											for cleaner singing with headphones.
-										</small>
+							{settingsOpen && (
+								<div
+									className="settings-popover"
+									role="dialog"
+									aria-label="Camera and microphone settings"
+								>
+									<div className="popover-field">
+										<label htmlFor="camera-select">Camera</label>
+										<select
+											id="camera-select"
+											value={settings.videoDeviceId}
+											onChange={(event) =>
+												onUpdateSettings({ videoDeviceId: event.target.value })
+											}
+										>
+											<option value="">System Default Camera</option>
+											{cameras.map((cam, index) => (
+												<option
+													key={cam.deviceId || index}
+													value={cam.deviceId}
+												>
+													{cam.label || `Camera ${index + 1}`}
+												</option>
+											))}
+										</select>
 									</div>
-								</label>
-							</div>
+
+									<div className="popover-field">
+										<label htmlFor="mic-select">Microphone</label>
+										<select
+											id="mic-select"
+											value={settings.audioDeviceId}
+											onChange={(event) =>
+												onUpdateSettings({ audioDeviceId: event.target.value })
+											}
+										>
+											<option value="">System Default Microphone</option>
+											{microphones.map((mic, index) => (
+												<option
+													key={mic.deviceId || index}
+													value={mic.deviceId}
+												>
+													{mic.label || `Microphone ${index + 1}`}
+												</option>
+											))}
+										</select>
+									</div>
+
+									<label className="popover-toggle">
+										<input
+											type="checkbox"
+											checked={settings.mirrorPreview}
+											onChange={(event) =>
+												onUpdateSettings({
+													mirrorPreview: event.target.checked,
+												})
+											}
+										/>
+										<span>Mirror camera preview</span>
+									</label>
+
+									<label className="popover-toggle">
+										<input
+											type="checkbox"
+											checked={settings.rawVocalMode}
+											onChange={(event) =>
+												onUpdateSettings({ rawVocalMode: event.target.checked })
+											}
+										/>
+										<div>
+											<span>Headphones / Raw Vocal</span>
+											<small>
+												Disables browser echo cancellation &amp; noise
+												suppression for cleaner singing with headphones.
+											</small>
+										</div>
+									</label>
+								</div>
+							)}
+						</div>
+
+						{isExporting ? (
+							<button
+								type="button"
+								className="danger-btn"
+								onClick={onCancelExport}
+							>
+								<span>Cancel ({Math.round(exportProgress * 100)}%)</span>
+							</button>
+						) : (
+							<button
+								type="button"
+								className="accent-btn"
+								onClick={onExportGrid}
+								disabled={!hasTracks || isBusyRecording}
+								title="Render 2x2 grid video with volume, mute, trims, and sync offsets"
+							>
+								<DownloadIcon />
+								<span>Export 2x2</span>
+							</button>
 						)}
 					</div>
-
-					{isExporting ? (
-						<button
-							type="button"
-							className="danger-btn"
-							onClick={onCancelExport}
-						>
-							<span>Cancel ({Math.round(exportProgress * 100)}%)</span>
-						</button>
-					) : (
-						<button
-							type="button"
-							className="accent-btn"
-							onClick={onExportGrid}
-							disabled={!hasTracks || isBusyRecording}
-							title="Render 2x2 grid video with volume, mute, trims, and sync offsets"
-						>
-							<DownloadIcon />
-							<span>Export 2x2</span>
-						</button>
-					)}
 				</div>
-			</div>
+			</header>
 
 			<div className="header-controls">
 				<div className="header-controls-inner">
@@ -376,6 +386,6 @@ export function HeaderBar({
 					</button>
 				</div>
 			</div>
-		</header>
+		</>
 	);
 }

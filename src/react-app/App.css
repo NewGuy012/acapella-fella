@@ -1,5 +1,6 @@
 .studio-shell {
 	min-height: 100vh;
+	min-height: 100dvh;
 	display: flex;
 	flex-direction: column;
 }
@@ -21,25 +22,28 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.65rem 1rem;
-	padding: 0.6rem 1.25rem;
+	gap: 0.45rem 0.85rem;
+	padding: 0.42rem 1.1rem;
 }
 
 .brand-group {
 	display: flex;
 	align-items: center;
-	gap: 0.7rem;
+	gap: 0.6rem;
 }
 
 .brand-logo {
 	display: block;
+	width: 32px;
+	height: 32px;
 	border-radius: 9px;
 	box-shadow: 0 0 18px rgba(34, 211, 238, 0.22);
 }
 
 .brand-title {
 	margin: 0;
-	font-size: 1.05rem;
+	font-size: 1rem;
+	line-height: 1.2;
 	font-weight: 700;
 	letter-spacing: -0.02em;
 	background: linear-gradient(90deg, #f8fafc 0%, #bae6fd 55%, #f5d0fe 100%);
@@ -50,7 +54,8 @@
 
 .brand-subtitle {
 	margin: 0;
-	font-size: 0.72rem;
+	font-size: 0.7rem;
+	line-height: 1.2;
 	color: var(--text-muted);
 }
 
@@ -58,12 +63,12 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.5rem;
+	gap: 0.45rem;
 }
 
 .header-controls {
-	border-top: 1px solid rgba(255, 255, 255, 0.06);
-	background: rgba(255, 255, 255, 0.02);
+	border-bottom: 1px solid var(--border-subtle);
+	background: rgba(9, 12, 24, 0.65);
 }
 
 .header-controls-inner {
@@ -73,8 +78,8 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.45rem 0.75rem;
-	padding: 0.45rem 1.25rem;
+	gap: 0.35rem 0.65rem;
+	padding: 0.34rem 1.1rem;
 }
 
 /* Metronome Panel */
@@ -82,13 +87,13 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.32rem;
 }
 
 .bpm-control {
 	display: inline-flex;
 	align-items: center;
-	min-height: 30px;
+	min-height: 28px;
 	border-radius: 8px;
 	background: rgba(0, 0, 0, 0.28);
 	border: 1px solid var(--border-subtle);
@@ -98,7 +103,7 @@
 .icon-step-btn {
 	border: none;
 	background: transparent;
-	padding: 0.24rem 0.48rem;
+	padding: 0.2rem 0.44rem;
 	font-weight: 700;
 	color: var(--text-muted);
 }
@@ -111,17 +116,17 @@
 .bpm-input-wrap {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.2rem;
-	padding: 0 0.25rem;
+	gap: 0.18rem;
+	padding: 0 0.2rem;
 }
 
 .bpm-input {
-	width: 2.6rem;
+	width: 2.35rem;
 	border: none;
 	background: transparent;
 	text-align: center;
 	font-weight: 600;
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	font-variant-numeric: tabular-nums;
 	appearance: textfield;
 }
@@ -139,12 +144,12 @@
 }
 
 .sig-select {
-	min-height: 30px;
+	min-height: 28px;
 	border-radius: 8px;
 	border: 1px solid var(--border-subtle);
 	background: rgba(0, 0, 0, 0.32);
-	padding: 0.24rem 0.5rem;
-	font-size: 0.78rem;
+	padding: 0.2rem 0.46rem;
+	font-size: 0.76rem;
 	font-weight: 600;
 }
 
@@ -190,11 +195,11 @@
 .checkbox-chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.32rem;
-	min-height: 30px;
-	padding: 0.24rem 0.48rem;
+	gap: 0.3rem;
+	min-height: 28px;
+	padding: 0.2rem 0.44rem;
 	border-radius: 8px;
-	font-size: 0.78rem;
+	font-size: 0.76rem;
 	color: var(--text-muted);
 	cursor: pointer;
 	user-select: none;
@@ -211,10 +216,10 @@
 .danger-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.38rem;
 	border-radius: 10px;
-	padding: 0.42rem 0.72rem;
-	font-size: 0.82rem;
+	padding: 0.36rem 0.68rem;
+	font-size: 0.8rem;
 	font-weight: 600;
 	border: 1px solid var(--border-subtle);
 	transition:
@@ -237,9 +242,9 @@
 
 .ghost-btn.compact,
 .pill-btn.compact {
-	min-height: 30px;
-	padding: 0.28rem 0.58rem;
-	font-size: 0.78rem;
+	min-height: 28px;
+	padding: 0.22rem 0.5rem;
+	font-size: 0.76rem;
 }
 
 .pill-btn.is-active,
@@ -348,16 +353,21 @@
 	width: 100%;
 	max-width: 1120px;
 	margin: 0 auto;
-	padding: 1rem 1.25rem 1.25rem;
+	padding: 0.5rem 1rem;
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
 }
 
+/* Cap grid width from viewport height so all 4 16:9 tiles and controls fit in one screen */
 .video-grid {
+	width: 100%;
+	max-width: min(1080px, max(560px, calc((100vh - 252px) * 16 / 9 + 10px)));
+	max-width: min(1080px, max(560px, calc((100dvh - 252px) * 16 / 9 + 10px)));
+	margin: 0 auto;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.95rem;
+	gap: 0.65rem;
 }
 
 /* Track Tile */
@@ -654,16 +664,17 @@
 .tile-controls {
 	display: flex;
 	flex-direction: column;
-	gap: 0.55rem;
-	padding: 0.55rem 0.7rem;
+	gap: 0.4rem;
+	padding: 0.36rem 0.55rem;
 	background: rgba(11, 15, 30, 0.9);
 	border-top: 1px solid var(--border-subtle);
 }
 
 .tile-mix-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.45rem;
+	gap: 0.32rem;
 }
 
 .solo-btn,
@@ -671,12 +682,12 @@
 .trim-toggle-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.32rem;
+	gap: 0.25rem;
 	border-radius: 8px;
 	border: 1px solid var(--border-subtle);
 	background: rgba(255, 255, 255, 0.05);
-	padding: 0.28rem 0.55rem;
-	font-size: 0.76rem;
+	padding: 0.22rem 0.46rem;
+	font-size: 0.74rem;
 	font-weight: 600;
 	color: #e2e8f0;
 }
@@ -688,7 +699,7 @@
 }
 
 .mute-btn {
-	padding: 0.28rem 0.44rem;
+	padding: 0.22rem 0.38rem;
 }
 
 .mute-btn.is-muted {
@@ -699,7 +710,7 @@
 
 .volume-slider {
 	flex: 1;
-	min-width: 60px;
+	min-width: 44px;
 	accent-color: var(--slot-accent);
 }
 
@@ -717,8 +728,8 @@
 .tile-editor-drawer {
 	display: flex;
 	flex-direction: column;
-	gap: 0.48rem;
-	padding-top: 0.5rem;
+	gap: 0.38rem;
+	padding-top: 0.4rem;
 	border-top: 1px dashed rgba(255, 255, 255, 0.12);
 }
 
@@ -742,12 +753,14 @@
 
 .editor-controls {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.35rem;
 }
 
 .editor-controls input[type="range"] {
 	flex: 1;
+	min-width: 64px;
 	accent-color: var(--slot-accent);
 }
 
@@ -836,29 +849,29 @@
 .transport-inner {
 	max-width: 1120px;
 	margin: 0 auto;
-	padding: 0.65rem 1.25rem;
+	padding: 0.42rem 1.1rem;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.75rem 1rem;
+	gap: 0.5rem 0.85rem;
 }
 
 .transport-buttons {
 	display: flex;
 	align-items: center;
-	gap: 0.45rem;
+	gap: 0.4rem;
 }
 
 .play-all-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.45rem;
-	padding: 0.5rem 1rem;
+	gap: 0.4rem;
+	padding: 0.4rem 0.85rem;
 	border-radius: 10px;
 	border: none;
 	background: linear-gradient(135deg, #22d3ee 0%, #fb7185 100%);
 	color: #070913;
-	font-size: 0.86rem;
+	font-size: 0.82rem;
 	font-weight: 700;
 	box-shadow: 0 4px 18px rgba(34, 211, 238, 0.25);
 }
@@ -869,10 +882,10 @@
 
 .timeline-scrubber {
 	flex: 1;
-	min-width: 200px;
+	min-width: 120px;
 	display: flex;
 	align-items: center;
-	gap: 0.55rem;
+	gap: 0.5rem;
 }
 
 .master-range {
@@ -881,19 +894,19 @@
 }
 
 .time-readout {
-	font-size: 0.78rem;
+	font-size: 0.76rem;
 	font-weight: 600;
 	color: var(--text-muted);
 	font-variant-numeric: tabular-nums;
-	min-width: 3.2rem;
+	min-width: 3rem;
 	text-align: center;
 }
 
 .status-pill {
-	font-size: 0.76rem;
+	font-size: 0.74rem;
 	font-weight: 600;
 	color: var(--text-muted);
-	padding: 0.3rem 0.65rem;
+	padding: 0.26rem 0.6rem;
 	border-radius: 999px;
 	background: rgba(255, 255, 255, 0.05);
 	border: 1px solid var(--border-subtle);
@@ -901,24 +914,71 @@
 }
 
 @media (max-width: 780px) {
-	.video-grid {
-		grid-template-columns: 1fr;
-	}
-
 	.header-top {
-		padding: 0.6rem 0.85rem;
+		padding: 0.4rem 0.75rem;
 	}
 
 	.header-controls-inner {
-		padding: 0.45rem 0.85rem;
+		padding: 0.32rem 0.75rem;
 	}
 
 	.stage-main {
-		padding: 0.75rem 0.85rem 1rem;
+		padding: 0.45rem 0.75rem;
+	}
+
+	.video-grid {
+		gap: 0.5rem;
 	}
 
 	.transport-inner {
-		padding: 0.65rem 0.85rem;
+		padding: 0.4rem 0.75rem;
+	}
+}
+
+@media (max-width: 600px) {
+	.tile-top-badge {
+		top: 0.38rem;
+		left: 0.38rem;
+		padding: 0.16rem 0.44rem;
+		font-size: 0.68rem;
+		gap: 0.28rem;
+	}
+
+	.tile-overlay-actions {
+		top: 0.38rem;
+		right: 0.38rem;
+		gap: 0.22rem;
+	}
+
+	.tile-icon-btn {
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+	}
+
+	.recording-hud {
+		top: 0.38rem;
+		right: 0.38rem;
+		gap: 0.25rem;
+	}
+
+	.rec-badge {
+		padding: 0.18rem 0.44rem;
+		font-size: 0.68rem;
+	}
+
+	.stop-rec-btn {
+		padding: 0.2rem 0.52rem;
+		font-size: 0.7rem;
+	}
+
+	.record-slot-btn {
+		padding: 0.42rem 0.75rem;
+		font-size: 0.76rem;
+	}
+
+	.count-in-number {
+		font-size: 3rem;
 	}
 }
 
@@ -932,9 +992,59 @@
 	}
 
 	.settings-popover {
-		left: 0.85rem;
-		right: 0.85rem;
+		left: 0.75rem;
+		right: 0.75rem;
 		top: calc(100% + 0.35rem);
 		width: auto;
+	}
+}
+
+@media (max-width: 480px) {
+	.brand-subtitle,
+	.slot-duration {
+		display: none;
+	}
+
+	.tile-icon-btn {
+		width: 24px;
+		height: 24px;
+	}
+
+	.rec-badge {
+		font-size: 0.62rem;
+		padding: 0.15rem 0.36rem;
+	}
+
+	.stop-rec-btn {
+		font-size: 0.64rem;
+		padding: 0.18rem 0.44rem;
+	}
+
+	.empty-stage {
+		gap: 0.35rem;
+	}
+
+	.empty-part {
+		font-size: 0.66rem;
+	}
+
+	.record-slot-btn {
+		padding: 0.36rem 0.65rem;
+		font-size: 0.72rem;
+		gap: 0.3rem;
+	}
+
+	.solo-btn,
+	.mute-btn,
+	.trim-toggle-btn {
+		padding: 0.2rem 0.38rem;
+		font-size: 0.7rem;
+	}
+}
+
+@media (max-height: 520px) {
+	.studio-header,
+	.transport-bar {
+		position: static;
 	}
 }
