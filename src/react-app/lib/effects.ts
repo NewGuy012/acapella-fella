@@ -167,6 +167,10 @@ export interface BoundSlotFx {
 	fx: TrackFxNodeGraph;
 }
 
+function clampUnit(value: number, fallback: number): number {
+	return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+}
+
 /** Binds or detaches a media element's Web Audio FX chain while never creating duplicate MediaElementAudioSourceNodes. */
 export function syncMediaElementFx<K>(options: {
 	slot: K;
@@ -191,7 +195,8 @@ export function syncMediaElementFx<K>(options: {
 	}
 
 	const activeCtx = audioCtx && audioCtx.state !== "closed" ? audioCtx : null;
-	const targetLevel = muted ? 0 : volume;
+	const safeVolume = clampUnit(volume, 1);
+	const targetLevel = muted ? 0 : safeVolume;
 	if (
 		existingSlotFx &&
 		existingSlotFx.element === element &&
@@ -237,7 +242,7 @@ export function syncMediaElementFx<K>(options: {
 		}
 	}
 
-	element.volume = volume;
+	element.volume = safeVolume;
 	element.muted = muted;
 }
 
@@ -379,7 +384,7 @@ export function createTrackFxChain(
 		rampSec = 0.01,
 		atTime = audioCtx.currentTime,
 	) => {
-		const safeGain = Math.max(0, linearGain);
+		const safeGain = Number.isFinite(linearGain) ? Math.max(0, linearGain) : 0;
 		if (rampSec <= 0) {
 			outputGain.gain.setValueAtTime(safeGain, atTime);
 		} else {
@@ -388,7 +393,7 @@ export function createTrackFxChain(
 	};
 
 	outputGain.gain.setValueAtTime(
-		Math.max(0, initialLevel),
+		Number.isFinite(initialLevel) ? Math.max(0, initialLevel) : 0,
 		audioCtx.currentTime,
 	);
 	applyEffects(initialEffects, true);

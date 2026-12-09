@@ -88,8 +88,12 @@ export async function listMediaDevices(): Promise<{
 	}
 	const devices = await navigator.mediaDevices.enumerateDevices();
 	return {
-		cameras: devices.filter((device) => device.kind === "videoinput"),
-		microphones: devices.filter((device) => device.kind === "audioinput"),
+		cameras: devices.filter(
+			(device) => device.kind === "videoinput" && Boolean(device.deviceId),
+		),
+		microphones: devices.filter(
+			(device) => device.kind === "audioinput" && Boolean(device.deviceId),
+		),
 	};
 }
 
@@ -195,12 +199,21 @@ export function detectCalibrationLatencyMs(
 	}
 
 	const threshold = Math.max(0.02, noisePeak * 3);
-	const searchWindowSamples = Math.floor(sampleRate * 0.75);
+	const searchWindowSamples = Math.floor(sampleRate * 0.8);
 	const detections: number[] = [];
 
-	for (const pulseSec of expectedPulseTimesSec) {
+	for (let p = 0; p < expectedPulseTimesSec.length; p++) {
+		const pulseSec = expectedPulseTimesSec[p];
+		const nextPulseSec = expectedPulseTimesSec[p + 1];
 		const startIdx = Math.max(0, Math.floor(pulseSec * sampleRate));
-		const endIdx = Math.min(length, startIdx + searchWindowSamples);
+		const windowEnd =
+			nextPulseSec !== undefined && nextPulseSec > pulseSec
+				? Math.min(
+						startIdx + searchWindowSamples,
+						Math.floor(nextPulseSec * sampleRate),
+					)
+				: startIdx + searchWindowSamples;
+		const endIdx = Math.min(length, windowEnd);
 		if (startIdx >= endIdx) continue;
 
 		let localPeak = 0;
@@ -286,23 +299,24 @@ export async function runSyncCalibration(options: {
 			? new MediaRecorder(stream, { mimeType })
 			: new MediaRecorder(stream);
 		const chunks: BlobPart[] = [];
-		const pulseOffsetsSec = [0.55, 1.05, 1.55, 2.05];
+		const pulseOffsetsSec = [0.45, 1.25, 2.05, 2.85];
 
 		const recordedBlob = await new Promise<Blob>((resolve, reject) => {
 			let settled = false;
 			let stopTimer: ReturnType<typeof setTimeout> | null = null;
-			const scheduledOscs: OscillatorNode[] = [];
+			const scheduledNodes: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
 
 			const cleanup = () => {
 				if (stopTimer !== null) clearTimeout(stopTimer);
 				signal?.removeEventListener("abort", onAbort);
-				for (const osc of scheduledOscs) {
+				for (const { osc, gain } of scheduledNodes) {
 					try {
 						osc.stop(0);
 					} catch {
 						// Ignore already completed pulses.
 					}
 					osc.disconnect();
+					gain.disconnect();
 				}
 			};
 
@@ -361,17 +375,25 @@ export async function runSyncCalibration(options: {
 					gain.connect(audioCtx.destination);
 					osc.start(when);
 					osc.stop(when + 0.03);
-					scheduledOscs.push(osc);
+					scheduledNodes.push({ osc, gain });
 				}
 
 				stopTimer = setTimeout(() => {
 					if (recorder.state === "recording") {
 						recorder.stop();
 					}
-				}, 2650);
+				}, 3700);
 			};
 
-			recorder.start(200);
+			try {
+				recorder.start(200);
+			} catch (err) {
+				fail(
+					err instanceof Error
+						? err
+						: new Error("Calibration recording failed."),
+				);
+			}
 		});
 
 		const bytes = await recordedBlob.arrayBuffer();

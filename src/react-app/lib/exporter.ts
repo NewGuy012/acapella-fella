@@ -597,6 +597,11 @@ export async function exportGridVideo(
 			targets: readinessTargets,
 			signal: prepAbort.signal,
 		});
+		if (exportCtx.state !== "running") {
+			throw new Error(
+				"Audio engine could not start for video export. Click Export again while this tab is active.",
+			);
+		}
 
 		await Promise.all(
 			primeTargets.map(({ channel }) =>
@@ -804,13 +809,19 @@ export async function exportGridVideo(
 					return;
 				}
 
-				const elapsedSec = Math.max(
-					0,
-					exportCtx.currentTime - exportStartAudioTime,
-				);
+				const hasStarted = exportCtx.currentTime >= exportStartAudioTime;
+				const elapsedSec = hasStarted
+					? exportCtx.currentTime - exportStartAudioTime
+					: 0;
 				const clampedMaster = Math.min(masterDuration, elapsedSec);
 
-				paintExportGrid(ctx, channels, clampedMaster, true, performance.now());
+				paintExportGrid(
+					ctx,
+					channels,
+					clampedMaster,
+					hasStarted,
+					performance.now(),
+				);
 
 				options.onProgress?.(Math.min(1, clampedMaster / masterDuration));
 

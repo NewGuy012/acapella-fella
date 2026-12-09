@@ -127,6 +127,33 @@ function stopMediaStream(stream: MediaStream | null): void {
 	}
 }
 
+function clampVolume(volume: number): number {
+	return Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+}
+
+function disposeBufferPlayback(active: ActiveBufferPlayback): void {
+	try {
+		active.source.stop(0);
+	} catch {
+		// Ignore sources that already stopped or never started.
+	}
+	active.source.disconnect();
+	active.fx.dispose();
+}
+
+function stopRecorderQuietly(recorder: MediaRecorder | null): void {
+	if (!recorder || recorder.state === "inactive") return;
+	recorder.ondataavailable = null;
+	recorder.onstart = null;
+	recorder.onstop = null;
+	recorder.onerror = null;
+	try {
+		recorder.stop();
+	} catch {
+		// Ignore recorder state errors while tearing down an aborted session.
+	}
+}
+
 function toFriendlyMediaError(error: unknown): string {
 	if (error instanceof DOMException) {
 		if (
@@ -363,13 +390,7 @@ function App() {
 		const active = activeBufferPlaybacksRef.current.get(slot);
 		if (!active) return;
 		activeBufferPlaybacksRef.current.delete(slot);
-		try {
-			active.source.stop(0);
-		} catch {
-			// Ignore sources that already stopped or never started.
-		}
-		active.source.disconnect();
-		active.fx.dispose();
+		disposeBufferPlayback(active);
 	}, []);
 
 	const stopBufferPlayback = useCallback(() => {
@@ -459,7 +480,10 @@ function App() {
 						rec.id <= 3 &&
 						rec.blob instanceof Blob
 					) {
-						const safeDuration = Math.max(0.1, rec.durationSec || 0.1);
+						const safeDuration =
+							Number.isFinite(rec.durationSec) && rec.durationSec > 0
+								? Math.max(0.1, rec.durationSec)
+								: 0.1;
 						const trimStartSec = clampTrimStart(
 							rec.trimStartSec ?? 0,
 							safeDuration,
@@ -473,7 +497,7 @@ function App() {
 								safeDuration,
 								trimStartSec,
 							),
-							volume: Math.min(1, Math.max(0, rec.volume ?? 1)),
+							volume: clampVolume(rec.volume ?? 1),
 							muted: Boolean(rec.muted),
 							syncOffsetMs: clampSyncOffsetMs(rec.syncOffsetMs ?? 0),
 							mirrored: Boolean(rec.mirrored),
@@ -669,19 +693,12 @@ function App() {
 				void saveTrack(record).catch(() => undefined);
 			}
 			pendingRecords.clear();
-			if (recorderRef.current && recorderRef.current.state !== "inactive") {
-				recorderRef.current.stop();
-			}
+			stopRecorderQuietly(recorderRef.current);
+			recorderRef.current = null;
 			stopMediaStream(liveStreamRef.current);
 			metronomeRef.current?.dispose();
 			for (const activeBuf of activeBuffers.values()) {
-				try {
-					activeBuf.source.stop(0);
-				} catch {
-					// Ignore already stopped sources.
-				}
-				activeBuf.source.disconnect();
-				activeBuf.fx.dispose();
+				disposeBufferPlayback(activeBuf);
 			}
 			activeBuffers.clear();
 			for (const slotFx of slotFxMap.values()) {
@@ -1481,17 +1498,7 @@ function App() {
 		captureSessionRef.current++;
 		metronomeRef.current?.stop();
 		stopBufferPlayback();
-		if (recorderRef.current && recorderRef.current.state !== "inactive") {
-			recorderRef.current.ondataavailable = null;
-			recorderRef.current.onstart = null;
-			recorderRef.current.onstop = null;
-			recorderRef.current.onerror = null;
-			try {
-				recorderRef.current.stop();
-			} catch {
-				// Ignore recorder state errors while tearing down an aborted session.
-			}
-		}
+		stopRecorderQuietly(recorderRef.current);
 		recorderRef.current = null;
 		stopMediaStream(liveStreamRef.current);
 		liveStreamRef.current = null;
@@ -1629,6 +1636,13 @@ function App() {
 						const blobType =
 							recorder.mimeType || mimeChoice.mimeType || "video/webm";
 						const blob = new Blob(chunks, { type: blobType });
+						if (blob.size === 0) {
+							setCapture(IDLE_CAPTURE);
+							setErrorMessage(
+								"Recording captured no media data. Please try again.",
+							);
+							return;
+						}
 
 						void Promise.all([
 							resolveBlobDuration(blob, measuredSec),
@@ -2048,6 +2062,10 @@ function App() {
 			next[slot] = {
 				...existing,
 				...patch,
+				volume:
+					patch.volume !== undefined
+						? clampVolume(patch.volume)
+						: existing.volume,
 				effects: patch.effects ? clampEffects(patch.effects) : existing.effects,
 			};
 			return next;

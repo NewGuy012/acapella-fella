@@ -185,13 +185,11 @@ export class MetronomeEngine {
 		beatSec: number,
 	): void {
 		if (!this.audioCtx) return;
-		let beatIdx = Math.max(0, Math.ceil((startTimelineSec - 1e-4) / beatSec));
-		while (
-			anchorAudioTime + beatIdx * beatSec <
-			this.audioCtx.currentTime - 0.005
-		) {
-			beatIdx++;
-		}
+		const timelineIdx = Math.ceil((startTimelineSec - 1e-4) / beatSec);
+		const currentIdx = Math.ceil(
+			(this.audioCtx.currentTime - 0.005 - anchorAudioTime) / beatSec,
+		);
+		const beatIdx = Math.max(0, timelineIdx, currentIdx);
 		this.beatCounter = beatIdx;
 		this.nextNoteTime = anchorAudioTime + beatIdx * beatSec;
 	}
