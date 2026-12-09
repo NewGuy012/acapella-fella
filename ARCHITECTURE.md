@@ -15,7 +15,7 @@ flowchart LR
     Timeline["Master Timeline Math (timeline.ts)"]
     FX["Web Audio Vocal FX (effects.ts)"]
     Export["2x2 Video + WAV Exporter (exporter.ts)"]
-    IDB["IndexedDB Persistence (storage.ts)"]
+    IDB["IndexedDB Settings (storage.ts)"]
 
     UI --> Media
     UI --> Metro
@@ -41,26 +41,26 @@ flowchart LR
 
 ## Repository Map
 
-| Path                                                                                     | Responsibility                                                                                                       |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                                                |
-| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing                                 |
-| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config                         |
-| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                                  |
-| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                              |
-| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, `AudioBuffer` scheduling, and debounced storage        |
-| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand bar, Info trigger, Audio/Cam + Sync Calibration popover, Export menu, metronome, Grid Zoom, Sync & Overdub     |
-| [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)       | Accessible reference modal explaining metronome, overdub, vocal FX, and local-only storage                           |
-| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                   |
-| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, and Clear All               |
-| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                                              |
-| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB slot constants                       |
-| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/zoom/trim/offset clamping, initial playhead, master duration, tap tempo, and time formatting |
-| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraints, device listing, MIME selection, acoustic calibration, readiness gating, and drift sync   |
-| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Shared-clock lookahead Web Audio click scheduler with count-in pre-roll, phase re-anchoring, and tab-lag catch-up    |
-| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching    |
-| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 `1280x720` video renderer (`MediaRecorder`) and offline stereo WAV mixer (`OfflineAudioContext`)     |
-| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`) read/write wrappers for `tracks` blobs and `settings`                                |
+| Path                                                                                     | Responsibility                                                                                                                   |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                                                            |
+| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing                                             |
+| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config                                     |
+| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                                              |
+| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                                          |
+| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, `AudioBuffer` scheduling, and debounced settings storage           |
+| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand lockup, live metronome/overdub strip, Controls popover, Info guide trigger, and Settings popover                           |
+| [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)       | Accessible reference modal explaining metronome, overdub, vocal FX, and local-only storage                                       |
+| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                               |
+| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All        |
+| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                                                          |
+| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB/export constants                                 |
+| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/zoom/trim/offset clamping, settings sanitization, initial playhead, master duration, tap tempo, and time |
+| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraints, device listing, MIME selection, acoustic calibration, readiness gating, and drift sync               |
+| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Shared-clock lookahead Web Audio click scheduler with count-in pre-roll, phase re-anchoring, and tab-lag catch-up                |
+| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching                |
+| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 grid video renderer (`MediaRecorder`, configurable aspect/resolution/outlines) and offline stereo WAV mixer      |
+| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`, v2) read/write wrappers for `settings` (retiring legacy `tracks` store on upgrade)               |
 
 ---
 
@@ -77,7 +77,6 @@ sequenceDiagram
   participant Media as "getUserMedia + MediaRecorder"
   participant Metro as "MetronomeEngine"
   participant Audio as "AudioBuffer Overdub + Videos"
-  participant IDB as "IndexedDB (storage.ts)"
 
   Singer->>App: Click Record on slot
   App->>App: Enter "preparing" phase, stop transport, resume AudioContext
@@ -99,7 +98,7 @@ sequenceDiagram
   App->>Media: recorder.stop()
   Media-->>App: Recorded Blob
   App->>App: resolveBlobDuration + decodeTrackBlob + compute trimStartSec/syncOffsetMs
-  App->>IDB: saveTrack(record)
+  App->>App: Store TrackItem in React state (in-memory)
 ```
 
 - **Unified clock & pre-roll alignment:** `MetronomeEngine` shares the studio's playback `AudioContext`, schedules `AudioBufferSourceNode` overdubs cleanly onto the downbeat, and (when `Metronome Sync` is enabled) pre-rolls `MediaRecorder` for ~0.5s via `trimStartSec` while pre-filling device or calibrated latency compensation (`syncOffsetMs`).
@@ -130,15 +129,13 @@ flowchart LR
 - **Non-destructive timing:** Each track keeps its raw `Blob` and applies `trimStartSec` (count-in pre-roll trim), `trimEndSec` (clip end), and `syncOffsetMs` (`-1000ms` to `+1000ms`) dynamically via `getTrackVideoTime(masterTimeSec, syncOffsetMs, trimStartSec)`.
 - **Play All vs. Solo:** `App.tsx` gates playback on `waitForPlaybackReady`, schedules decoded `AudioBufferSourceNode`s through `createTrackFxChain` on the shared `AudioContext` clock (`playbackClockRef`), keeps muted `<video>` elements frame-synced via `syncVideoPlayback` (rate-steering small drift and hard-seeking on Restart / loop wrap), and phase-locks `Play Click` across seeks, restarts, and loop wraps.
 - **2x2 Video & Audio WAV Export (`exporter.ts`):**
-  - `exportGridVideo` loads each recorded clip into an offscreen `<video>` + decoded `AudioBuffer`, awaits readiness and primes initial frames, fails fast if the tab hides or `AudioContext` stays suspended, draws the `1280x720` `30fps` 2x2 rounded-tile canvas, mixes audio through `createTrackFxChain` into a `MediaStreamAudioDestinationNode`, and captures via `MediaRecorder` with `AbortSignal` cancellation and full `finally` cleanup.
+  - `exportGridVideo` loads each recorded clip into an offscreen `<video>` + decoded `AudioBuffer`, awaits readiness and primes initial frames, fails fast if the tab hides or `AudioContext` stays suspended, draws the `30fps` 2x2 rounded-tile canvas at the selected aspect ratio, resolution, and track outline style, mixes audio through `createTrackFxChain` into a `MediaStreamAudioDestinationNode`, and captures via `MediaRecorder` with `AbortSignal` cancellation and full `finally` cleanup.
   - `exportGridAudio` decodes audible tracks into an `OfflineAudioContext`, routes each through `createTrackFxChain` honoring `trimStartSec`, `trimEndSec`, and `syncOffsetMs`, and encodes the mixed stereo render into a 16-bit PCM WAV blob.
 
-### 4. Local Storage (`storage.ts`)
+### 4. In-Memory Clips & Local Settings (`storage.ts`)
 
-- IndexedDB database `acapella-fella-db` has two stores:
-  - `tracks` (keyed by slot `id`: `0 | 1 | 2 | 3`, storing video `Blob`, mix levels, trim, sync offset, mirror flag, and `TrackEffects`).
-  - `settings` (key `"studio"`, storing `StudioSettings`).
-- Interactive track edits (volume, FX, trim, sync) update React state purely and debounce `saveTrack` per slot (`250ms`), flushing pending writes on unmount and cancelling them if a slot is retaken, deleted, or cleared.
+- **In-memory recordings:** Recorded `TrackItem` blobs and object URLs live strictly in React state (`App.tsx`) and reset on page refresh; object URLs are revoked when tracks are replaced, deleted, cleared, or unmounted.
+- **IndexedDB settings (`acapella-fella-db`, version 2):** Persists `StudioSettings` under key `"studio"` in the `settings` object store (`150ms` debounced writes after hydration, sanitized via `sanitizeSettings`), and deletes the legacy `tracks` object store on upgrade from v1.
 
 ---
 
