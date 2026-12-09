@@ -34,6 +34,7 @@ export interface TrackRecord {
 
 export interface TrackItem extends TrackRecord {
 	url: string;
+	persistedBlobKey?: string;
 }
 
 export type TrackPatch = Partial<
@@ -42,6 +43,49 @@ export type TrackPatch = Partial<
 		"trimEndSec" | "volume" | "muted" | "syncOffsetMs" | "effects"
 	>
 >;
+
+export type ProjectSettingKey =
+	| "bpm"
+	| "timeSignature"
+	| "metronomeSync"
+	| "videoAspectRatio"
+	| "videoResolution"
+	| "trackOutlineMode"
+	| "trackOutlineColor";
+
+export const PROJECT_SETTING_KEYS: readonly ProjectSettingKey[] = [
+	"bpm",
+	"timeSignature",
+	"metronomeSync",
+	"videoAspectRatio",
+	"videoResolution",
+	"trackOutlineMode",
+	"trackOutlineColor",
+];
+
+export type ProjectSettings = Pick<StudioSettings, ProjectSettingKey>;
+
+export interface SavedTrackMeta extends Omit<TrackRecord, "blob"> {
+	blobKey: string;
+	sizeBytes: number;
+}
+
+export type SavedTrackSlots = [
+	SavedTrackMeta | null,
+	SavedTrackMeta | null,
+	SavedTrackMeta | null,
+	SavedTrackMeta | null,
+];
+
+export interface ProjectRecord {
+	id: string;
+	name: string;
+	createdAt: number;
+	updatedAt: number;
+	totalSizeBytes: number;
+	settings: ProjectSettings;
+	tracks: SavedTrackSlots;
+}
 
 export interface StudioSettings {
 	bpm: number;
@@ -186,6 +230,7 @@ export const MAX_RECORDING_LATENCY_MS = 800;
 export const MIN_GRID_ZOOM = 0.5;
 export const MAX_GRID_ZOOM = 2;
 export const DEFAULT_GRID_ZOOM = 1;
+export const MAX_PROJECT_NAME_LENGTH = 80;
 
 export const DEFAULT_SETTINGS: StudioSettings = {
 	bpm: 100,

@@ -7,6 +7,7 @@ import {
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	clampTrimStart,
+	formatBytes,
 	formatTime,
 	getBeatIntervalSec,
 	getBeatsPerBar,
@@ -15,9 +16,19 @@ import {
 	getTrackStartSec,
 	getTrackTimelineEnd,
 	getTrackVideoTime,
+	isProjectSettingPatch,
+	pickProjectSettings,
+	sanitizeProjectName,
+	sanitizeProjectSettings,
 	sanitizeSettings,
+	sanitizeTrackMetadata,
+	splitSettingsPatch,
 } from "./timeline.ts";
-import { DEFAULT_SETTINGS, type StudioSettings } from "./types.ts";
+import {
+	DEFAULT_SETTINGS,
+	MAX_PROJECT_NAME_LENGTH,
+	type StudioSettings,
+} from "./types.ts";
 
 describe("timeline math", () => {
 	test("maps time signatures and clamps BPM", () => {
@@ -160,5 +171,93 @@ describe("timeline math", () => {
 		expect(sanitizeSettings({ metronomeEnabled: false }).metronomeEnabled).toBe(
 			true,
 		);
+	});
+
+	test("project settings helpers, track metadata sanitizer, name sanitizer, and byte formatter", () => {
+		const picked = pickProjectSettings({
+			...DEFAULT_SETTINGS,
+			bpm: 132,
+			videoAspectRatio: "1:1",
+			videoDeviceId: "cam-1",
+		});
+		expect(picked).toEqual({
+			bpm: 132,
+			timeSignature: "4/4",
+			metronomeSync: true,
+			videoAspectRatio: "1:1",
+			videoResolution: "720p",
+			trackOutlineMode: "part",
+			trackOutlineColor: "#22d3ee",
+		});
+		expect("videoDeviceId" in picked).toBe(false);
+
+		expect(
+			sanitizeProjectSettings({
+				bpm: 400,
+				timeSignature: "bad" as never,
+				trackOutlineColor: "#112233",
+			}),
+		).toEqual({
+			...picked,
+			bpm: 220,
+			videoAspectRatio: "16:9",
+			trackOutlineColor: "#112233",
+		});
+
+		expect(isProjectSettingPatch({ loopPlayback: true })).toBe(false);
+		expect(isProjectSettingPatch({ bpm: 110 })).toBe(true);
+		expect(splitSettingsPatch({ bpm: 118, videoDeviceId: "mic-1" })).toEqual({
+			globalPatch: { videoDeviceId: "mic-1" },
+			projectPatch: { bpm: 118 },
+		});
+
+		expect(
+			sanitizeTrackMetadata(1, {
+				mimeType: "video/webm;codecs=vp9,opus",
+				durationSec: 12,
+				trimStartSec: 1.5,
+				trimEndSec: 50,
+				volume: 2,
+				muted: true,
+				syncOffsetMs: -2500,
+				mirrored: false,
+				effects: { reverb: 3, tone: "warm", compressor: true },
+			}),
+		).toEqual({
+			id: 1,
+			mimeType: "video/webm;codecs=vp9,opus",
+			durationSec: 12,
+			trimStartSec: 1.5,
+			trimEndSec: 12,
+			volume: 1,
+			muted: true,
+			syncOffsetMs: -1000,
+			mirrored: false,
+			effects: {
+				reverb: 1,
+				echo: 0,
+				echoTimeMs: 260,
+				tone: "warm",
+				compressor: true,
+			},
+		});
+		expect(
+			sanitizeTrackMetadata(0, { mimeType: "text/html", durationSec: 5 }),
+		).toBeNull();
+		expect(
+			sanitizeTrackMetadata(0, { mimeType: "video/webm", durationSec: 0 }),
+		).toBeNull();
+
+		expect(sanitizeProjectName("  My\n\tSong\u0007  ")).toBe("My Song");
+		expect(sanitizeProjectName("   ", "Fallback")).toBe("Fallback");
+		expect(sanitizeProjectName("a".repeat(120)).length).toBe(
+			MAX_PROJECT_NAME_LENGTH,
+		);
+
+		expect(formatBytes(0)).toBe("0 B");
+		expect(formatBytes(512)).toBe("512 B");
+		expect(formatBytes(1536)).toBe("1.5 KB");
+		expect(formatBytes(42 * 1024 * 1024)).toBe("42 MB");
+		expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe("1.5 GB");
 	});
 });

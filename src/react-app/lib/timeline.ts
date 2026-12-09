@@ -1,13 +1,19 @@
+import { clampEffects, clampUnit, type TrackEffects } from "./effects.ts";
 import {
 	DEFAULT_GRID_ZOOM,
 	DEFAULT_SETTINGS,
 	MAX_BPM,
 	MAX_GRID_ZOOM,
+	MAX_PROJECT_NAME_LENGTH,
 	MAX_RECORDING_LATENCY_MS,
 	MIN_BPM,
 	MIN_GRID_ZOOM,
 	MIN_TRIM_SEC,
 	normalizeHexColor,
+	PROJECT_SETTING_KEYS,
+	type ProjectSettingKey,
+	type ProjectSettings,
+	type SlotIndex,
 	type StudioSettings,
 	SYNC_OFFSET_LIMIT_MS,
 	TIME_SIGNATURES,
@@ -232,4 +238,139 @@ export function sanitizeSettings(
 			fallback.trackOutlineColor,
 		),
 	};
+}
+
+const PROJECT_SETTING_KEY_SET = new Set<string>(PROJECT_SETTING_KEYS);
+
+/** Extracts the 7 per-project settings from full studio settings. */
+export function pickProjectSettings(settings: StudioSettings): ProjectSettings {
+	return {
+		bpm: settings.bpm,
+		timeSignature: settings.timeSignature,
+		metronomeSync: settings.metronomeSync,
+		videoAspectRatio: settings.videoAspectRatio,
+		videoResolution: settings.videoResolution,
+		trackOutlineMode: settings.trackOutlineMode,
+		trackOutlineColor: settings.trackOutlineColor,
+	};
+}
+
+const DEFAULT_PROJECT_SETTINGS: ProjectSettings =
+	pickProjectSettings(DEFAULT_SETTINGS);
+
+/** Validates and clamps persisted ProjectSettings, falling back per field. */
+export function sanitizeProjectSettings(
+	raw?: Partial<ProjectSettings> | null,
+	fallback: ProjectSettings = DEFAULT_PROJECT_SETTINGS,
+): ProjectSettings {
+	return pickProjectSettings(
+		sanitizeSettings(raw, { ...DEFAULT_SETTINGS, ...fallback }),
+	);
+}
+
+/** Returns true when a settings patch modifies any per-project setting. */
+export function isProjectSettingPatch(patch: Partial<StudioSettings>): boolean {
+	return PROJECT_SETTING_KEYS.some((key) => patch[key] !== undefined);
+}
+
+/** Splits a StudioSettings patch into global hardware/workflow vs per-project fields. */
+export function splitSettingsPatch(patch: Partial<StudioSettings>): {
+	globalPatch: Partial<StudioSettings>;
+	projectPatch: Partial<ProjectSettings>;
+} {
+	const globalPatch: Partial<StudioSettings> = {};
+	const projectPatch: Partial<ProjectSettings> = {};
+	for (const [key, value] of Object.entries(patch) as [
+		keyof StudioSettings,
+		StudioSettings[keyof StudioSettings] | undefined,
+	][]) {
+		if (value === undefined) continue;
+		if (PROJECT_SETTING_KEY_SET.has(key)) {
+			(projectPatch as Record<ProjectSettingKey, unknown>)[
+				key as ProjectSettingKey
+			] = value;
+		} else {
+			(globalPatch as Record<string, unknown>)[key] = value;
+		}
+	}
+	return { globalPatch, projectPatch };
+}
+
+/** Returns true when a track MIME type is an allowed audio or video media type. */
+export function isAllowedTrackMimeType(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	return /^(video|audio)\/[a-z0-9.+-]+(\s*;[\x20-\x7e]*)?$/i.test(value.trim());
+}
+
+/** Validates and clamps persisted track metadata (excluding blob) for a slot. */
+export function sanitizeTrackMetadata(
+	slot: SlotIndex,
+	raw: unknown,
+): Omit<TrackRecord, "blob"> | null {
+	if (!raw || typeof raw !== "object") return null;
+	const src = raw as Partial<Record<keyof Omit<TrackRecord, "blob">, unknown>>;
+	if (!isAllowedTrackMimeType(src.mimeType)) return null;
+	if (
+		typeof src.durationSec !== "number" ||
+		!Number.isFinite(src.durationSec) ||
+		src.durationSec <= 0
+	) {
+		return null;
+	}
+	const durationSec = src.durationSec;
+	const trimStartSec = clampTrimStart(
+		typeof src.trimStartSec === "number" ? src.trimStartSec : 0,
+		durationSec,
+	);
+	const trimEndSec = clampTrimEnd(
+		typeof src.trimEndSec === "number" ? src.trimEndSec : durationSec,
+		durationSec,
+		trimStartSec,
+	);
+	return {
+		id: slot,
+		mimeType: src.mimeType.trim(),
+		durationSec,
+		trimStartSec,
+		trimEndSec,
+		volume: clampUnit(src.volume, 1),
+		muted: typeof src.muted === "boolean" ? src.muted : false,
+		syncOffsetMs: clampSyncOffsetMs(
+			typeof src.syncOffsetMs === "number" ? src.syncOffsetMs : 0,
+		),
+		mirrored: typeof src.mirrored === "boolean" ? src.mirrored : true,
+		effects: clampEffects(
+			src.effects as Partial<TrackEffects> | null | undefined,
+		),
+	};
+}
+
+/** Trims whitespace, removes ASCII control chars, and enforces max project name length. */
+export function sanitizeProjectName(
+	raw: unknown,
+	fallback = "Untitled Project",
+): string {
+	if (typeof raw !== "string") return fallback;
+	let normalized = "";
+	for (let i = 0; i < raw.length; i++) {
+		const code = raw.charCodeAt(i);
+		normalized += code < 0x20 || code === 0x7f ? " " : raw[i];
+	}
+	const cleaned = normalized
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, MAX_PROJECT_NAME_LENGTH)
+		.trim();
+	return cleaned || fallback;
+}
+
+/** Formats byte counts into compact human-readable storage units. */
+export function formatBytes(bytes: number): string {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+	if (bytes < 1024) return `${Math.round(bytes)} B`;
+	const kb = bytes / 1024;
+	if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+	const mb = kb / 1024;
+	if (mb < 1024) return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+	return `${(mb / 1024).toFixed(1)} GB`;
 }
