@@ -7,7 +7,6 @@
     <img src="https://img.shields.io/badge/Bun-1.4+-f9f1e1?style=for-the-badge&logo=bun&logoColor=14151a" alt="Bun" />
     <img src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-0f172a?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/Vite-7-1e1b4b?style=for-the-badge&logo=vite&logoColor=ffd62e" alt="Vite" />
     <img src="https://img.shields.io/badge/Cloudflare_Workers-Edge-18181b?style=for-the-badge&logo=cloudflareworkers&logoColor=f38020" alt="Cloudflare Workers" />
     <img src="https://img.shields.io/badge/Web_Audio-Metronome-091122?style=for-the-badge&color=22d3ee" alt="Web Audio API" />
   </p>
@@ -28,7 +27,7 @@
 
 ```bash
 bun install
-bun run dev
+bun dev
 ```
 
 ## Bun Toolchain

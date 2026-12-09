@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import logoUrl from "../../../public/logo.svg";
 import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
 import {
 	MAX_BPM,
@@ -104,7 +105,7 @@ export function HeaderBar({
 		<header className="studio-header">
 			<div className="brand-group">
 				<img
-					src="/logo.svg"
+					src={logoUrl}
 					alt="Acapella Fella logo"
 					className="brand-logo"
 					width={36}

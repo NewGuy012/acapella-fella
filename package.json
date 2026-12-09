@@ -1,44 +1,31 @@
 {
 	"name": "acapella-fella",
-	"description": "4-track browser a cappella video studio built with React, Vite, Bun, and Cloudflare Workers",
-	"cloudflare": {
-		"label": "Vite React Template",
-		"products": [
-			"Workers"
-		],
-		"categories": [],
-		"preview_icon_url": "https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/532a5378-9717-4964-385b-5fafd2160200/public",
-		"preview_image_url": "https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/ec7f4be5-d1d6-4e94-0851-126341745400/preview",
-		"publish": true
-	},
+	"description": "4-track browser a cappella video studio built with React, Bun, and Cloudflare Workers",
 	"dependencies": {
 		"hono": "4.11.1",
 		"react": "19.2.1",
 		"react-dom": "19.2.1"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "1.52.1",
-		"@types/bun": "^1.4.5",
+		"@types/bun": "1.4.5",
 		"@types/node": "24.10.1",
 		"@types/react": "19.2.7",
 		"@types/react-dom": "19.2.3",
-		"@vitejs/plugin-react": "5.1.1",
-		"vite": "^7.0.0",
 		"wrangler": "4.136.1"
 	},
 	"private": true,
 	"scripts": {
-		"dev": "bun --bun vite",
-		"build": "bun check --no-script && bun --bun vite build",
-		"preview": "bun run build && bun --bun vite preview",
+		"dev": "bun ./index.html --port 5173",
+		"build": "bun check --no-script && rm -rf dist && bun build ./index.html --outdir=dist/client --production",
+		"preview": "bun run build && bun ./dist/client/index.html --port 4173",
 		"lint": "bun lint --no-script --ignore-pattern worker-configuration.d.ts --max-warnings 0",
 		"fmt": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts",
 		"fmt:check": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts --check",
 		"check": "bun check --no-script",
 		"test": "bun test",
-		"verify": "bun run fmt:check && bun run lint && bun run check && bun test && bun --bun vite build",
+		"verify": "bun run fmt:check && bun run lint && bun run check && bun test && rm -rf dist && bun build ./index.html --outdir=dist/client --production",
 		"cf-typegen": "bunx wrangler types",
-		"deploy": "bunx wrangler deploy"
+		"deploy": "bun run build && bunx wrangler deploy"
 	},
 	"type": "module"
 }
