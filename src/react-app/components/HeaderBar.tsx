@@ -1,10 +1,4 @@
-import {
-	type RefObject,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
 import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
 import {
@@ -21,12 +15,7 @@ import {
 	type VideoAspectRatio,
 	type VideoResolution,
 } from "../lib/types.ts";
-import {
-	InfoIcon,
-	MetronomeIcon,
-	SettingsIcon,
-	SidebarIcon,
-} from "./Icons.tsx";
+import { InfoIcon, MetronomeIcon, SettingsIcon } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
 
 interface HeaderBarProps {
@@ -47,9 +36,6 @@ interface HeaderBarProps {
 	onRefreshDevices: () => void;
 	activeProjectName: string | null;
 	isDirty: boolean;
-	sidebarOpen: boolean;
-	sidebarToggleRef?: RefObject<HTMLButtonElement | null>;
-	onToggleSidebar: () => void;
 }
 
 type HeaderPanel = "none" | "metronome" | "settings" | "info";
@@ -531,7 +517,7 @@ export function SettingsPopover({
 	);
 }
 
-/** Sticky studio header bar with brand lockup, project workspace controls, metronome strip, and studio actions. */
+/** Sticky studio header bar with brand lockup, metronome strip, and studio actions. */
 export function HeaderBar({
 	settings,
 	onUpdateSettings,
@@ -550,9 +536,6 @@ export function HeaderBar({
 	onRefreshDevices,
 	activeProjectName,
 	isDirty,
-	sidebarOpen,
-	sidebarToggleRef,
-	onToggleSidebar,
 }: HeaderBarProps) {
 	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const metronomeRef = useRef<HTMLDivElement>(null);
@@ -601,37 +584,23 @@ export function HeaderBar({
 		<>
 			<header className="studio-header">
 				<div className="header-top">
-					<div className="header-left">
-						<button
-							ref={sidebarToggleRef}
-							type="button"
-							className={`ghost-btn icon-only-btn sidebar-mobile-toggle ${sidebarOpen ? "is-active" : ""}`}
-							onClick={onToggleSidebar}
-							aria-expanded={sidebarOpen}
-							aria-label="Toggle projects sidebar"
-							title="Open Projects sidebar"
-						>
-							<SidebarIcon />
-						</button>
-
-						<div className="brand-group">
-							<img
-								src={logoUrl}
-								alt="Acapella Fella logo"
-								className="brand-logo"
-								width={32}
-								height={32}
-							/>
-							<div className="brand-text">
-								<h1 className="brand-title">Acapella Fella</h1>
-								<p
-									className={`brand-subtitle ${activeProjectName ? "is-project" : ""}`}
-								>
-									{activeProjectName
-										? `${activeProjectName}${isDirty ? " • Unsaved" : ""}`
-										: "4-Track SATB Vocal Studio"}
-								</p>
-							</div>
+					<div className="brand-group">
+						<img
+							src={logoUrl}
+							alt="Acapella Fella logo"
+							className="brand-logo"
+							width={32}
+							height={32}
+						/>
+						<div className="brand-text">
+							<h1 className="brand-title">Acapella Fella</h1>
+							<p
+								className={`brand-subtitle ${activeProjectName ? "is-project" : ""}`}
+							>
+								{activeProjectName
+									? `${activeProjectName}${isDirty ? " • Unsaved" : ""}`
+									: "4-Track SATB Vocal Studio"}
+							</p>
 						</div>
 					</div>
 

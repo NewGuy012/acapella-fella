@@ -36,7 +36,21 @@ describe("App smoke render", () => {
 		expect(html).toContain("Clear All");
 		expect(html).toContain("Overdub On");
 		expect(html).toContain("projects-sidebar is-collapsed");
+		expect(html).toContain('class="studio-body"');
 		expect(html).toContain("Expand projects sidebar");
+		expect(html).not.toContain("Toggle projects sidebar");
+		expect(html.indexOf('class="studio-header"')).toBeLessThan(
+			html.indexOf('class="studio-body"'),
+		);
+		expect(html.indexOf('class="studio-body"')).toBeLessThan(
+			html.indexOf("projects-sidebar is-collapsed"),
+		);
+		expect(html.indexOf("projects-sidebar is-collapsed")).toBeLessThan(
+			html.indexOf('class="stage-main"'),
+		);
+		expect(html.indexOf('class="stage-main"')).toBeLessThan(
+			html.indexOf('class="transport-bar"'),
+		);
 		expect(html).toContain("Save project");
 		expect(html).toContain("Open metronome controls");
 		expect(html).toContain('aria-label="Info"');
@@ -97,13 +111,11 @@ describe("App smoke render", () => {
 				onRefreshDevices={() => undefined}
 				activeProjectName="Hymn 1"
 				isDirty
-				sidebarOpen={false}
-				onToggleSidebar={() => undefined}
 			/>,
 		);
 		expect(headerHtml).toContain("Stop Click");
 		expect(headerHtml).toContain("Hymn 1 • Unsaved");
-		expect(headerHtml).toContain("Toggle projects sidebar");
+		expect(headerHtml).not.toContain("sidebar");
 
 		const scratchpadHeaderHtml = renderToStaticMarkup(
 			<HeaderBar
@@ -124,8 +136,6 @@ describe("App smoke render", () => {
 				onRefreshDevices={() => undefined}
 				activeProjectName={null}
 				isDirty={false}
-				sidebarOpen={false}
-				onToggleSidebar={() => undefined}
 			/>,
 		);
 		expect(scratchpadHeaderHtml).toContain("4-Track SATB Vocal Studio");
@@ -353,6 +363,9 @@ describe("App smoke render", () => {
 		);
 		expect(emptySidebarHtml).toContain("No saved projects yet");
 		expect(emptySidebarHtml).toContain("Unsaved Scratchpad");
+		expect(emptySidebarHtml).toContain('class="projects-nav-list"');
+		expect(emptySidebarHtml.match(/class="projects-nav-row"/g)?.length).toBe(3);
+		expect(emptySidebarHtml).toContain("Stored locally. Back up as");
 
 		const populatedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
@@ -386,6 +399,9 @@ describe("App smoke render", () => {
 		expect(populatedSidebarHtml).toContain("12 MB");
 		expect(populatedSidebarHtml).toContain("12 MB used locally");
 		expect(populatedSidebarHtml).toContain("Save As");
+		expect(
+			populatedSidebarHtml.match(/class="projects-nav-row"/g)?.length,
+		).toBe(4);
 
 		const saveModalHtml = renderToStaticMarkup(
 			<SaveProjectModal

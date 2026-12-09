@@ -5,7 +5,7 @@ import {
 	MIN_ECHO_MS,
 	TONE_PRESETS,
 } from "../lib/effects.ts";
-import { ChevronDownIcon } from "./Icons.tsx";
+import { ChevronDownIcon, InfoIcon } from "./Icons.tsx";
 
 interface GuideItem {
 	label: string;
@@ -181,13 +181,16 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 				</div>
 
 				<div className="info-storage-banner">
-					<strong>Local-Only Storage</strong>
-					<span>
-						Nothing is uploaded. Scratchpad clips stay in memory for the current
-						session until you click <strong>Save</strong> (stored locally in
-						OPFS and IndexedDB) or <strong>Export</strong>. Export{" "}
-						<code>.acapella.zip</code> backups to survive browser data resets.
-					</span>
+					<InfoIcon className="info-storage-icon" width={16} height={16} />
+					<div className="info-storage-content">
+						<strong>Local-Only Storage</strong>
+						<p>
+							Nothing is uploaded. Scratchpad takes stay in memory for the
+							current session until you click <strong>Save</strong> (stored
+							locally in OPFS and IndexedDB) or <strong>Export</strong>. Back up
+							with <code>.acapella.zip</code> to survive browser data resets.
+						</p>
+					</div>
 				</div>
 
 				{STUDIO_GUIDE_SECTIONS.map((section) => (

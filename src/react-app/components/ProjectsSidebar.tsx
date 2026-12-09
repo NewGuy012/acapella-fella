@@ -1,11 +1,4 @@
-import {
-	type CSSProperties,
-	type RefObject,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import type { StorageEstimate } from "../lib/storage.ts";
 import { formatBytes, sanitizeProjectName } from "../lib/timeline.ts";
 import {
@@ -36,7 +29,6 @@ interface ProjectsSidebarProps {
 	isBusy: boolean;
 	errorMessage?: string | null;
 	storageEstimate: StorageEstimate | null;
-	mobileReturnFocusRef?: RefObject<HTMLButtonElement | null>;
 	onToggleOpen: () => void;
 	onClose: () => void;
 	onDismissError?: () => void;
@@ -75,7 +67,6 @@ export function ProjectsSidebar({
 	isBusy,
 	errorMessage,
 	storageEstimate,
-	mobileReturnFocusRef,
 	onToggleOpen,
 	onClose,
 	onDismissError,
@@ -118,13 +109,9 @@ export function ProjectsSidebar({
 		setConfirmDeleteId(null);
 		if (wasOpenRef.current) {
 			wasOpenRef.current = false;
-			if (expandBtnRef.current && expandBtnRef.current.offsetParent !== null) {
-				expandBtnRef.current.focus();
-			} else {
-				mobileReturnFocusRef?.current?.focus();
-			}
+			expandBtnRef.current?.focus();
 		}
-	}, [open, mobileReturnFocusRef]);
+	}, [open]);
 
 	useEffect(() => {
 		if (renamingId) {
@@ -283,29 +270,6 @@ export function ProjectsSidebar({
 							</button>
 						</div>
 
-						<div className="projects-top-actions">
-							<button
-								type="button"
-								className="ghost-btn compact"
-								onClick={onNewProject}
-								disabled={isBusy}
-								title="Start a blank scratchpad"
-							>
-								<PlusIcon width={14} height={14} />
-								<span>New</span>
-							</button>
-							<button
-								type="button"
-								className="ghost-btn compact"
-								onClick={() => fileInputRef.current?.click()}
-								disabled={isBusy}
-								title="Import a .acapella.zip backup archive"
-							>
-								<UploadIcon width={14} height={14} />
-								<span>Import .zip</span>
-							</button>
-						</div>
-
 						{errorMessage && (
 							<div className="error-banner projects-error-banner" role="alert">
 								<span>{errorMessage}</span>
@@ -322,56 +286,83 @@ export function ProjectsSidebar({
 							</div>
 						)}
 
-						<div className="projects-session-strip">
-							<div className="projects-session-meta">
-								<span className="projects-session-label">
-									{activeProjectId ? activeProjectName : "Unsaved Scratchpad"}
-								</span>
-								<span
-									className={`projects-session-badge ${isDirty ? "is-dirty" : ""}`}
-								>
-									{activeProjectId
-										? isDirty
-											? "Unsaved edits"
-											: "Saved"
-										: recordedCount > 0
-											? "Unsaved"
-											: "Empty"}
-								</span>
-							</div>
-							<div className="projects-session-buttons">
+						<div className="projects-session-meta">
+							<span className="projects-session-label">
+								{activeProjectId ? activeProjectName : "Unsaved Scratchpad"}
+							</span>
+							<span
+								className={`projects-session-badge ${isDirty ? "is-dirty" : ""}`}
+							>
+								{activeProjectId
+									? isDirty
+										? "Edited"
+										: "Saved"
+									: recordedCount > 0
+										? "Unsaved"
+										: "Empty"}
+							</span>
+						</div>
+
+						<nav className="projects-nav-list" aria-label="Project actions">
+							<button
+								type="button"
+								className="projects-nav-row"
+								onClick={onNewProject}
+								disabled={isBusy}
+								title="Start a blank scratchpad"
+							>
+								<PlusIcon width={15} height={15} />
+								<span>New</span>
+							</button>
+
+							<button
+								type="button"
+								className={
+									isDirty && canSave
+										? "projects-nav-row is-highlight"
+										: "projects-nav-row"
+								}
+								onClick={onSaveProject}
+								disabled={!canSave}
+								title={saveTitle}
+							>
+								<SaveIcon width={15} height={15} />
+								<span>Save</span>
+								{isDirty && canSave && (
+									<span className="projects-nav-dot" aria-hidden="true" />
+								)}
+							</button>
+
+							{activeProjectId !== null && (
 								<button
 									type="button"
-									className={`ghost-btn compact ${isDirty && canSave ? "is-active" : ""}`}
-									onClick={onSaveProject}
+									className="projects-nav-row"
+									onClick={onSaveAsProject}
 									disabled={!canSave}
-									title={saveTitle}
+									title="Save a separate copy of this project"
 								>
-									<SaveIcon width={14} height={14} />
-									<span>Save</span>
+									<CopyIcon width={15} height={15} />
+									<span>Save As</span>
 								</button>
-								{activeProjectId !== null && (
-									<button
-										type="button"
-										className="ghost-btn compact"
-										onClick={onSaveAsProject}
-										disabled={!canSave}
-										title="Save a separate copy of this project"
-									>
-										<span>Save As</span>
-									</button>
-								)}
-							</div>
-						</div>
+							)}
+
+							<button
+								type="button"
+								className="projects-nav-row"
+								onClick={() => fileInputRef.current?.click()}
+								disabled={isBusy}
+								title="Import a .acapella.zip backup archive"
+							>
+								<UploadIcon width={15} height={15} />
+								<span>Import .zip</span>
+							</button>
+						</nav>
 
 						<div className="projects-list" role="list">
 							{projects.length === 0 ? (
 								<div className="projects-empty">
-									<p>No saved projects yet.</p>
-									<small>
-										Recorded takes stay in your scratchpad until you click{" "}
-										<strong>Save</strong>.
-									</small>
+									<p>No saved projects yet</p>
+									<small>Takes stay in memory until saved.</small>
 								</div>
 							) : (
 								projects.map((project) => {
@@ -466,9 +457,6 @@ export function ProjectsSidebar({
 													<div className="project-meta-row">
 														<span>
 															{project.settings.bpm} BPM ·{" "}
-															{project.settings.timeSignature}
-														</span>
-														<span>
 															{formatBytes(project.totalSizeBytes)} ·{" "}
 															{formatSavedAt(project.updatedAt)}
 														</span>
@@ -555,7 +543,7 @@ export function ProjectsSidebar({
 								<span>
 									{storageEstimate
 										? `${formatBytes(storageEstimate.usageBytes)} used locally`
-										: "Browser-local storage"}
+										: "Local storage"}
 								</span>
 								{storageEstimate && storageEstimate.quotaBytes > 0 && (
 									<span>{usagePct}%</span>
@@ -570,8 +558,7 @@ export function ProjectsSidebar({
 								</div>
 							)}
 							<small>
-								Clearing browser site data removes local projects. Export{" "}
-								<code>.acapella.zip</code> for permanent backups.
+								Stored locally. Back up as <code>.acapella.zip</code>.
 							</small>
 						</div>
 					</div>
