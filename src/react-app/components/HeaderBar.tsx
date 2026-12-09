@@ -16,7 +16,6 @@ import {
 	InfoIcon,
 	MetronomeIcon,
 	SlidersIcon,
-	TrashIcon,
 	ZoomIcon,
 } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
@@ -33,7 +32,6 @@ export interface HeaderBarProps {
 	exportProgress: number | null;
 	onExportGrid: () => void;
 	onCancelExport: () => void;
-	onClearAll: () => void;
 	cameras: readonly MediaDeviceInfo[];
 	microphones: readonly MediaDeviceInfo[];
 	onRefreshDevices: () => void;
@@ -52,14 +50,12 @@ export function HeaderBar({
 	exportProgress,
 	onExportGrid,
 	onCancelExport,
-	onClearAll,
 	cameras,
 	microphones,
 	onRefreshDevices,
 }: HeaderBarProps) {
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [infoOpen, setInfoOpen] = useState(false);
-	const [confirmClear, setConfirmClear] = useState(false);
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
@@ -85,12 +81,6 @@ export function HeaderBar({
 		};
 	}, [settingsOpen]);
 
-	useEffect(() => {
-		if (!confirmClear) return;
-		const timer = setTimeout(() => setConfirmClear(false), 3000);
-		return () => clearTimeout(timer);
-	}, [confirmClear]);
-
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
 	const zoomPercent = Math.round(settings.gridZoom * 100);
@@ -112,15 +102,6 @@ export function HeaderBar({
 	};
 
 	const handleCloseInfo = useCallback(() => setInfoOpen(false), []);
-
-	const handleClearClick = () => {
-		if (!confirmClear) {
-			setConfirmClear(true);
-			return;
-		}
-		setConfirmClear(false);
-		onClearAll();
-	};
 
 	const commitBpmDraft = () => {
 		if (bpmDraft === null) return;
@@ -163,14 +144,16 @@ export function HeaderBar({
 
 					<div className="header-actions">
 						<button
+							ref={infoBtnRef}
 							type="button"
-							className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
-							onClick={handleClearClick}
-							disabled={!hasTracks || isBusyRecording || isExporting}
-							title="Remove all recorded tracks"
+							className={`ghost-btn ${infoOpen ? "is-active" : ""}`}
+							onClick={handleToggleInfo}
+							aria-haspopup="dialog"
+							aria-expanded={infoOpen}
+							title="Guide to metronome, overdub, and sound effect settings"
 						>
-							<TrashIcon />
-							<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
+							<InfoIcon />
+							<span>Info</span>
 						</button>
 
 						<div className="popover-anchor" ref={popoverRef}>
@@ -265,19 +248,6 @@ export function HeaderBar({
 								</div>
 							)}
 						</div>
-
-						<button
-							ref={infoBtnRef}
-							type="button"
-							className={`ghost-btn ${infoOpen ? "is-active" : ""}`}
-							onClick={handleToggleInfo}
-							aria-haspopup="dialog"
-							aria-expanded={infoOpen}
-							title="Guide to metronome, overdub, and sound effect settings"
-						>
-							<InfoIcon />
-							<span>Info</span>
-						</button>
 
 						{isExporting ? (
 							<button

@@ -1216,7 +1216,6 @@ function App() {
 				exportProgress={exportProgress}
 				onExportGrid={handleExportGrid}
 				onCancelExport={handleCancelExport}
-				onClearAll={handleClearAll}
 				cameras={cameras}
 				microphones={microphones}
 				onRefreshDevices={refreshDevices}
@@ -1274,6 +1273,7 @@ function App() {
 				onToggleLoop={() =>
 					handleUpdateSettings({ loopPlayback: !settings.loopPlayback })
 				}
+				onClearAll={handleClearAll}
 				onDismissError={() => setErrorMessage(null)}
 			/>
 		</div>

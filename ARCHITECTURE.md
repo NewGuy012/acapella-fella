@@ -40,25 +40,25 @@ flowchart LR
 
 ## Repository Map
 
-| Path                                                                                     | Responsibility                                                                                     |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                              |
-| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing               |
-| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config       |
-| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                |
-| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                            |
-| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, FX binding, and debounced storage    |
-| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand bar, Clear All/Export actions, Audio/Cam popover, metronome controls, and Overdub toggle     |
-| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers |
-| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, and status pill        |
-| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                            |
-| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB slot constants     |
-| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/trim/offset clamping, master duration, tap tempo, and time formatting      |
-| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraint builder, recorder MIME selection, duration probing, and downloads        |
-| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Lookahead Web Audio click scheduler with count-in callbacks and background-tab lag catch-up        |
-| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and safe source-node caching        |
-| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 `1280x720` canvas + Web Audio mixed video renderer (`MediaRecorder`)               |
-| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`) read/write wrappers for `tracks` blobs and `settings`              |
+| Path                                                                                     | Responsibility                                                                                         |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                                  |
+| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing                   |
+| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config           |
+| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                    |
+| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                |
+| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, FX binding, and debounced storage        |
+| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand bar, Info modal, Audio/Cam popover, Export action, metronome controls, and Overdub toggle        |
+| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers     |
+| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, and Clear All |
+| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                                |
+| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB slot constants         |
+| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/trim/offset clamping, master duration, tap tempo, and time formatting          |
+| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraint builder, recorder MIME selection, duration probing, and downloads            |
+| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Lookahead Web Audio click scheduler with count-in callbacks and background-tab lag catch-up            |
+| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and safe source-node caching            |
+| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 `1280x720` canvas + Web Audio mixed video renderer (`MediaRecorder`)                   |
+| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`) read/write wrappers for `tracks` blobs and `settings`                  |
 
 ---
 

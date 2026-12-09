@@ -16,12 +16,19 @@ describe("App smoke render", () => {
 		expect(html).toContain('aria-label="Grid zoom"');
 		expect(html).toContain("--grid-zoom:1");
 		const headerCloseIndex = html.indexOf("</header>");
-		expect(html.indexOf('aria-haspopup="dialog"')).toBeLessThan(
-			headerCloseIndex,
-		);
+		const infoIndex = html.indexOf('aria-haspopup="dialog"');
+		const settingsIndex = html.indexOf("Audio / Cam");
+		const footerOpenIndex = html.indexOf("<footer");
+		const statusPillIndex = html.indexOf('class="status-pill"');
+		const clearAllIndex = html.indexOf("Clear All");
+		expect(infoIndex).toBeGreaterThan(-1);
+		expect(infoIndex).toBeLessThan(settingsIndex);
+		expect(settingsIndex).toBeLessThan(headerCloseIndex);
 		expect(html.indexOf('class="header-controls"')).toBeGreaterThan(
 			headerCloseIndex,
 		);
+		expect(clearAllIndex).toBeGreaterThan(footerOpenIndex);
+		expect(clearAllIndex).toBeGreaterThan(statusPillIndex);
 	});
 
 	test("InfoModal renders closed when hidden and explains metronome, overdub, and FX settings when open", () => {

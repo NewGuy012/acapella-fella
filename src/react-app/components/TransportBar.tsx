@@ -1,5 +1,12 @@
+import { useEffect, useState } from "react";
 import { formatTime } from "../lib/timeline.ts";
-import { LoopIcon, PauseIcon, PlayIcon, RestartIcon } from "./Icons.tsx";
+import {
+	LoopIcon,
+	PauseIcon,
+	PlayIcon,
+	RestartIcon,
+	TrashIcon,
+} from "./Icons.tsx";
 
 export interface TransportBarProps {
 	recordedCount: number;
@@ -14,10 +21,11 @@ export interface TransportBarProps {
 	onRestart: () => void;
 	onSeek: (timeSec: number) => void;
 	onToggleLoop: () => void;
+	onClearAll: () => void;
 	onDismissError: () => void;
 }
 
-/** Bottom transport deck for synchronized Play All, Restart, Looping, and timeline scrubbing. */
+/** Bottom transport deck for synchronized Play All, Restart, Looping, timeline scrubbing, and Clear All. */
 export function TransportBar({
 	recordedCount,
 	isPlayingAll,
@@ -31,9 +39,30 @@ export function TransportBar({
 	onRestart,
 	onSeek,
 	onToggleLoop,
+	onClearAll,
 	onDismissError,
 }: TransportBarProps) {
+	const [confirmClear, setConfirmClear] = useState(false);
 	const disabled = recordedCount === 0 || isBusyRecording;
+
+	useEffect(() => {
+		if (!confirmClear) return;
+		if (disabled) {
+			setConfirmClear(false);
+			return;
+		}
+		const timer = setTimeout(() => setConfirmClear(false), 3000);
+		return () => clearTimeout(timer);
+	}, [confirmClear, disabled]);
+
+	const handleClearClick = () => {
+		if (!confirmClear) {
+			setConfirmClear(true);
+			return;
+		}
+		setConfirmClear(false);
+		onClearAll();
+	};
 
 	return (
 		<footer className="transport-bar">
@@ -104,7 +133,19 @@ export function TransportBar({
 					</span>
 				</div>
 
-				<div className="status-pill">{statusText}</div>
+				<div className="transport-actions">
+					<div className="status-pill">{statusText}</div>
+					<button
+						type="button"
+						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
+						onClick={handleClearClick}
+						disabled={disabled}
+						title="Remove all recorded tracks"
+					>
+						<TrashIcon />
+						<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
+					</button>
+				</div>
 			</div>
 		</footer>
 	);

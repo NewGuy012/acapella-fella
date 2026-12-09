@@ -1075,6 +1075,15 @@
 	text-align: center;
 }
 
+.transport-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	margin-left: auto;
+}
+
 .status-pill {
 	font-size: 0.74rem;
 	font-weight: 600;
