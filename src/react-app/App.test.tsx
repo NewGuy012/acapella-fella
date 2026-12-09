@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import App from "./App.tsx";
+import { InfoModal } from "./components/InfoModal.tsx";
 
 describe("App smoke render", () => {
 	test("renders studio header, 4 track tiles, and transport bar", () => {
@@ -14,8 +15,35 @@ describe("App smoke render", () => {
 		expect(html).toContain("Export 2x2");
 		expect(html).toContain('aria-label="Grid zoom"');
 		expect(html).toContain("--grid-zoom:1");
-		expect(html.indexOf('class="header-controls"')).toBeGreaterThan(
-			html.indexOf("</header>"),
+		const headerCloseIndex = html.indexOf("</header>");
+		expect(html.indexOf('aria-haspopup="dialog"')).toBeLessThan(
+			headerCloseIndex,
 		);
+		expect(html.indexOf('class="header-controls"')).toBeGreaterThan(
+			headerCloseIndex,
+		);
+	});
+
+	test("InfoModal renders closed when hidden and explains metronome, overdub, and FX settings when open", () => {
+		expect(
+			renderToStaticMarkup(
+				<InfoModal open={false} onClose={() => undefined} />,
+			),
+		).toBe("");
+
+		const html = renderToStaticMarkup(
+			<InfoModal open onClose={() => undefined} />,
+		);
+		expect(html).toContain('role="dialog"');
+		expect(html).toContain("Metronome On / Off");
+		expect(html).toContain("Test / Stop Click");
+		expect(html).toContain("Play Click");
+		expect(html).toContain("Overdub On / Off");
+		expect(html).toContain("Reverb");
+		expect(html).toContain("Echo (Mix &amp; Delay)");
+		expect(html).toContain("Tone");
+		expect(html).toContain("Leveler On / Off");
+		expect(html).toContain("Local-Only Storage");
+		expect(html).toContain("IndexedDB");
 	});
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
 import { clampBpm, clampGridZoom, getBeatsPerBar } from "../lib/timeline.ts";
 import {
@@ -13,11 +13,13 @@ import {
 } from "../lib/types.ts";
 import {
 	DownloadIcon,
+	InfoIcon,
 	MetronomeIcon,
 	SlidersIcon,
 	TrashIcon,
 	ZoomIcon,
 } from "./Icons.tsx";
+import { InfoModal } from "./InfoModal.tsx";
 
 export interface HeaderBarProps {
 	settings: StudioSettings;
@@ -56,9 +58,11 @@ export function HeaderBar({
 	onRefreshDevices,
 }: HeaderBarProps) {
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [infoOpen, setInfoOpen] = useState(false);
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
+	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		if (!settingsOpen) return;
@@ -95,8 +99,19 @@ export function HeaderBar({
 	const handleToggleSettings = () => {
 		const nextOpen = !settingsOpen;
 		setSettingsOpen(nextOpen);
-		if (nextOpen) onRefreshDevices();
+		if (nextOpen) {
+			setInfoOpen(false);
+			onRefreshDevices();
+		}
 	};
+
+	const handleToggleInfo = () => {
+		const nextOpen = !infoOpen;
+		if (nextOpen) setSettingsOpen(false);
+		setInfoOpen(nextOpen);
+	};
+
+	const handleCloseInfo = useCallback(() => setInfoOpen(false), []);
 
 	const handleClearClick = () => {
 		if (!confirmClear) {
@@ -250,6 +265,19 @@ export function HeaderBar({
 								</div>
 							)}
 						</div>
+
+						<button
+							ref={infoBtnRef}
+							type="button"
+							className={`ghost-btn ${infoOpen ? "is-active" : ""}`}
+							onClick={handleToggleInfo}
+							aria-haspopup="dialog"
+							aria-expanded={infoOpen}
+							title="Guide to metronome, overdub, and sound effect settings"
+						>
+							<InfoIcon />
+							<span>Info</span>
+						</button>
 
 						{isExporting ? (
 							<button
@@ -492,6 +520,12 @@ export function HeaderBar({
 					</div>
 				</div>
 			</div>
+
+			<InfoModal
+				open={infoOpen}
+				onClose={handleCloseInfo}
+				returnFocusRef={infoBtnRef}
+			/>
 		</>
 	);
 }

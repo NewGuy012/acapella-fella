@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./public/logo.svg" alt="Acapella Fella logo" width="96" height="96" />
   <h1>Acapella Fella</h1>
-  <p>A 4-track browser a cappella video studio with count-in, overdubbing, metronome, end-trimming, sync nudge, and 2x2 export.</p>
+  <p>A 4-track, 100% browser-local a cappella video studio with count-in, overdubbing, metronome, end-trimming, sync nudge, and 2x2 export—no accounts or server uploads.</p>
   <p>
     <strong>Live App:</strong> <a href="https://acapella-fella.juyoung-m-yoo.workers.dev/">https://acapella-fella.juyoung-m-yoo.workers.dev/</a>
   </p>
@@ -24,8 +24,9 @@
 - **Count-In & Toggleable Overdub**: 1-bar visual/audio count-in before recording, plus an option to hear existing tracks while recording new layers.
 - **Web Audio Metronome**: Configurable BPM (`40–220`), Tap Tempo, `4/4` / `3/4` / `6/8` signatures, visual beat LEDs, and optional click during playback.
 - **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-500ms` to `+500ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler) across playback and export.
-- **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, local IndexedDB persistence, individual downloads, and client-side 2x2 grid video export.
+- **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, individual downloads, and client-side 2x2 grid video export.
 - **Headphones / Raw Vocal Mode**: Choose camera & mic devices, mirror preview, and toggle browser echo cancellation/noise suppression off for clean headphone vocals.
+- **Local-Only Storage**: All recordings, edits, vocal FX, and settings are stored strictly in your browser via IndexedDB (`acapella-fella-db`) and processed on your device—nothing is uploaded to a server. Tracks do not sync across browsers/devices and are removed if browser site data is cleared, so use per-track download or **Export 2x2** to keep permanent copies.
 
 ## Quick Start
 
