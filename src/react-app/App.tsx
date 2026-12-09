@@ -17,7 +17,11 @@ import {
 	DEFAULT_EFFECTS,
 	syncMediaElementFx,
 } from "./lib/effects.ts";
-import { exportGridVideo } from "./lib/exporter.ts";
+import {
+	type ExportKind,
+	exportGridAudio,
+	exportGridVideo,
+} from "./lib/exporter.ts";
 import {
 	buildMediaConstraints,
 	downloadBlob,
@@ -140,7 +144,11 @@ function App() {
 	} | null>(null);
 	const [practiceClickActive, setPracticeClickActive] = useState(false);
 
-	const [exportProgress, setExportProgress] = useState<number | null>(null);
+	const [exportState, setExportState] = useState<{
+		kind: ExportKind;
+		progress: number;
+	} | null>(null);
+	const exportProgress = exportState?.progress ?? null;
 	const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
 	const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -1128,35 +1136,54 @@ function App() {
 		void clearTracks().catch(() => undefined);
 	}, [cancelPendingSave, capture.phase, exportProgress, stopAllTransport]);
 
-	const handleExportGrid = useCallback(() => {
-		if (capture.phase !== "idle" || exportProgress !== null) return;
-		if (recordedTracks.length === 0) return;
+	const startExport = useCallback(
+		(kind: ExportKind) => {
+			if (capture.phase !== "idle" || exportProgress !== null) return;
+			if (recordedTracks.length === 0) return;
 
-		stopAllTransport();
-		setErrorMessage(null);
-		const controller = new AbortController();
-		exportAbortRef.current = controller;
-		setExportProgress(0);
+			stopAllTransport();
+			setErrorMessage(null);
+			const controller = new AbortController();
+			exportAbortRef.current = controller;
+			setExportState({ kind, progress: 0 });
 
-		void exportGridVideo({
-			tracks: tracksRef.current,
-			signal: controller.signal,
-			onProgress: (progress) => setExportProgress(progress),
-		})
-			.then(({ blob, extension }) => {
-				downloadBlob(blob, `acapella-fella-grid.${extension}`);
+			const runExport = kind === "audio" ? exportGridAudio : exportGridVideo;
+			const filenamePrefix =
+				kind === "audio" ? "acapella-fella-mix" : "acapella-fella-grid";
+			const fallbackError =
+				kind === "audio"
+					? "Failed to export audio mix."
+					: "Failed to export 2x2 video.";
+
+			void runExport({
+				tracks: tracksRef.current,
+				signal: controller.signal,
+				onProgress: (progress) => setExportState({ kind, progress }),
 			})
-			.catch((err) => {
-				if (err instanceof DOMException && err.name === "AbortError") return;
-				setErrorMessage(
-					err instanceof Error ? err.message : "Failed to export 2x2 video.",
-				);
-			})
-			.finally(() => {
-				exportAbortRef.current = null;
-				setExportProgress(null);
-			});
-	}, [capture.phase, exportProgress, recordedTracks.length, stopAllTransport]);
+				.then(({ blob, extension }) => {
+					downloadBlob(blob, `${filenamePrefix}.${extension}`);
+				})
+				.catch((err) => {
+					if (err instanceof DOMException && err.name === "AbortError") return;
+					setErrorMessage(err instanceof Error ? err.message : fallbackError);
+				})
+				.finally(() => {
+					exportAbortRef.current = null;
+					setExportState(null);
+				});
+		},
+		[capture.phase, exportProgress, recordedTracks.length, stopAllTransport],
+	);
+
+	const handleExportVideo = useCallback(
+		() => startExport("video"),
+		[startExport],
+	);
+
+	const handleExportAudio = useCallback(
+		() => startExport("audio"),
+		[startExport],
+	);
 
 	const handleCancelExport = useCallback(() => {
 		exportAbortRef.current?.abort();
@@ -1172,8 +1199,12 @@ function App() {
 	}, [capture.slot, tracks]);
 
 	const statusText = useMemo(() => {
-		if (exportProgress !== null) {
-			return `Rendering 2x2 video (${Math.round(exportProgress * 100)}%)...`;
+		if (exportState !== null) {
+			const label =
+				exportState.kind === "audio"
+					? "Rendering audio mix"
+					: "Rendering 2x2 video";
+			return `${label} (${Math.round(exportState.progress * 100)}%)...`;
 		}
 		if (capture.phase === "count-in") {
 			return `Count-in: ${SLOT_ACCENTS[capture.slot ?? 0].label}...`;
@@ -1189,7 +1220,7 @@ function App() {
 		}
 		return `${recordedTracks.length}/4 tracks ready`;
 	}, [
-		exportProgress,
+		exportState,
 		capture.phase,
 		capture.slot,
 		settings.overdubEnabled,
@@ -1214,7 +1245,8 @@ function App() {
 				hasTracks={recordedTracks.length > 0}
 				isBusyRecording={isBusyRecording}
 				exportProgress={exportProgress}
-				onExportGrid={handleExportGrid}
+				onExportVideo={handleExportVideo}
+				onExportAudio={handleExportAudio}
 				onCancelExport={handleCancelExport}
 				cameras={cameras}
 				microphones={microphones}

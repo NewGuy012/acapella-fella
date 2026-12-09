@@ -12,10 +12,13 @@ import {
 	type TimeSignature,
 } from "../lib/types.ts";
 import {
+	ChevronDownIcon,
 	DownloadIcon,
 	InfoIcon,
 	MetronomeIcon,
+	MusicIcon,
 	SlidersIcon,
+	VideoIcon,
 	ZoomIcon,
 } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
@@ -30,7 +33,8 @@ export interface HeaderBarProps {
 	hasTracks: boolean;
 	isBusyRecording: boolean;
 	exportProgress: number | null;
-	onExportGrid: () => void;
+	onExportVideo: () => void;
+	onExportAudio: () => void;
 	onCancelExport: () => void;
 	cameras: readonly MediaDeviceInfo[];
 	microphones: readonly MediaDeviceInfo[];
@@ -48,29 +52,36 @@ export function HeaderBar({
 	hasTracks,
 	isBusyRecording,
 	exportProgress,
-	onExportGrid,
+	onExportVideo,
+	onExportAudio,
 	onCancelExport,
 	cameras,
 	microphones,
 	onRefreshDevices,
 }: HeaderBarProps) {
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const [infoOpen, setInfoOpen] = useState(false);
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
+	const exportMenuRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
-		if (!settingsOpen) return;
+		if (!settingsOpen && !exportMenuOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setSettingsOpen(false);
+			if (event.key === "Escape") {
+				setSettingsOpen(false);
+				setExportMenuOpen(false);
+			}
 		};
 		const onPointerDown = (event: PointerEvent) => {
-			if (
-				popoverRef.current &&
-				!popoverRef.current.contains(event.target as Node)
-			) {
+			const target = event.target as Node;
+			if (settingsOpen && !popoverRef.current?.contains(target)) {
 				setSettingsOpen(false);
+			}
+			if (exportMenuOpen && !exportMenuRef.current?.contains(target)) {
+				setExportMenuOpen(false);
 			}
 		};
 		document.addEventListener("keydown", onKeyDown);
@@ -79,26 +90,46 @@ export function HeaderBar({
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
-	}, [settingsOpen]);
+	}, [settingsOpen, exportMenuOpen]);
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
+	const exportDisabled = !hasTracks || isBusyRecording;
 	const zoomPercent = Math.round(settings.gridZoom * 100);
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
+
+	useEffect(() => {
+		if (exportDisabled || isExporting) {
+			setExportMenuOpen(false);
+		}
+	}, [exportDisabled, isExporting]);
 
 	const handleToggleSettings = () => {
 		const nextOpen = !settingsOpen;
 		setSettingsOpen(nextOpen);
 		if (nextOpen) {
 			setInfoOpen(false);
+			setExportMenuOpen(false);
 			onRefreshDevices();
 		}
 	};
 
 	const handleToggleInfo = () => {
 		const nextOpen = !infoOpen;
-		if (nextOpen) setSettingsOpen(false);
+		if (nextOpen) {
+			setSettingsOpen(false);
+			setExportMenuOpen(false);
+		}
 		setInfoOpen(nextOpen);
+	};
+
+	const handleToggleExportMenu = () => {
+		const nextOpen = !exportMenuOpen;
+		if (nextOpen) {
+			setSettingsOpen(false);
+			setInfoOpen(false);
+		}
+		setExportMenuOpen(nextOpen);
 	};
 
 	const handleCloseInfo = useCallback(() => setInfoOpen(false), []);
@@ -258,16 +289,76 @@ export function HeaderBar({
 								<span>Cancel ({Math.round(exportProgress * 100)}%)</span>
 							</button>
 						) : (
-							<button
-								type="button"
-								className="accent-btn"
-								onClick={onExportGrid}
-								disabled={!hasTracks || isBusyRecording}
-								title="Render 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
-							>
-								<DownloadIcon />
-								<span>Export 2x2</span>
-							</button>
+							<div className="split-btn-anchor" ref={exportMenuRef}>
+								<div
+									className={`split-btn-group ${exportDisabled ? "is-disabled" : ""}`}
+								>
+									<button
+										type="button"
+										className="accent-btn split-main-btn"
+										onClick={() => {
+											setExportMenuOpen(false);
+											onExportVideo();
+										}}
+										disabled={exportDisabled}
+										title="Export 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
+									>
+										<DownloadIcon />
+										<span>Export 2x2</span>
+									</button>
+									<button
+										type="button"
+										className={`accent-btn split-toggle-btn ${exportMenuOpen ? "is-open" : ""}`}
+										onClick={handleToggleExportMenu}
+										disabled={exportDisabled}
+										aria-haspopup="menu"
+										aria-expanded={exportMenuOpen}
+										aria-label="Export options"
+										title="Choose export format (video or audio only)"
+									>
+										<ChevronDownIcon width={14} height={14} />
+									</button>
+								</div>
+
+								{exportMenuOpen && (
+									<div
+										className="export-menu"
+										role="menu"
+										aria-label="Export format options"
+									>
+										<button
+											type="button"
+											className="export-menu-item"
+											role="menuitem"
+											onClick={() => {
+												setExportMenuOpen(false);
+												onExportVideo();
+											}}
+										>
+											<VideoIcon />
+											<div>
+												<span>Export 2x2 Video</span>
+												<small>1280×720 grid video + audio</small>
+											</div>
+										</button>
+										<button
+											type="button"
+											className="export-menu-item"
+											role="menuitem"
+											onClick={() => {
+												setExportMenuOpen(false);
+												onExportAudio();
+											}}
+										>
+											<MusicIcon />
+											<div>
+												<span>Export Audio Only</span>
+												<small>Mixed stereo WAV with FX &amp; sync</small>
+											</div>
+										</button>
+									</div>
+								)}
+							</div>
 						)}
 					</div>
 				</div>

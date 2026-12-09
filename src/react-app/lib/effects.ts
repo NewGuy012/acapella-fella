@@ -123,9 +123,9 @@ export function hasActiveEffects(effects: TrackEffects): boolean {
 	);
 }
 
-const impulseCache = new WeakMap<AudioContext, AudioBuffer>();
+const impulseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-function getReverbImpulse(audioCtx: AudioContext): AudioBuffer {
+function getReverbImpulse(audioCtx: BaseAudioContext): AudioBuffer {
 	const cached = impulseCache.get(audioCtx);
 	if (cached) return cached;
 
@@ -152,7 +152,7 @@ function getReverbImpulse(audioCtx: AudioContext): AudioBuffer {
 
 export interface TrackFxNodeGraph {
 	updateEffects: (effects: TrackEffects) => void;
-	setLevel: (linearGain: number, rampSec?: number) => void;
+	setLevel: (linearGain: number, rampSec?: number, atTime?: number) => void;
 	dispose: () => void;
 }
 
@@ -241,9 +241,9 @@ export function syncMediaElementFx<K>(options: {
 	element.muted = muted;
 }
 
-/** Attaches a live Web Audio vocal FX chain (tone EQ, compression, reverb, echo) to a source node. */
+/** Attaches a live or offline Web Audio vocal FX chain (tone EQ, compression, reverb, echo) to a source node. */
 export function createTrackFxChain(
-	audioCtx: AudioContext,
+	audioCtx: BaseAudioContext,
 	source: AudioNode,
 	destination: AudioNode,
 	initialEffects: TrackEffects,
@@ -334,7 +334,21 @@ export function createTrackFxChain(
 		}
 	};
 
-	const updateEffects = (rawEffects: TrackEffects) => {
+	const setParam = (
+		param: AudioParam,
+		value: number,
+		now: number,
+		immediate: boolean,
+		tau = 0.015,
+	) => {
+		if (immediate) {
+			param.setValueAtTime(value, now);
+		} else {
+			param.setTargetAtTime(value, now, tau);
+		}
+	};
+
+	const applyEffects = (rawEffects: TrackEffects, immediate: boolean) => {
 		const fx = clampEffects(rawEffects);
 		const now = audioCtx.currentTime;
 
@@ -345,30 +359,39 @@ export function createTrackFxChain(
 		compressor.ratio.setValueAtTime(fx.compressor ? 4 : 1, now);
 		compressor.attack.setValueAtTime(0.005, now);
 		compressor.release.setValueAtTime(0.15, now);
-		makeupGain.gain.setTargetAtTime(fx.compressor ? 1.25 : 1, now, 0.015);
+		setParam(makeupGain.gain, fx.compressor ? 1.25 : 1, now, immediate);
 
-		dryGain.gain.setTargetAtTime(1 - fx.reverb * 0.25, now, 0.015);
-		reverbGain.gain.setTargetAtTime(fx.reverb * 0.85, now, 0.015);
+		setParam(dryGain.gain, 1 - fx.reverb * 0.25, now, immediate);
+		setParam(reverbGain.gain, fx.reverb * 0.85, now, immediate);
 
-		delayNode.delayTime.setTargetAtTime(fx.echoTimeMs / 1000, now, 0.02);
+		setParam(delayNode.delayTime, fx.echoTimeMs / 1000, now, immediate, 0.02);
 		const echoActive = fx.echo > 0.01;
-		echoFeedback.gain.setTargetAtTime(echoActive ? 0.34 : 0, now, 0.015);
-		echoGain.gain.setTargetAtTime(echoActive ? fx.echo * 0.65 : 0, now, 0.015);
+		setParam(echoFeedback.gain, echoActive ? 0.34 : 0, now, immediate);
+		setParam(echoGain.gain, echoActive ? fx.echo * 0.65 : 0, now, immediate);
 	};
 
-	const setLevel = (linearGain: number, rampSec = 0.01) => {
-		outputGain.gain.setTargetAtTime(
-			Math.max(0, linearGain),
-			audioCtx.currentTime,
-			rampSec,
-		);
+	const updateEffects = (rawEffects: TrackEffects) => {
+		applyEffects(rawEffects, false);
+	};
+
+	const setLevel = (
+		linearGain: number,
+		rampSec = 0.01,
+		atTime = audioCtx.currentTime,
+	) => {
+		const safeGain = Math.max(0, linearGain);
+		if (rampSec <= 0) {
+			outputGain.gain.setValueAtTime(safeGain, atTime);
+		} else {
+			outputGain.gain.setTargetAtTime(safeGain, atTime, rampSec);
+		}
 	};
 
 	outputGain.gain.setValueAtTime(
 		Math.max(0, initialLevel),
 		audioCtx.currentTime,
 	);
-	updateEffects(initialEffects);
+	applyEffects(initialEffects, true);
 
 	const dispose = () => {
 		try {

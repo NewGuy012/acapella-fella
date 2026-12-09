@@ -213,3 +213,30 @@ export function InfoIcon(props: IconProps) {
 		</Svg>
 	);
 }
+
+export function ChevronDownIcon(props: IconProps) {
+	return (
+		<Svg {...props}>
+			<polyline points="6 9 12 15 18 9" />
+		</Svg>
+	);
+}
+
+export function VideoIcon(props: IconProps) {
+	return (
+		<Svg {...props}>
+			<rect x="2" y="5" width="14" height="14" rx="2" />
+			<polygon points="16 10 22 7 22 17 16 14 16 10" />
+		</Svg>
+	);
+}
+
+export function MusicIcon(props: IconProps) {
+	return (
+		<Svg {...props}>
+			<path d="M9 18V5l12-2v13" />
+			<circle cx="6" cy="18" r="3" />
+			<circle cx="18" cy="16" r="3" />
+		</Svg>
+	);
+}
