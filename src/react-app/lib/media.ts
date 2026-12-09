@@ -1,6 +1,15 @@
+import { clampRecordingLatencyMs } from "./timeline.ts";
+
 export interface RecorderMimeChoice {
 	mimeType: string;
 	extension: string;
+}
+
+export interface CalibrationAudioBufferLike {
+	numberOfChannels: number;
+	length: number;
+	sampleRate: number;
+	getChannelData: (channel: number) => Float32Array;
 }
 
 const MIME_CANDIDATES: readonly RecorderMimeChoice[] = [
@@ -9,6 +18,12 @@ const MIME_CANDIDATES: readonly RecorderMimeChoice[] = [
 	{ mimeType: "video/webm", extension: "webm" },
 	{ mimeType: "video/mp4;codecs=avc1,mp4a.40.2", extension: "mp4" },
 	{ mimeType: "video/mp4", extension: "mp4" },
+];
+
+const AUDIO_MIME_CANDIDATES: readonly string[] = [
+	"audio/webm;codecs=opus",
+	"audio/webm",
+	"audio/mp4",
 ];
 
 /** Picks the best MediaRecorder MIME type supported by the current browser. */
@@ -119,6 +134,263 @@ export function resolveBlobDuration(
 		video.onerror = () => finish(safeFallback);
 		video.src = url;
 	});
+}
+
+/** Returns browser-reported audio pipeline latency (baseLatency + outputLatency) in milliseconds. */
+export function getReportedAudioLatencyMs(
+	audioCtx: Pick<AudioContext, "baseLatency" | "outputLatency"> | null,
+): number {
+	if (!audioCtx) return 0;
+	const base =
+		typeof audioCtx.baseLatency === "number" &&
+		Number.isFinite(audioCtx.baseLatency)
+			? Math.max(0, audioCtx.baseLatency)
+			: 0;
+	const output =
+		typeof audioCtx.outputLatency === "number" &&
+		Number.isFinite(audioCtx.outputLatency)
+			? Math.max(0, audioCtx.outputLatency)
+			: 0;
+	return clampRecordingLatencyMs((base + output) * 1000);
+}
+
+/** Detects median round-trip click latency (ms) from a decoded acoustic calibration buffer. */
+export function detectCalibrationLatencyMs(
+	buffer: CalibrationAudioBufferLike,
+	expectedPulseTimesSec: readonly number[],
+): number | null {
+	const { numberOfChannels, length, sampleRate } = buffer;
+	if (
+		numberOfChannels <= 0 ||
+		length <= 0 ||
+		!Number.isFinite(sampleRate) ||
+		sampleRate <= 0 ||
+		expectedPulseTimesSec.length === 0
+	) {
+		return null;
+	}
+
+	const channels = Array.from({ length: numberOfChannels }, (_, ch) =>
+		buffer.getChannelData(ch),
+	);
+	const samplePeakAt = (idx: number): number => {
+		let peak = 0;
+		for (const ch of channels) {
+			const mag = Math.abs(ch[idx] ?? 0);
+			if (mag > peak) peak = mag;
+		}
+		return peak;
+	};
+
+	const firstPulse = expectedPulseTimesSec[0] ?? 0;
+	const noiseStart = Math.min(length, Math.floor(sampleRate * 0.02));
+	const noiseEnd = Math.min(
+		length,
+		Math.floor(sampleRate * Math.min(0.35, Math.max(0.05, firstPulse * 0.6))),
+	);
+	let noisePeak = 0;
+	for (let i = noiseStart; i < noiseEnd; i++) {
+		const mag = samplePeakAt(i);
+		if (mag > noisePeak) noisePeak = mag;
+	}
+
+	const threshold = Math.max(0.02, noisePeak * 3);
+	const searchWindowSamples = Math.floor(sampleRate * 0.75);
+	const detections: number[] = [];
+
+	for (const pulseSec of expectedPulseTimesSec) {
+		const startIdx = Math.max(0, Math.floor(pulseSec * sampleRate));
+		const endIdx = Math.min(length, startIdx + searchWindowSamples);
+		if (startIdx >= endIdx) continue;
+
+		let localPeak = 0;
+		let peakIdx = startIdx;
+		for (let i = startIdx; i < endIdx; i++) {
+			const mag = samplePeakAt(i);
+			if (mag > localPeak) {
+				localPeak = mag;
+				peakIdx = i;
+			}
+		}
+
+		if (localPeak < threshold) continue;
+
+		const onsetThreshold = Math.max(threshold, localPeak * 0.5);
+		let onsetIdx = peakIdx;
+		for (let i = startIdx; i <= peakIdx; i++) {
+			if (samplePeakAt(i) >= onsetThreshold) {
+				onsetIdx = i;
+				break;
+			}
+		}
+
+		detections.push(((onsetIdx - startIdx) / sampleRate) * 1000);
+	}
+
+	const minRequired = Math.min(2, expectedPulseTimesSec.length);
+	if (detections.length < minRequired) return null;
+
+	detections.sort((a, b) => a - b);
+	const mid = Math.floor(detections.length / 2);
+	const median =
+		detections.length % 2 === 1
+			? detections[mid]
+			: (detections[mid - 1] + detections[mid]) / 2;
+	return clampRecordingLatencyMs(median);
+}
+
+function pickAudioRecorderMimeType(): string {
+	if (
+		typeof MediaRecorder !== "undefined" &&
+		typeof MediaRecorder.isTypeSupported === "function"
+	) {
+		for (const candidate of AUDIO_MIME_CANDIDATES) {
+			if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+		}
+	}
+	return "";
+}
+
+/** Runs an acoustic loopback click test through MediaRecorder to measure speaker+mic+encoder latency. */
+export async function runSyncCalibration(options: {
+	audioCtx: AudioContext;
+	audioDeviceId?: string;
+	rawVocalMode: boolean;
+	signal?: AbortSignal;
+}): Promise<number> {
+	const { audioCtx, audioDeviceId, rawVocalMode, signal } = options;
+	if (signal?.aborted) {
+		throw new DOMException("Calibration cancelled", "AbortError");
+	}
+	if (!navigator.mediaDevices?.getUserMedia) {
+		throw new Error("Microphone recording is not supported in this browser.");
+	}
+	if (typeof MediaRecorder === "undefined") {
+		throw new Error("MediaRecorder is not supported in this browser.");
+	}
+	if (audioCtx.state === "suspended") {
+		await audioCtx.resume();
+	}
+
+	const constraints = buildMediaConstraints({
+		audioDeviceId,
+		rawVocalMode,
+	});
+	const stream = await navigator.mediaDevices.getUserMedia({
+		audio: constraints.audio,
+	});
+
+	try {
+		const mimeType = pickAudioRecorderMimeType();
+		const recorder = mimeType
+			? new MediaRecorder(stream, { mimeType })
+			: new MediaRecorder(stream);
+		const chunks: BlobPart[] = [];
+		const pulseOffsetsSec = [0.55, 1.05, 1.55, 2.05];
+
+		const recordedBlob = await new Promise<Blob>((resolve, reject) => {
+			let settled = false;
+			let stopTimer: ReturnType<typeof setTimeout> | null = null;
+			const scheduledOscs: OscillatorNode[] = [];
+
+			const cleanup = () => {
+				if (stopTimer !== null) clearTimeout(stopTimer);
+				signal?.removeEventListener("abort", onAbort);
+				for (const osc of scheduledOscs) {
+					try {
+						osc.stop(0);
+					} catch {
+						// Ignore already completed pulses.
+					}
+					osc.disconnect();
+				}
+			};
+
+			const fail = (err: Error) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				if (recorder.state !== "inactive") {
+					try {
+						recorder.stop();
+					} catch {
+						// Ignore stop errors while aborting calibration.
+					}
+				}
+				reject(err);
+			};
+
+			const onAbort = () =>
+				fail(new DOMException("Calibration cancelled", "AbortError"));
+
+			if (signal?.aborted) {
+				onAbort();
+				return;
+			}
+			signal?.addEventListener("abort", onAbort, { once: true });
+
+			recorder.ondataavailable = (event) => {
+				if (event.data.size > 0) chunks.push(event.data);
+			};
+
+			recorder.onerror = () => fail(new Error("Calibration recording failed."));
+
+			recorder.onstop = () => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				resolve(
+					new Blob(chunks, {
+						type: recorder.mimeType || mimeType || "audio/webm",
+					}),
+				);
+			};
+
+			recorder.onstart = () => {
+				const recStartTime = audioCtx.currentTime;
+				for (const offsetSec of pulseOffsetsSec) {
+					const when = recStartTime + offsetSec;
+					const osc = audioCtx.createOscillator();
+					const gain = audioCtx.createGain();
+					osc.type = "triangle";
+					osc.frequency.setValueAtTime(1500, when);
+					gain.gain.setValueAtTime(0.0001, when);
+					gain.gain.linearRampToValueAtTime(0.65, when + 0.002);
+					gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.025);
+					osc.connect(gain);
+					gain.connect(audioCtx.destination);
+					osc.start(when);
+					osc.stop(when + 0.03);
+					scheduledOscs.push(osc);
+				}
+
+				stopTimer = setTimeout(() => {
+					if (recorder.state === "recording") {
+						recorder.stop();
+					}
+				}, 2650);
+			};
+
+			recorder.start(200);
+		});
+
+		const bytes = await recordedBlob.arrayBuffer();
+		if (signal?.aborted) {
+			throw new DOMException("Calibration cancelled", "AbortError");
+		}
+		const decoded = await audioCtx.decodeAudioData(bytes);
+		const latencyMs = detectCalibrationLatencyMs(decoded, pulseOffsetsSec);
+		if (latencyMs === null) {
+			throw new Error(
+				"Could not hear calibration clicks. Turn up speakers or hold headphones near your mic and try again.",
+			);
+		}
+		return latencyMs;
+	} finally {
+		for (const track of stream.getTracks()) {
+			track.stop();
+		}
+	}
 }
 
 /** Triggers a browser download for a media blob. */
