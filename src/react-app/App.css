@@ -416,11 +416,6 @@
 	flex-direction: column;
 }
 
-.metronome-popover,
-.settings-popover {
-	top: calc(100% + 0.5rem);
-}
-
 .export-menu {
 	bottom: calc(100% + 0.5rem);
 	width: 248px;
@@ -538,6 +533,7 @@
 /* Popovers */
 .metronome-popover,
 .settings-popover {
+	top: calc(100% + 0.5rem);
 	width: 320px;
 	max-height: calc(100vh - 5rem);
 	max-height: calc(100dvh - 5rem);
@@ -610,7 +606,6 @@
 .metronome-toggle-row .ghost-btn {
 	flex: 1;
 	justify-content: center;
-	white-space: nowrap;
 }
 
 .tempo-controls-row .ghost-btn {
@@ -660,8 +655,7 @@
 	border-radius: 5px;
 }
 
-.popover-field label,
-.popover-field-label {
+.popover-field label {
 	font-size: 0.74rem;
 	font-weight: 600;
 	color: var(--text-muted);
@@ -1754,8 +1748,6 @@
 
 	.export-menu {
 		left: 0.75rem;
-		right: 0.75rem;
-		bottom: calc(100% + 0.35rem);
 		width: auto;
 	}
 }

@@ -1410,20 +1410,24 @@ function App() {
 		}
 	}, []);
 
-	const abortCapture = useCallback(() => {
-		captureSessionRef.current++;
+	const releaseLiveCapture = useCallback(() => {
 		metronomeRef.current?.stop();
 		stopBufferPlayback();
-		stopRecorderQuietly(recorderRef.current);
-		recorderRef.current = null;
+		pauseAllVideos();
 		stopMediaStream(liveStreamRef.current);
 		liveStreamRef.current = null;
 		if (liveVideoElRef.current) {
 			liveVideoElRef.current.srcObject = null;
 		}
-		pauseAllVideos();
-		setCapture(IDLE_CAPTURE);
+		recorderRef.current = null;
 	}, [pauseAllVideos, stopBufferPlayback]);
+
+	const abortCapture = useCallback(() => {
+		captureSessionRef.current++;
+		stopRecorderQuietly(recorderRef.current);
+		releaseLiveCapture();
+		setCapture(IDLE_CAPTURE);
+	}, [releaseLiveCapture]);
 
 	const failCapture = useCallback(
 		(sessionId: number, error: unknown) => {
@@ -1533,16 +1537,8 @@ function App() {
 
 					recorder.onstop = () => {
 						cancelAnimationFrame(overdubRaf);
-						metronomeRef.current?.stop();
-						stopBufferPlayback();
-						pauseAllVideos();
+						releaseLiveCapture();
 						syncVideosToMaster(0, false);
-						stopMediaStream(liveStreamRef.current);
-						liveStreamRef.current = null;
-						if (liveVideoElRef.current) {
-							liveVideoElRef.current.srcObject = null;
-						}
-						recorderRef.current = null;
 
 						if (captureSessionRef.current !== sessionId) return;
 
@@ -1809,12 +1805,11 @@ function App() {
 			flashBeatLed,
 			getMetronome,
 			isStudioBusy,
-			pauseAllVideos,
 			refreshDevices,
+			releaseLiveCapture,
 			resumePlaybackAudio,
 			scheduleTracksAudio,
 			stopAllTransport,
-			stopBufferPlayback,
 			syncVideosToMaster,
 		],
 	);
