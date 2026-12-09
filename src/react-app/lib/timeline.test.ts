@@ -10,7 +10,6 @@ import {
 	getMasterDuration,
 	getTrackTimelineEnd,
 	getTrackVideoTime,
-	isTrackActiveAt,
 } from "./timeline.ts";
 
 describe("timeline math", () => {
@@ -41,14 +40,12 @@ describe("timeline math", () => {
 		// Negative offset pulls track earlier so masterTime=0 plays at local 0.2s
 		const earlyTrack = { trimEndSec: 5, syncOffsetMs: -200 };
 		expect(getTrackVideoTime(0, earlyTrack.syncOffsetMs)).toBeCloseTo(0.2);
-		expect(isTrackActiveAt(0, earlyTrack)).toBe(true);
 		expect(getTrackTimelineEnd(earlyTrack)).toBeCloseTo(4.8);
-		expect(isTrackActiveAt(4.8, earlyTrack)).toBe(false);
 
 		// Positive offset delays track start until masterTime=0.15s
 		const delayedTrack = { trimEndSec: 4, syncOffsetMs: 150 };
-		expect(isTrackActiveAt(0.1, delayedTrack)).toBe(false);
-		expect(isTrackActiveAt(0.15, delayedTrack)).toBe(true);
+		expect(getTrackVideoTime(0.1, delayedTrack.syncOffsetMs)).toBeLessThan(0);
+		expect(getTrackVideoTime(0.15, delayedTrack.syncOffsetMs)).toBeCloseTo(0);
 		expect(getTrackTimelineEnd(delayedTrack)).toBeCloseTo(4.15);
 	});
 

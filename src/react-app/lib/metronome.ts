@@ -3,7 +3,6 @@ import type { TimeSignature } from "./types.ts";
 
 export interface BeatEvent {
 	beatInBar: number;
-	beatsPerBar: number;
 	isCountIn: boolean;
 	countInRemaining: number;
 }
@@ -155,7 +154,6 @@ export class MetronomeEngine {
 		this.scheduleVisualCallback(noteTime, () => {
 			this.onBeat?.({
 				beatInBar,
-				beatsPerBar,
 				isCountIn,
 				countInRemaining,
 			});

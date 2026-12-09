@@ -30,104 +30,78 @@ function openDb(): Promise<IDBDatabase> {
 	});
 }
 
-function runTransaction<T>(
-	db: IDBDatabase,
-	storeName: string,
-	mode: IDBTransactionMode,
-	operation: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(storeName, mode);
-		const store = tx.objectStore(storeName);
-		const request = operation(store);
+async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+	const db = await openDb();
+	try {
+		return await fn(db);
+	} finally {
+		db.close();
+	}
+}
 
-		let result: T;
-		request.onsuccess = () => {
-			result = request.result;
-		};
-		tx.oncomplete = () => resolve(result);
-		tx.onerror = () =>
-			reject(tx.error ?? new Error("IndexedDB transaction failed"));
-		tx.onabort = () =>
-			reject(tx.error ?? new Error("IndexedDB transaction aborted"));
-	});
+function runWrite<T>(
+	storeName: string,
+	operation: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<void> {
+	return withDb(
+		(db) =>
+			new Promise((resolve, reject) => {
+				const tx = db.transaction(storeName, "readwrite");
+				operation(tx.objectStore(storeName));
+				tx.oncomplete = () => resolve();
+				tx.onerror = () =>
+					reject(tx.error ?? new Error("IndexedDB transaction failed"));
+				tx.onabort = () =>
+					reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+			}),
+	);
 }
 
 /** Loads persisted tracks and settings from IndexedDB. */
-export async function loadStudio(): Promise<{
+export function loadStudio(): Promise<{
 	tracks: TrackRecord[];
 	settings: Partial<StudioSettings>;
 }> {
-	const db = await openDb();
-	try {
-		const tracks = await runTransaction<TrackRecord[]>(
-			db,
-			TRACKS_STORE,
-			"readonly",
-			(store) => store.getAll() as IDBRequest<TrackRecord[]>,
-		);
-		const settings = await runTransaction<Partial<StudioSettings> | undefined>(
-			db,
-			SETTINGS_STORE,
-			"readonly",
-			(store) =>
-				store.get(SETTINGS_KEY) as IDBRequest<
-					Partial<StudioSettings> | undefined
-				>,
-		);
-		return {
-			tracks: Array.isArray(tracks) ? tracks : [],
-			settings: settings ?? {},
-		};
-	} finally {
-		db.close();
-	}
+	return withDb(
+		(db) =>
+			new Promise((resolve, reject) => {
+				const tx = db.transaction([TRACKS_STORE, SETTINGS_STORE], "readonly");
+				const tracksReq = tx.objectStore(TRACKS_STORE).getAll() as IDBRequest<
+					TrackRecord[]
+				>;
+				const settingsReq = tx
+					.objectStore(SETTINGS_STORE)
+					.get(SETTINGS_KEY) as IDBRequest<Partial<StudioSettings> | undefined>;
+
+				tx.oncomplete = () =>
+					resolve({
+						tracks: Array.isArray(tracksReq.result) ? tracksReq.result : [],
+						settings: settingsReq.result ?? {},
+					});
+				tx.onerror = () =>
+					reject(tx.error ?? new Error("IndexedDB transaction failed"));
+				tx.onabort = () =>
+					reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+			}),
+	);
 }
 
 /** Saves or updates a recorded track in IndexedDB. */
-export async function saveTrack(track: TrackRecord): Promise<void> {
-	const db = await openDb();
-	try {
-		await runTransaction(db, TRACKS_STORE, "readwrite", (store) =>
-			store.put(track),
-		);
-	} finally {
-		db.close();
-	}
+export function saveTrack(track: TrackRecord): Promise<void> {
+	return runWrite(TRACKS_STORE, (store) => store.put(track));
 }
 
 /** Deletes a single track slot from IndexedDB. */
-export async function deleteTrack(id: SlotIndex): Promise<void> {
-	const db = await openDb();
-	try {
-		await runTransaction(db, TRACKS_STORE, "readwrite", (store) =>
-			store.delete(id),
-		);
-	} finally {
-		db.close();
-	}
+export function deleteTrack(id: SlotIndex): Promise<void> {
+	return runWrite(TRACKS_STORE, (store) => store.delete(id));
 }
 
 /** Clears all recorded tracks while keeping user settings. */
-export async function clearTracks(): Promise<void> {
-	const db = await openDb();
-	try {
-		await runTransaction(db, TRACKS_STORE, "readwrite", (store) =>
-			store.clear(),
-		);
-	} finally {
-		db.close();
-	}
+export function clearTracks(): Promise<void> {
+	return runWrite(TRACKS_STORE, (store) => store.clear());
 }
 
 /** Persists studio settings in IndexedDB. */
-export async function saveSettings(settings: StudioSettings): Promise<void> {
-	const db = await openDb();
-	try {
-		await runTransaction(db, SETTINGS_STORE, "readwrite", (store) =>
-			store.put(settings, SETTINGS_KEY),
-		);
-	} finally {
-		db.close();
-	}
+export function saveSettings(settings: StudioSettings): Promise<void> {
+	return runWrite(SETTINGS_STORE, (store) => store.put(settings, SETTINGS_KEY));
 }

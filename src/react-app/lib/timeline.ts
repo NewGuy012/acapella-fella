@@ -57,24 +57,18 @@ export function getTrackVideoTime(
 	return masterTimeSec - syncOffsetMs / 1000;
 }
 
-/** Returns whether a track is actively audible/playing at the given master timestamp. */
-export function isTrackActiveAt(
-	masterTimeSec: number,
-	track: TimelineTrack,
-): boolean {
-	const videoTime = getTrackVideoTime(masterTimeSec, track.syncOffsetMs);
-	return videoTime >= 0 && videoTime < track.trimEndSec;
-}
-
 /** Returns when a track finishes on the master timeline after applying trim and sync offset. */
 export function getTrackTimelineEnd(track: TimelineTrack): number {
 	return Math.max(0, track.trimEndSec + track.syncOffsetMs / 1000);
 }
 
 /** Computes the total master duration across all recorded tracks. */
-export function getMasterDuration(tracks: readonly TimelineTrack[]): number {
+export function getMasterDuration(
+	tracks: readonly (TimelineTrack | null)[],
+): number {
 	let maxEnd = 0;
 	for (const track of tracks) {
+		if (!track) continue;
 		const end = getTrackTimelineEnd(track);
 		if (end > maxEnd) maxEnd = end;
 	}

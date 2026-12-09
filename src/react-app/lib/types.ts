@@ -33,13 +33,7 @@ export interface TrackItem extends TrackRecord {
 export type TrackPatch = Partial<
 	Pick<
 		TrackRecord,
-		| "durationSec"
-		| "trimEndSec"
-		| "volume"
-		| "muted"
-		| "syncOffsetMs"
-		| "mirrored"
-		| "effects"
+		"trimEndSec" | "volume" | "muted" | "syncOffsetMs" | "effects"
 	>
 >;
 

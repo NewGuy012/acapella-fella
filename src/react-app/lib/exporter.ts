@@ -78,18 +78,6 @@ function loadExportVideo(
 	});
 }
 
-function drawRoundedRectPath(
-	ctx: CanvasRenderingContext2D,
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	radius: number,
-): void {
-	ctx.beginPath();
-	ctx.roundRect(x, y, w, h, radius);
-}
-
 function drawCoverVideo(
 	ctx: CanvasRenderingContext2D,
 	video: HTMLVideoElement,
@@ -317,7 +305,8 @@ export async function exportGridVideo(
 					const y = OUTER_PAD + row * (CELL_HEIGHT + CELL_GAP);
 
 					ctx.save();
-					drawRoundedRectPath(ctx, x, y, CELL_WIDTH, CELL_HEIGHT, 16);
+					ctx.beginPath();
+					ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
 					ctx.clip();
 
 					const channel = channels.get(accent.index);
@@ -376,7 +365,8 @@ export async function exportGridVideo(
 
 					// Crisp per-slot accent frame
 					ctx.save();
-					drawRoundedRectPath(ctx, x, y, CELL_WIDTH, CELL_HEIGHT, 16);
+					ctx.beginPath();
+					ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
 					ctx.lineWidth = 2.5;
 					ctx.strokeStyle = channel
 						? accent.color

@@ -83,12 +83,9 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 	},
 ];
 
-const VALID_TONES = new Set<VocalTonePreset>([
-	"natural",
-	"warm",
-	"bright",
-	"radio",
-]);
+const VALID_TONES = new Set<VocalTonePreset>(
+	TONE_PRESETS.map((tone) => tone.value),
+);
 
 /** Normalizes and clamps partial track effects to valid studio bounds. */
 export function clampEffects(raw?: Partial<TrackEffects> | null): TrackEffects {
@@ -154,7 +151,6 @@ function getReverbImpulse(audioCtx: AudioContext): AudioBuffer {
 }
 
 export interface TrackFxNodeGraph {
-	outputGain: GainNode;
 	updateEffects: (effects: TrackEffects) => void;
 	setLevel: (linearGain: number, rampSec?: number) => void;
 	dispose: () => void;
@@ -396,7 +392,6 @@ export function createTrackFxChain(
 	};
 
 	return {
-		outputGain,
 		updateEffects,
 		setLevel,
 		dispose,

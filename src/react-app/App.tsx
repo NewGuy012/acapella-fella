@@ -248,10 +248,6 @@ function App() {
 						nextSlots[rec.id] = normalized;
 					}
 				}
-				if (cancelled) {
-					revokeTrackUrls(nextSlots);
-					return;
-				}
 				setTracks(nextSlots);
 				setSettings((prev) => ({
 					...prev,
@@ -383,10 +379,7 @@ function App() {
 		() => tracks.filter((track): track is TrackItem => track !== null),
 		[tracks],
 	);
-	const masterDuration = useMemo(
-		() => getMasterDuration(recordedTracks),
-		[recordedTracks],
-	);
+	const masterDuration = useMemo(() => getMasterDuration(tracks), [tracks]);
 
 	useEffect(() => {
 		if (masterTimeRef.current > masterDuration) {
@@ -401,8 +394,11 @@ function App() {
 			targetMasterSec: number,
 			shouldPlay: boolean,
 			excludeSlot: SlotIndex | null = null,
+			updatePlayheads = true,
 		) => {
-			const nextPlayheads: PlayheadTuple = [...ZERO_PLAYHEADS];
+			const nextPlayheads: PlayheadTuple | null = updatePlayheads
+				? [...ZERO_PLAYHEADS]
+				: null;
 			for (const slot of SLOT_INDICES) {
 				const track = tracksRef.current[slot];
 				const video = videoRefs.current.get(slot);
@@ -416,13 +412,13 @@ function App() {
 				if (localTime < 0) {
 					if (!video.paused) video.pause();
 					if (video.currentTime > 0.02) video.currentTime = 0;
-					nextPlayheads[slot] = 0;
+					if (nextPlayheads) nextPlayheads[slot] = 0;
 				} else if (localTime >= track.trimEndSec) {
 					if (!video.paused) video.pause();
 					if (Math.abs(video.currentTime - track.trimEndSec) > 0.05) {
 						video.currentTime = track.trimEndSec;
 					}
-					nextPlayheads[slot] = track.trimEndSec;
+					if (nextPlayheads) nextPlayheads[slot] = track.trimEndSec;
 				} else {
 					if (shouldPlay) {
 						if (video.paused) {
@@ -439,10 +435,10 @@ function App() {
 							video.currentTime = localTime;
 						}
 					}
-					nextPlayheads[slot] = localTime;
+					if (nextPlayheads) nextPlayheads[slot] = localTime;
 				}
 			}
-			setPlayheads(nextPlayheads);
+			if (nextPlayheads) setPlayheads(nextPlayheads);
 		},
 		[],
 	);
@@ -465,9 +461,7 @@ function App() {
 	useEffect(() => {
 		if (!isPlayingAll) return;
 
-		const totalDuration = getMasterDuration(
-			tracksRef.current.filter((t): t is TrackItem => t !== null),
-		);
+		const totalDuration = getMasterDuration(tracksRef.current);
 		if (totalDuration <= 0) {
 			setIsPlayingAll(false);
 			return;
@@ -484,20 +478,8 @@ function App() {
 		let lastUiMs = 0;
 		let rafId = 0;
 
-		if (settingsRef.current.metronomeDuringPlayback) {
-			getMetronome().start({
-				bpm: settingsRef.current.bpm,
-				timeSignature: settingsRef.current.timeSignature,
-				audible: true,
-				countInBars: 0,
-				onBeat: flashBeatLed,
-			});
-		}
-
 		const tick = (nowMs: number) => {
-			const currentDuration = getMasterDuration(
-				tracksRef.current.filter((t): t is TrackItem => t !== null),
-			);
+			const currentDuration = getMasterDuration(tracksRef.current);
 			if (currentDuration <= 0) {
 				pauseAllVideos();
 				metronomeRef.current?.stop();
@@ -522,11 +504,12 @@ function App() {
 				}
 			} else {
 				masterTimeRef.current = elapsed;
-				syncVideosToMaster(elapsed, true);
-				if (nowMs - lastUiMs > 30) {
+				const updateUi = nowMs - lastUiMs > 30;
+				if (updateUi) {
 					lastUiMs = nowMs;
 					setMasterTime(elapsed);
 				}
+				syncVideosToMaster(elapsed, true, null, updateUi);
 			}
 
 			rafId = requestAnimationFrame(tick);
@@ -540,13 +523,7 @@ function App() {
 			pauseAllVideos();
 			metronomeRef.current?.stop();
 		};
-	}, [
-		isPlayingAll,
-		flashBeatLed,
-		getMetronome,
-		pauseAllVideos,
-		syncVideosToMaster,
-	]);
+	}, [isPlayingAll, pauseAllVideos, syncVideosToMaster]);
 
 	// Individual Solo Playback loop enforcing end-trim & loop setting.
 	useEffect(() => {
@@ -563,16 +540,6 @@ function App() {
 			video.currentTime = 0;
 		}
 		void video.play().catch(() => undefined);
-
-		if (settingsRef.current.metronomeDuringPlayback) {
-			getMetronome().start({
-				bpm: settingsRef.current.bpm,
-				timeSignature: settingsRef.current.timeSignature,
-				audible: true,
-				countInBars: 0,
-				onBeat: flashBeatLed,
-			});
-		}
 
 		let rafId = 0;
 		let lastUiMs = 0;
@@ -625,7 +592,7 @@ function App() {
 			video.pause();
 			metronomeRef.current?.stop();
 		};
-	}, [soloSlot, flashBeatLed, getMetronome]);
+	}, [soloSlot]);
 
 	// Keep live metronome engine updated when BPM, time signature, or click audibility change.
 	useEffect(() => {
@@ -652,15 +619,21 @@ function App() {
 		soloSlot,
 	]);
 
-	// Start or stop playback click if user toggles "Play Click" mid-playback.
+	// Start or stop playback click across Play All, Solo, and mid-playback toggles.
+	const playbackTarget =
+		capture.phase === "idle" && !practiceClickActive
+			? isPlayingAll
+				? "all"
+				: soloSlot
+			: null;
+
 	useEffect(() => {
-		if (capture.phase !== "idle" || practiceClickActive) return;
-		if (!isPlayingAll && soloSlot === null) return;
+		if (playbackTarget === null) return;
 
 		if (settings.metronomeDuringPlayback) {
 			getMetronome().start({
-				bpm: settings.bpm,
-				timeSignature: settings.timeSignature,
+				bpm: settingsRef.current.bpm,
+				timeSignature: settingsRef.current.timeSignature,
 				audible: true,
 				countInBars: 0,
 				onBeat: flashBeatLed,
@@ -669,13 +642,8 @@ function App() {
 			metronomeRef.current?.stop();
 		}
 	}, [
+		playbackTarget,
 		settings.metronomeDuringPlayback,
-		settings.bpm,
-		settings.timeSignature,
-		capture.phase,
-		practiceClickActive,
-		isPlayingAll,
-		soloSlot,
 		flashBeatLed,
 		getMetronome,
 	]);
@@ -989,16 +957,17 @@ function App() {
 									return;
 								}
 								const elapsed = (nowMs - recordStartMs) / 1000;
-								if (shouldOverdub) {
-									syncVideosToMaster(elapsed, true, slot);
-								}
-								if (nowMs - lastUiMs > 40) {
+								const updateUi = nowMs - lastUiMs > 40;
+								if (updateUi) {
 									lastUiMs = nowMs;
 									setCapture((prev) =>
 										prev.phase === "recording"
 											? { ...prev, elapsedSec: elapsed }
 											: prev,
 									);
+								}
+								if (shouldOverdub) {
+									syncVideosToMaster(elapsed, true, slot, updateUi);
 								}
 								overdubRaf = requestAnimationFrame(tickRecording);
 							};
