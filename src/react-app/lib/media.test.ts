@@ -4,7 +4,12 @@ import {
 	detectCalibrationLatencyMs,
 	extensionForMimeType,
 	getReportedAudioLatencyMs,
+	needsPlaybackPreparation,
+	type PlaybackMediaTargetLike,
 	pickRecorderMimeType,
+	raceWithTimeout,
+	shouldSkipDriftSeek,
+	waitForPlaybackReady,
 } from "./media.ts";
 
 describe("media helpers", () => {
@@ -108,5 +113,145 @@ describe("media helpers", () => {
 				expectedPulses,
 			),
 		).toBeNull();
+	});
+
+	test("guards drift seeks while seeking or buffering and detects preparation needs", () => {
+		expect(shouldSkipDriftSeek({ seeking: true, readyState: 4 })).toBe(true);
+		expect(shouldSkipDriftSeek({ seeking: false, readyState: 2 })).toBe(true);
+		expect(shouldSkipDriftSeek({ seeking: false, readyState: 3 })).toBe(false);
+
+		const noop = () => undefined;
+		const readyVideo: PlaybackMediaTargetLike = {
+			readyState: 4,
+			seeking: false,
+			currentTime: 0,
+			addEventListener: noop,
+			removeEventListener: noop,
+		};
+
+		expect(
+			needsPlaybackPreparation({ state: "running" }, [
+				{ video: readyVideo, targetTimeSec: 0 },
+			]),
+		).toBe(false);
+		expect(
+			needsPlaybackPreparation({ state: "suspended" }, [
+				{ video: readyVideo, targetTimeSec: 0 },
+			]),
+		).toBe(true);
+		expect(
+			needsPlaybackPreparation({ state: "running" }, [
+				{ video: readyVideo, targetTimeSec: 0.5 },
+			]),
+		).toBe(true);
+	});
+
+	test("waitForPlaybackReady awaits metadata seek, canplay, AudioContext resume, timeout, and abort cleanup", async () => {
+		const createFakeVideo = (initial: {
+			readyState: number;
+			seeking: boolean;
+			currentTime: number;
+		}) => {
+			const listeners = new Map<string, Set<() => void>>();
+			let seekCount = 0;
+			let current = initial.currentTime;
+			const video: PlaybackMediaTargetLike = {
+				readyState: initial.readyState,
+				seeking: initial.seeking,
+				get currentTime() {
+					return current;
+				},
+				set currentTime(next: number) {
+					seekCount++;
+					current = next;
+					video.seeking = true;
+				},
+				addEventListener: (type, fn) => {
+					const set = listeners.get(type) ?? new Set<() => void>();
+					set.add(fn);
+					listeners.set(type, set);
+				},
+				removeEventListener: (type, fn) => {
+					listeners.get(type)?.delete(fn);
+				},
+			};
+			const emit = (type: string) => {
+				for (const fn of [...(listeners.get(type) ?? [])]) fn();
+			};
+			const listenerCount = () =>
+				[...listeners.values()].reduce((sum, set) => sum + set.size, 0);
+			return { video, emit, listenerCount, getSeekCount: () => seekCount };
+		};
+
+		// 1. Waits for metadata before seeking to pre-roll target, then settles on seeked + canplay + resume.
+		const unready = createFakeVideo({
+			readyState: 0,
+			seeking: false,
+			currentTime: 0,
+		});
+		let resumed = false;
+		const audioCtx = {
+			state: "suspended" as AudioContextState,
+			resume: () => {
+				resumed = true;
+				audioCtx.state = "running";
+				return Promise.resolve();
+			},
+		};
+
+		const readyPromise = waitForPlaybackReady({
+			audioCtx,
+			targets: [{ video: unready.video, targetTimeSec: 0.45 }],
+			timeoutMs: 500,
+		});
+
+		expect(unready.getSeekCount()).toBe(0);
+		unready.video.readyState = 1;
+		unready.emit("loadedmetadata");
+		expect(unready.getSeekCount()).toBe(1);
+		expect(unready.video.currentTime).toBeCloseTo(0.45);
+
+		unready.video.seeking = false;
+		unready.video.readyState = 3;
+		unready.emit("canplay");
+		await readyPromise;
+		expect(resumed).toBe(true);
+		expect(unready.listenerCount()).toBe(0);
+
+		// 2. Resolves cleanly via safety timeout when a video stalls before HAVE_FUTURE_DATA.
+		const stalled = createFakeVideo({
+			readyState: 2,
+			seeking: false,
+			currentTime: 0,
+		});
+		await waitForPlaybackReady({
+			audioCtx: null,
+			targets: [{ video: stalled.video, targetTimeSec: 0 }],
+			timeoutMs: 25,
+		});
+		expect(stalled.listenerCount()).toBe(0);
+
+		// 3. Rejects with AbortError and cleans up listeners when aborted.
+		const aborted = createFakeVideo({
+			readyState: 2,
+			seeking: false,
+			currentTime: 0,
+		});
+		const controller = new AbortController();
+		const abortedPromise = waitForPlaybackReady({
+			audioCtx: null,
+			targets: [{ video: aborted.video, targetTimeSec: 0 }],
+			timeoutMs: 1000,
+			signal: controller.signal,
+		});
+		controller.abort();
+		await expect(abortedPromise).rejects.toThrow(
+			"Playback preparation cancelled",
+		);
+		expect(aborted.listenerCount()).toBe(0);
+
+		// 4. raceWithTimeout returns fallback on timeout.
+		const never = new Promise<string>(() => undefined);
+		expect(await raceWithTimeout(never, 15, "fallback")).toBe("fallback");
 	});
 });

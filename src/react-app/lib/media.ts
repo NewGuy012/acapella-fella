@@ -393,6 +393,235 @@ export async function runSyncCalibration(options: {
 	}
 }
 
+export interface PlaybackMediaTargetLike {
+	readyState: number;
+	seeking: boolean;
+	currentTime: number;
+	error?: unknown;
+	addEventListener: (type: string, listener: () => void) => void;
+	removeEventListener: (type: string, listener: () => void) => void;
+}
+
+export interface PlaybackVideoTarget {
+	video: PlaybackMediaTargetLike;
+	targetTimeSec: number;
+	seekThresholdSec?: number;
+}
+
+export const PLAYBACK_READY_TIMEOUT_MS = 2000;
+const HAVE_METADATA = 1;
+const HAVE_FUTURE_DATA = 3;
+
+function createPlaybackCancelledError(): DOMException {
+	return new DOMException("Playback preparation cancelled", "AbortError");
+}
+
+/** Returns true when a video is actively seeking or lacks enough buffered data for drift correction. */
+export function shouldSkipDriftSeek(
+	video: Pick<PlaybackMediaTargetLike, "seeking" | "readyState">,
+): boolean {
+	return video.seeking || video.readyState < HAVE_FUTURE_DATA;
+}
+
+/** Returns true when AudioContext resume, seeking, or buffering requires async preparation before playback. */
+export function needsPlaybackPreparation(
+	audioCtx: Pick<AudioContext, "state"> | null,
+	targets: readonly PlaybackVideoTarget[],
+): boolean {
+	if (audioCtx?.state === "suspended") return true;
+	return targets.some(
+		({ video, targetTimeSec, seekThresholdSec = 0.03 }) =>
+			shouldSkipDriftSeek(video) ||
+			Math.abs(video.currentTime - targetTimeSec) > seekThresholdSec,
+	);
+}
+
+/** Races a promise against a timeout and optional AbortSignal, returning fallback on timeout. */
+export function raceWithTimeout<T>(
+	promise: Promise<T>,
+	timeoutMs: number,
+	fallback: T,
+	signal?: AbortSignal,
+): Promise<T> {
+	if (signal?.aborted) return Promise.reject(createPlaybackCancelledError());
+	if (timeoutMs <= 0) return promise;
+
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		const cleanup = () => {
+			clearTimeout(timerId);
+			signal?.removeEventListener("abort", onAbort);
+		};
+		const onAbort = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			reject(createPlaybackCancelledError());
+		};
+		const timerId = setTimeout(() => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			resolve(fallback);
+		}, timeoutMs);
+
+		signal?.addEventListener("abort", onAbort, { once: true });
+		promise.then(
+			(value) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				resolve(value);
+			},
+			(err: unknown) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(err instanceof Error ? err : new Error(String(err)));
+			},
+		);
+	});
+}
+
+function waitForVideoTargets(
+	targets: readonly PlaybackVideoTarget[],
+	timeoutMs: number,
+	signal?: AbortSignal,
+): Promise<void> {
+	if (signal?.aborted) return Promise.reject(createPlaybackCancelledError());
+	if (targets.length === 0) return Promise.resolve();
+
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		let timeoutId: ReturnType<typeof setTimeout> | null = null;
+		const cleanups: Array<() => void> = [];
+
+		const cleanup = () => {
+			if (timeoutId !== null) {
+				clearTimeout(timeoutId);
+				timeoutId = null;
+			}
+			signal?.removeEventListener("abort", onAbort);
+			for (const fn of cleanups) fn();
+			cleanups.length = 0;
+		};
+
+		const finish = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			resolve();
+		};
+
+		const onAbort = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			reject(createPlaybackCancelledError());
+		};
+
+		const states = targets.map((target) => ({
+			...target,
+			threshold: target.seekThresholdSec ?? 0.03,
+			seekIssued: false,
+			done: false,
+		}));
+
+		const evaluateTarget = (state: (typeof states)[number]): boolean => {
+			if (state.done) return true;
+			const { video, targetTimeSec, threshold } = state;
+			if (video.error) {
+				state.done = true;
+				return true;
+			}
+			if (
+				!state.seekIssued &&
+				!video.seeking &&
+				video.readyState >= HAVE_METADATA &&
+				Number.isFinite(targetTimeSec) &&
+				Math.abs(video.currentTime - targetTimeSec) > threshold
+			) {
+				state.seekIssued = true;
+				video.currentTime = targetTimeSec;
+			}
+			if (!video.seeking && video.readyState >= HAVE_FUTURE_DATA) {
+				state.done = true;
+				return true;
+			}
+			return false;
+		};
+
+		const checkAll = () => {
+			if (states.every(evaluateTarget)) {
+				finish();
+			}
+		};
+
+		for (const state of states) {
+			if (evaluateTarget(state)) continue;
+			const onEvent = () => checkAll();
+			const onError = () => {
+				state.done = true;
+				checkAll();
+			};
+			const events = ["loadedmetadata", "canplay", "seeked"] as const;
+			for (const ev of events) {
+				state.video.addEventListener(ev, onEvent);
+			}
+			state.video.addEventListener("error", onError);
+			cleanups.push(() => {
+				for (const ev of events) {
+					state.video.removeEventListener(ev, onEvent);
+				}
+				state.video.removeEventListener("error", onError);
+			});
+		}
+
+		if (states.every((s) => s.done)) {
+			finish();
+			return;
+		}
+
+		signal?.addEventListener("abort", onAbort, { once: true });
+		if (timeoutMs > 0) {
+			timeoutId = setTimeout(finish, timeoutMs);
+		}
+	});
+}
+
+/** Seeks and waits for AudioContext resume plus target videos to reach playable readiness, bounded by a safety timeout. */
+export async function waitForPlaybackReady(options: {
+	audioCtx: Pick<AudioContext, "state" | "resume"> | null;
+	targets: readonly PlaybackVideoTarget[];
+	timeoutMs?: number;
+	signal?: AbortSignal;
+}): Promise<void> {
+	const {
+		audioCtx,
+		targets,
+		timeoutMs = PLAYBACK_READY_TIMEOUT_MS,
+		signal,
+	} = options;
+	if (signal?.aborted) throw createPlaybackCancelledError();
+
+	const tasks: Promise<void>[] = [
+		waitForVideoTargets(targets, timeoutMs, signal),
+	];
+
+	if (audioCtx && audioCtx.state === "suspended") {
+		tasks.push(
+			raceWithTimeout(
+				audioCtx.resume().catch(() => undefined),
+				timeoutMs,
+				undefined,
+				signal,
+			),
+		);
+	}
+
+	await Promise.all(tasks);
+}
+
 /** Triggers a browser download for a media blob. */
 export function downloadBlob(blob: Blob, filename: string): void {
 	const url = URL.createObjectURL(blob);
