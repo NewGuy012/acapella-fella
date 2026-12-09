@@ -132,6 +132,7 @@ export function ProjectsSidebar({
 	}, [confirmDeleteId, isBusy]);
 
 	const canSave = recordedCount > 0 && !isBusy;
+	const cleanRename = renamingId ? sanitizeProjectName(renameDraft, "") : "";
 	const usagePct =
 		storageEstimate && storageEstimate.quotaBytes > 0
 			? Math.min(
@@ -361,7 +362,6 @@ export function ProjectsSidebar({
 								const isActive = project.id === activeProjectId;
 								const isRenaming = renamingId === project.id;
 								const isConfirmDelete = confirmDeleteId === project.id;
-								const cleanRename = sanitizeProjectName(renameDraft, "");
 
 								return (
 									<div

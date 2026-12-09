@@ -22,25 +22,32 @@ export function SaveProjectModal({
 	const inputId = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const onCancelRef = useRef(onCancel);
+	const isBusyRef = useRef(isBusy);
+	const initialNameRef = useRef(initialName);
 	const [nameDraft, setNameDraft] = useState(initialName);
 
 	useEffect(() => {
 		onCancelRef.current = onCancel;
-	}, [onCancel]);
+		isBusyRef.current = isBusy;
+		initialNameRef.current = initialName;
+	}, [onCancel, isBusy, initialName]);
 
 	useEffect(() => {
 		if (!mode) return;
-		setNameDraft(initialName);
+		setNameDraft(initialNameRef.current);
 		queueMicrotask(() => {
 			inputRef.current?.focus();
 			inputRef.current?.select();
 		});
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") onCancelRef.current();
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (!isBusyRef.current) onCancelRef.current();
 		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [mode, initialName]);
+		document.addEventListener("keydown", onKeyDown, true);
+		return () => document.removeEventListener("keydown", onKeyDown, true);
+	}, [mode]);
 
 	if (!mode) return null;
 
@@ -156,22 +163,29 @@ export function UnsavedChangesModal({
 	const inputId = useId();
 	const cancelBtnRef = useRef<HTMLButtonElement>(null);
 	const onCancelRef = useRef(onCancel);
+	const isBusyRef = useRef(isBusy);
+	const defaultNameRef = useRef(defaultName);
 	const [nameDraft, setNameDraft] = useState(defaultName);
 
 	useEffect(() => {
 		onCancelRef.current = onCancel;
-	}, [onCancel]);
+		isBusyRef.current = isBusy;
+		defaultNameRef.current = defaultName;
+	}, [onCancel, isBusy, defaultName]);
 
 	useEffect(() => {
 		if (!open) return;
-		setNameDraft(defaultName);
+		setNameDraft(defaultNameRef.current);
 		queueMicrotask(() => cancelBtnRef.current?.focus());
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape" && !isBusy) onCancelRef.current();
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (!isBusyRef.current) onCancelRef.current();
 		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [open, defaultName, isBusy]);
+		document.addEventListener("keydown", onKeyDown, true);
+		return () => document.removeEventListener("keydown", onKeyDown, true);
+	}, [open]);
 
 	if (!open) return null;
 

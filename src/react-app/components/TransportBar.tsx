@@ -61,26 +61,28 @@ export function TransportBar({
 	const allTracksReady = recordedCount === SLOT_INDICES.length;
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
-	const [showExportReminder, setShowExportReminder] = useState(
-		() => allTracksReady && !isBusy && !errorMessage,
-	);
-	const exportMenuRef = useRef<HTMLDivElement>(null);
-	const prevAllTracksReadyRef = useRef(allTracksReady);
 	const isExporting = exportProgress !== null;
 	const showUnsaved = hasUnsavedChanges ?? recordedCount > 0;
 	const disabled = recordedCount === 0 || isBusy;
+	const shouldShowExportReminder =
+		allTracksReady && showUnsaved && !isBusy && !errorMessage;
+	const [showExportReminder, setShowExportReminder] = useState(
+		shouldShowExportReminder,
+	);
+	const exportMenuRef = useRef<HTMLDivElement>(null);
+	const prevReminderEligibleRef = useRef(shouldShowExportReminder);
 
 	useEffect(() => {
-		if (!allTracksReady || isBusy || errorMessage) {
-			if (!allTracksReady) prevAllTracksReadyRef.current = false;
+		if (!shouldShowExportReminder) {
+			prevReminderEligibleRef.current = false;
 			setShowExportReminder(false);
 			return;
 		}
-		if (!prevAllTracksReadyRef.current) {
+		if (!prevReminderEligibleRef.current) {
 			setShowExportReminder(true);
 		}
-		prevAllTracksReadyRef.current = true;
-	}, [allTracksReady, isBusy, errorMessage]);
+		prevReminderEligibleRef.current = true;
+	}, [shouldShowExportReminder]);
 
 	useEffect(() => {
 		if (!showExportReminder) return;
@@ -107,17 +109,20 @@ export function TransportBar({
 	useEffect(() => {
 		if (!exportMenuOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setExportMenuOpen(false);
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			setExportMenuOpen(false);
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			if (!exportMenuRef.current?.contains(event.target as Node)) {
 				setExportMenuOpen(false);
 			}
 		};
-		document.addEventListener("keydown", onKeyDown);
+		document.addEventListener("keydown", onKeyDown, true);
 		document.addEventListener("pointerdown", onPointerDown);
 		return () => {
-			document.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keydown", onKeyDown, true);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
 	}, [exportMenuOpen]);
@@ -234,15 +239,13 @@ export function TransportBar({
 					) : (
 						<div className="split-btn-anchor" ref={exportMenuRef}>
 							{showExportReminder &&
-								allTracksReady &&
-								!errorMessage &&
-								!exportMenuOpen &&
-								!disabled && (
+								shouldShowExportReminder &&
+								!exportMenuOpen && (
 									<div
 										className="export-reminder-banner"
 										role="status"
 										aria-live="polite"
-										title="Recorded clips reset on browser refresh — download or Export to keep copies"
+										title="Unsaved 4-track recording — click Save or Export to keep copies"
 									>
 										<span>Export to save</span>
 										<button

@@ -134,10 +134,13 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 			wasOpenRef.current = true;
 			closeBtnRef.current?.focus();
 			const onKeyDown = (event: KeyboardEvent) => {
-				if (event.key === "Escape") onCloseRef.current();
+				if (event.key !== "Escape") return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				onCloseRef.current();
 			};
-			document.addEventListener("keydown", onKeyDown);
-			return () => document.removeEventListener("keydown", onKeyDown);
+			document.addEventListener("keydown", onKeyDown, true);
+			return () => document.removeEventListener("keydown", onKeyDown, true);
 		}
 		if (wasOpenRef.current) {
 			wasOpenRef.current = false;

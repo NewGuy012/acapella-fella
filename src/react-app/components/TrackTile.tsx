@@ -104,6 +104,7 @@ export function TrackTile({
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
 	const hasControls = track !== null && !isActiveCapture;
+	const controlsDisabled = !hasControls || disableActions;
 	useEffect(() => {
 		if (!trackUrl || isActiveCapture) setActiveDrawer("none");
 	}, [trackUrl, isActiveCapture]);
@@ -333,7 +334,7 @@ export function TrackTile({
 						type="button"
 						className={`solo-btn ${hasControls && isSoloPlaying ? "is-active" : ""}`}
 						onClick={() => onToggleSolo(slot)}
-						disabled={!hasControls || disableActions}
+						disabled={controlsDisabled}
 						aria-pressed={hasControls && isSoloPlaying}
 						aria-label={
 							hasControls && isSoloPlaying
@@ -354,7 +355,7 @@ export function TrackTile({
 						type="button"
 						className={`mute-btn ${track?.muted ? "is-muted" : ""}`}
 						onClick={() => track && onPatchTrack(slot, { muted: !track.muted })}
-						disabled={!hasControls}
+						disabled={controlsDisabled}
 						aria-pressed={Boolean(track?.muted)}
 						title={track?.muted ? "Unmute track" : "Mute track"}
 						aria-label={track?.muted ? "Unmute track" : "Mute track"}
@@ -369,7 +370,7 @@ export function TrackTile({
 						max={1}
 						step={0.02}
 						value={track?.volume ?? 1}
-						disabled={!hasControls}
+						disabled={controlsDisabled}
 						aria-label={`${accent.label} volume`}
 						onChange={(event) =>
 							track &&
@@ -381,7 +382,7 @@ export function TrackTile({
 						type="button"
 						className={`trim-toggle-btn ${hasControls && activeDrawer === "fx" ? "is-open" : ""} ${hasFx ? "has-edits" : ""}`}
 						onClick={() => toggleDrawer("fx")}
-						disabled={!hasControls}
+						disabled={controlsDisabled}
 						aria-expanded={hasControls && activeDrawer === "fx"}
 						aria-label="Sound effects"
 						title="Add vocal sound effects (Reverb, Echo, Tone, Leveler)"
@@ -394,7 +395,7 @@ export function TrackTile({
 						type="button"
 						className={`trim-toggle-btn ${hasControls && activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
 						onClick={() => toggleDrawer("trim")}
-						disabled={!hasControls}
+						disabled={controlsDisabled}
 						aria-expanded={hasControls && activeDrawer === "trim"}
 						aria-label="Trim and sync"
 						title="Trim end of clip & adjust latency sync"
@@ -416,6 +417,7 @@ export function TrackTile({
 									key={preset.id}
 									type="button"
 									className={`mini-btn ${effectsMatch(track.effects, preset.effects) ? "is-selected" : ""}`}
+									disabled={disableActions}
 									onClick={() =>
 										onPatchTrack(slot, { effects: { ...preset.effects } })
 									}
@@ -437,6 +439,7 @@ export function TrackTile({
 									max={1}
 									step={0.02}
 									value={track.effects.reverb}
+									disabled={disableActions}
 									aria-label={`${accent.label} reverb`}
 									onChange={(event) =>
 										updateEffects({ reverb: Number(event.target.value) })
@@ -460,6 +463,7 @@ export function TrackTile({
 									max={1}
 									step={0.02}
 									value={track.effects.echo}
+									disabled={disableActions}
 									aria-label={`${accent.label} echo mix`}
 									onChange={(event) =>
 										updateEffects({ echo: Number(event.target.value) })
@@ -471,7 +475,7 @@ export function TrackTile({
 									max={MAX_ECHO_MS}
 									step={10}
 									value={track.effects.echoTimeMs}
-									disabled={track.effects.echo <= 0.01}
+									disabled={disableActions || track.effects.echo <= 0.01}
 									aria-label={`${accent.label} echo delay time`}
 									title="Echo delay spacing (ms)"
 									onChange={(event) =>
@@ -489,6 +493,7 @@ export function TrackTile({
 								<select
 									className="fx-tone-select"
 									value={track.effects.tone}
+									disabled={disableActions}
 									aria-label={`${accent.label} vocal tone`}
 									onChange={(event) =>
 										updateEffects({
@@ -507,6 +512,7 @@ export function TrackTile({
 							<button
 								type="button"
 								className={`mini-btn ${track.effects.compressor ? "is-selected" : ""}`}
+								disabled={disableActions}
 								onClick={() =>
 									updateEffects({ compressor: !track.effects.compressor })
 								}
@@ -536,6 +542,7 @@ export function TrackTile({
 									max={track.durationSec}
 									step={0.05}
 									value={track.trimEndSec}
+									disabled={disableActions}
 									aria-label={`${accent.label} trim end`}
 									onChange={(event) =>
 										onPatchTrack(slot, {
@@ -559,7 +566,10 @@ export function TrackTile({
 											),
 										})
 									}
-									disabled={currentTimeSec < trimStartSec + MIN_TRIM_SEC}
+									disabled={
+										disableActions ||
+										currentTimeSec < trimStartSec + MIN_TRIM_SEC
+									}
 									title="Set end trim to this track's current playback position"
 								>
 									Here
@@ -570,7 +580,7 @@ export function TrackTile({
 									onClick={() =>
 										onPatchTrack(slot, { trimEndSec: track.durationSec })
 									}
-									disabled={!isTrimmed}
+									disabled={disableActions || !isTrimmed}
 								>
 									Reset
 								</button>
@@ -590,6 +600,7 @@ export function TrackTile({
 								<button
 									type="button"
 									className="mini-btn"
+									disabled={disableActions}
 									onClick={() =>
 										onPatchTrack(slot, {
 											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs - 10),
@@ -604,6 +615,7 @@ export function TrackTile({
 									max={SYNC_OFFSET_LIMIT_MS}
 									step={10}
 									value={track.syncOffsetMs}
+									disabled={disableActions}
 									aria-label={`${accent.label} sync offset milliseconds`}
 									onChange={(event) =>
 										onPatchTrack(slot, {
@@ -616,6 +628,7 @@ export function TrackTile({
 								<button
 									type="button"
 									className="mini-btn"
+									disabled={disableActions}
 									onClick={() =>
 										onPatchTrack(slot, {
 											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs + 10),
@@ -628,7 +641,7 @@ export function TrackTile({
 									type="button"
 									className="mini-btn"
 									onClick={() => onPatchTrack(slot, { syncOffsetMs: 0 })}
-									disabled={track.syncOffsetMs === 0}
+									disabled={disableActions || track.syncOffsetMs === 0}
 								>
 									0ms
 								</button>

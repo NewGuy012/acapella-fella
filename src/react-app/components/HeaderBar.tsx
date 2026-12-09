@@ -553,17 +553,20 @@ export function HeaderBar({
 	useEffect(() => {
 		if (!settingsOpen && !metronomeOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") closePanel();
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			closePanel();
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
 			const activeRef = settingsOpen ? popoverRef : metronomeRef;
 			if (!activeRef.current?.contains(target)) closePanel();
 		};
-		document.addEventListener("keydown", onKeyDown);
+		document.addEventListener("keydown", onKeyDown, true);
 		document.addEventListener("pointerdown", onPointerDown);
 		return () => {
-			document.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keydown", onKeyDown, true);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
 	}, [settingsOpen, metronomeOpen, closePanel]);
