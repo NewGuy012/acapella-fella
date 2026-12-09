@@ -4,6 +4,10 @@
 		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
 		"types": ["bun"]
 	},
-	"include": ["src/react-app/**/*.test.ts", "src/react-app/**/*.test.tsx"],
+	"include": [
+		"src/react-app/bun-env.d.ts",
+		"src/react-app/**/*.test.ts",
+		"src/react-app/**/*.test.tsx"
+	],
 	"exclude": []
 }
