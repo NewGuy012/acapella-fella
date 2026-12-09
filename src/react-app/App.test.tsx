@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import App from "./App.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { InfoModal } from "./components/InfoModal.tsx";
+import { TransportBar } from "./components/TransportBar.tsx";
 import { DEFAULT_SETTINGS } from "./lib/types.ts";
 
 describe("App smoke render", () => {
@@ -103,5 +104,46 @@ describe("App smoke render", () => {
 		);
 		expect(html).toContain("Stop Click");
 		expect(html).toContain("controls-trigger-btn is-active");
+	});
+
+	test("TransportBar highlights export reminder only when recorded tracks exist", () => {
+		const baseProps = {
+			isPlayingAll: false,
+			isBusy: false,
+			exportProgress: null,
+			exportDimensions: { width: 1280, height: 720 },
+			masterTime: 0,
+			masterDuration: 0,
+			loopPlayback: false,
+			errorMessage: null,
+			onTogglePlayAll: () => undefined,
+			onRestart: () => undefined,
+			onSeek: () => undefined,
+			onToggleLoop: () => undefined,
+			onClearAll: () => undefined,
+			onExport: () => undefined,
+			onCancelExport: () => undefined,
+			onDismissError: () => undefined,
+		};
+
+		const emptyHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={0}
+				statusText="0/4 tracks ready"
+			/>,
+		);
+		expect(emptyHtml).toContain("0/4 tracks ready");
+		expect(emptyHtml).not.toContain("has-unsaved");
+
+		const recordedHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={2}
+				statusText="2/4 ready · Export before refresh"
+			/>,
+		);
+		expect(recordedHtml).toContain("status-pill has-unsaved");
+		expect(recordedHtml).toContain("2/4 ready · Export before refresh");
 	});
 });

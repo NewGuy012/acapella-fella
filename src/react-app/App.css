@@ -1460,6 +1460,12 @@
 	white-space: nowrap;
 }
 
+.status-pill.has-unsaved {
+	border-color: rgba(251, 191, 36, 0.42);
+	background: rgba(251, 191, 36, 0.1);
+	color: #fde68a;
+}
+
 @media (max-width: 840px) {
 	.header-top {
 		justify-content: space-between;

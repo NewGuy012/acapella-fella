@@ -606,6 +606,19 @@ function App() {
 		[tracks],
 	);
 	const masterDuration = useMemo(() => getMasterDuration(tracks), [tracks]);
+	const hasUnsavedSession =
+		recordedTracks.length > 0 || isBusyRecording || exportProgress !== null;
+
+	// Prompt before closing or refreshing while recorded tracks or active capture/export live in memory.
+	useEffect(() => {
+		if (!hasUnsavedSession) return;
+		const onBeforeUnload = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+			event.returnValue = "";
+		};
+		window.addEventListener("beforeunload", onBeforeUnload);
+		return () => window.removeEventListener("beforeunload", onBeforeUnload);
+	}, [hasUnsavedSession]);
 
 	useEffect(() => {
 		if (masterTimeRef.current > masterDuration) {
@@ -2029,7 +2042,10 @@ function App() {
 		if (soloSlot !== null) {
 			return `Solo: ${SLOT_ACCENTS[soloSlot].label}`;
 		}
-		return `${recordedTracks.length}/4 tracks ready`;
+		if (recordedTracks.length > 0) {
+			return `${recordedTracks.length}/4 ready · Export before refresh`;
+		}
+		return "0/4 tracks ready";
 	}, [
 		isCalibrating,
 		exportState,

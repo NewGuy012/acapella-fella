@@ -174,7 +174,16 @@ export function TransportBar({
 				</div>
 
 				<div className="transport-actions">
-					<div className="status-pill">{statusText}</div>
+					<div
+						className={`status-pill ${recordedCount > 0 ? "has-unsaved" : ""}`}
+						title={
+							recordedCount > 0
+								? "Recorded clips reset on browser refresh — download or Export to keep copies"
+								: undefined
+						}
+					>
+						{statusText}
+					</div>
 					{isExporting ? (
 						<button
 							type="button"
