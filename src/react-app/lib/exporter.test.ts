@@ -7,7 +7,7 @@ import {
 	exportGridVideo,
 	HIDDEN_TAB_EXPORT_ERROR,
 } from "./exporter.ts";
-import type { TrackItem } from "./types.ts";
+import { MAX_TRACK_DURATION_SEC, type TrackItem } from "./types.ts";
 
 function makeTrack(overrides: Partial<TrackItem> = {}): TrackItem {
 	return {
@@ -202,6 +202,17 @@ describe("audio exporter", () => {
 		// Muted track (4s) still sets master duration, while only unmuted track is scheduled
 		expect(renderedFrames).toBe(4 * 48_000);
 		expect(started).toEqual([{ when: 0.25, offset: 0, duration: 2 }]);
+
+		await expect(
+			exportGridAudio({
+				tracks: [
+					makeTrack({ trimEndSec: MAX_TRACK_DURATION_SEC + 2 }),
+					null,
+					null,
+					null,
+				],
+			}),
+		).rejects.toThrow("30-minute audio export limit");
 	});
 
 	test("exportGridVideo refuses to export when browser tab is hidden", async () => {

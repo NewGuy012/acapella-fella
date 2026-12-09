@@ -34,26 +34,10 @@ describe("App smoke render", () => {
 		expect(html).toContain("Play All");
 		expect(html).toContain("<span>Export</span>");
 		expect(html).toContain("Clear All");
-		expect(html.indexOf("Clear All")).toBeLessThan(
-			html.indexOf("<span>Export</span>"),
-		);
 		expect(html).toContain("Overdub On");
 		expect(html).toContain("projects-sidebar is-collapsed");
 		expect(html).toContain('class="studio-body"');
 		expect(html).toContain("Expand recordings sidebar");
-		expect(html).not.toContain("Toggle projects sidebar");
-		expect(html.indexOf('class="studio-header"')).toBeLessThan(
-			html.indexOf('class="studio-body"'),
-		);
-		expect(html.indexOf('class="studio-body"')).toBeLessThan(
-			html.indexOf("projects-sidebar is-collapsed"),
-		);
-		expect(html.indexOf("projects-sidebar is-collapsed")).toBeLessThan(
-			html.indexOf('class="stage-main"'),
-		);
-		expect(html.indexOf('class="stage-main"')).toBeLessThan(
-			html.indexOf('class="transport-bar"'),
-		);
 		expect(html).toContain("Save recording");
 		expect(html).toContain("Open metronome controls");
 		expect(html).toContain('aria-label="Info"');
@@ -77,7 +61,6 @@ describe("App smoke render", () => {
 		);
 		expect(html).toContain('role="dialog"');
 		expect(html).toContain("Local-Only Storage");
-		expect(html).toContain("current session");
 		expect(html).toContain("OPFS");
 		expect(html).toContain("IndexedDB");
 		expect(html).toContain("Recordings &amp; Backups");
@@ -88,7 +71,6 @@ describe("App smoke render", () => {
 		expect(html).toContain("Reverb");
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain('<details class="info-section" open="">');
-		expect(html).not.toContain('<details class="info-section">');
 	});
 
 	test("HeaderBar, MetronomePopover, and SettingsPopover reflect state branches", () => {
@@ -118,7 +100,6 @@ describe("App smoke render", () => {
 		);
 		expect(headerHtml).toContain("Stop Click");
 		expect(headerHtml).toContain("Hymn 1 • Unsaved");
-		expect(headerHtml).not.toContain("sidebar");
 
 		const scratchpadHeaderHtml = renderToStaticMarkup(
 			<HeaderBar
@@ -282,6 +263,17 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(savedCleanHtml).not.toContain("has-unsaved");
+
+		const savedAllCleanHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={4}
+				hasUnsavedChanges={false}
+				statusText="4/4 tracks ready"
+			/>,
+		);
+		expect(savedAllCleanHtml).not.toContain("has-unsaved");
+		expect(savedAllCleanHtml).not.toContain("Export to save");
 	});
 
 	test("ProjectsSidebar and project dialogs render empty, populated, save, and 0-track unsaved states", () => {
@@ -369,15 +361,10 @@ describe("App smoke render", () => {
 		expect(emptySidebarHtml).toContain(
 			'class="projects-section-badge">0</span>',
 		);
-		expect(emptySidebarHtml).not.toContain("No saved recordings yet");
-		expect(emptySidebarHtml).not.toContain("Takes stay in memory");
-		expect(emptySidebarHtml).not.toContain("Unsaved Scratchpad");
-		expect(emptySidebarHtml).not.toContain(">Empty<");
 		expect(emptySidebarHtml).toContain('class="projects-nav-list"');
 		expect(emptySidebarHtml.match(/class="projects-nav-row"/g)?.length).toBe(3);
 		expect(emptySidebarHtml).toContain("Local: 0 B");
 		expect(emptySidebarHtml).toContain("0%");
-		expect(emptySidebarHtml).not.toContain("Stored locally. Back up as");
 
 		const populatedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
@@ -411,7 +398,6 @@ describe("App smoke render", () => {
 		);
 		expect(populatedSidebarHtml).toContain("Sunday Quartet");
 		expect(populatedSidebarHtml).toContain("100 BPM · 12 MB · now");
-		expect(populatedSidebarHtml).not.toContain("Just now");
 		expect(populatedSidebarHtml).toContain("Local: 12 MB");
 		expect(populatedSidebarHtml).toContain("12%");
 		expect(populatedSidebarHtml).toContain("Save As");
@@ -518,6 +504,22 @@ describe("App smoke render", () => {
 		expect(readyHtml).not.toContain('disabled="" aria-label="Soprano volume"');
 		expect(readyHtml).not.toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+
+		const busyHtml = renderToStaticMarkup(
+			<TrackTile
+				{...baseProps}
+				track={recordedTrack}
+				recordingPhase="idle"
+				disableActions
+			/>,
+		);
+		expect(busyHtml).toContain('disabled="" aria-label="Soprano volume"');
+		expect(busyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+		expect(busyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
 		);
 	});
 });

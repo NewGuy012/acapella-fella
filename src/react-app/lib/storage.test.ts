@@ -180,6 +180,7 @@ function createFakeOpfsStorage() {
 	};
 	let writeCalls = 0;
 	let failNextWriteError: Error | null = null;
+	let writableSupported = true;
 
 	const wrapFile = (name: string, node: FakeOpfsFileNode) => ({
 		kind: "file" as const,
@@ -192,29 +193,33 @@ function createFakeOpfsStorage() {
 				new File([node.blob], name, { type: node.blob.type }),
 			);
 		},
-		createWritable: () => {
-			let pendingBlob: Blob | null = null;
-			return Promise.resolve({
-				write: (data: Blob) => {
-					if (failNextWriteError) {
-						const err = failNextWriteError;
-						failNextWriteError = null;
-						return Promise.reject(err);
-					}
-					pendingBlob = data;
-					return Promise.resolve();
-				},
-				close: () => {
-					writeCalls++;
-					node.blob = pendingBlob;
-					return Promise.resolve();
-				},
-				abort: () => {
-					pendingBlob = null;
-					return Promise.resolve();
-				},
-			});
-		},
+		...(writableSupported
+			? {
+					createWritable: () => {
+						let pendingBlob: Blob | null = null;
+						return Promise.resolve({
+							write: (data: Blob) => {
+								if (failNextWriteError) {
+									const err = failNextWriteError;
+									failNextWriteError = null;
+									return Promise.reject(err);
+								}
+								pendingBlob = data;
+								return Promise.resolve();
+							},
+							close: () => {
+								writeCalls++;
+								node.blob = pendingBlob;
+								return Promise.resolve();
+							},
+							abort: () => {
+								pendingBlob = null;
+								return Promise.resolve();
+							},
+						});
+					},
+				}
+			: {}),
 	});
 
 	const wrapDir = (
@@ -309,6 +314,9 @@ function createFakeOpfsStorage() {
 		getWriteCalls: () => writeCalls,
 		setFailNextWriteError: (err: Error | null) => {
 			failNextWriteError = err;
+		},
+		setWritableSupported: (supported: boolean) => {
+			writableSupported = supported;
 		},
 		listOpfsFiles,
 	};
@@ -541,5 +549,64 @@ describe("settings & project storage", () => {
 
 		await deleteProject(fallbackSave.project.id);
 		expect(idb.projectBlobsData.size).toBe(0);
+	});
+
+	test("rolls back OPFS blobs on IDB commit failure, cleans 0-byte OPFS stubs, and validates keys/blobs", async () => {
+		const idb = createFakeIndexedDb();
+		const opfs = createFakeOpfsStorage();
+		globalThis.indexedDB = idb.indexedDB;
+		Object.defineProperty(navigator, "storage", {
+			configurable: true,
+			value: opfs.storageManager,
+		});
+
+		idb.setFailPutError(
+			"projects",
+			new DOMException("Quota full", "QuotaExceededError"),
+		);
+		await expect(
+			saveProject({
+				id: "rollback-proj",
+				name: "Rollback Test",
+				settings: pickProjectSettings(DEFAULT_SETTINGS),
+				tracks: [makeTrack(0, "rollback-bytes"), null, null, null],
+			}),
+		).rejects.toThrow("Browser storage quota is full");
+		expect(opfs.listOpfsFiles("rollback-proj").length).toBe(0);
+		idb.setFailPutError("projects", null);
+
+		// Missing createWritable cleans up the 0-byte OPFS stub and falls back to IDB
+		opfs.setWritableSupported(false);
+		const stubFallback = await saveProject({
+			name: "No Writable",
+			settings: pickProjectSettings(DEFAULT_SETTINGS),
+			tracks: [makeTrack(0, "idb-fallback"), null, null, null],
+		});
+		expect(opfs.listOpfsFiles(stubFallback.project.id).length).toBe(0);
+		expect(idb.projectBlobsData.size).toBe(1);
+		opfs.setWritableSupported(true);
+
+		await expect(
+			saveProject({
+				id: "../evil",
+				name: "Bad ID",
+				settings: pickProjectSettings(DEFAULT_SETTINGS),
+				tracks: [makeTrack(0), null, null, null],
+			}),
+		).rejects.toThrow("Invalid project identifier");
+		await expect(deleteProject("../evil")).rejects.toThrow(
+			"Invalid project identifier",
+		);
+		await expect(loadProject("../evil")).rejects.toThrow(
+			"Saved project was not found",
+		);
+
+		await expect(
+			saveProject({
+				name: "Empty Blob",
+				settings: pickProjectSettings(DEFAULT_SETTINGS),
+				tracks: [makeTrack(0, ""), null, null, null],
+			}),
+		).rejects.toThrow("empty and cannot be saved");
 	});
 });

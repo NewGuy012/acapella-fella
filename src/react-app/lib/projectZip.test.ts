@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_EFFECTS } from "./effects.ts";
 import { exportProjectZip, importProjectZip } from "./projectZip.ts";
 import { pickProjectSettings } from "./timeline.ts";
-import { DEFAULT_SETTINGS, type TrackRecord } from "./types.ts";
+import {
+	DEFAULT_SETTINGS,
+	MAX_TRACK_DURATION_SEC,
+	type TrackRecord,
+} from "./types.ts";
 
 function crc32Bytes(data: Uint8Array): number {
 	let crc = 0xffffffff;
@@ -23,6 +27,7 @@ function buildCustomZip(
 		crcOverride?: number;
 		method?: number;
 	}[],
+	comment: Uint8Array = new Uint8Array(0),
 ): Blob {
 	const encoder = new TextEncoder();
 	const parts: BlobPart[] = [];
@@ -73,13 +78,15 @@ function buildCustomZip(
 		parts.push(rec);
 		cdSize += rec.byteLength;
 	}
-	const eocd = new Uint8Array(22);
+	const eocd = new Uint8Array(22 + comment.byteLength);
 	const ev = new DataView(eocd.buffer);
 	ev.setUint32(0, 0x06054b50, true);
 	ev.setUint16(8, entries.length, true);
 	ev.setUint16(10, entries.length, true);
 	ev.setUint32(12, cdSize, true);
 	ev.setUint32(16, offset, true);
+	ev.setUint16(20, comment.byteLength, true);
+	eocd.set(comment, 22);
 	parts.push(eocd);
 
 	return new Blob(parts, { type: "application/zip" });
@@ -322,6 +329,57 @@ describe("projectZip archive codec", () => {
 		]);
 		await expect(importProjectZip(badMimeZip)).rejects.toThrow(
 			"Unsupported media MIME type",
+		);
+
+		// EOCD signature bytes inside a trailing ZIP comment must not shadow the real EOCD
+		const commentWithFakeEocd = new Uint8Array([
+			0x01, 0x50, 0x4b, 0x05, 0x06, 0x00, 0x00,
+		]);
+		const commentedZip = buildCustomZip(
+			[
+				{ name: "manifest.json", payload: validManifest },
+				{ name: "tracks/soprano.webm", payload: new Uint8Array([1, 2, 3]) },
+			],
+			commentWithFakeEocd,
+		);
+		expect((await importProjectZip(commentedZip)).name).toBe("Valid");
+
+		// Excessive track durationSec
+		const longTrackManifest = encoder.encode(
+			JSON.stringify({
+				schemaVersion: 1,
+				name: "Too Long",
+				settings: pickProjectSettings(DEFAULT_SETTINGS),
+				tracks: [
+					{
+						id: 0,
+						file: "tracks/soprano.webm",
+						mimeType: "video/webm",
+						durationSec: MAX_TRACK_DURATION_SEC + 1,
+					},
+				],
+			}),
+		);
+		const longTrackZip = buildCustomZip([
+			{ name: "manifest.json", payload: longTrackManifest },
+			{ name: "tracks/soprano.webm", payload: new Uint8Array([1, 2, 3]) },
+		]);
+		await expect(importProjectZip(longTrackZip)).rejects.toThrow(
+			"Invalid track metadata",
+		);
+
+		// Aggregate declared uncompressed size exceeding 2 GiB across multiple < 512 MiB entries
+		const perEntryDeclared = 450 * 1024 * 1024;
+		const aggregateBombZip = buildCustomZip(
+			Array.from({ length: 5 }, (_, i) => ({
+				name: `tracks/part-${i}.webm`,
+				payload: new Uint8Array([1]),
+				uncompressedSize: perEntryDeclared,
+				method: 8,
+			})),
+		);
+		await expect(importProjectZip(aggregateBombZip)).rejects.toThrow(
+			"exceeds the maximum allowed size",
 		);
 	});
 });

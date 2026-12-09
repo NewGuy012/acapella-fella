@@ -365,9 +365,17 @@ export async function importProjectZip(
 	}
 
 	const decoder = new TextDecoder("utf-8", { fatal: true });
-	const extracted = new Map<string, Uint8Array<ArrayBuffer>>();
+	const pendingEntries: {
+		safeName: string;
+		method: number;
+		expectedCrc: number;
+		compressedSize: number;
+		uncompressedSize: number;
+		localOffset: number;
+		maxSize: number;
+	}[] = [];
+	const seenNames = new Set<string>();
 	let totalDeclaredBytes = 0;
-	let totalExtractedBytes = 0;
 	let cursor = cdOffset;
 
 	for (let i = 0; i < entryCount; i++) {
@@ -412,18 +420,17 @@ export async function importProjectZip(
 		if (safeName.endsWith("/") || isMacOsMetadataPath(safeName)) {
 			continue;
 		}
-		if (extracted.has(safeName)) {
+		if (seenNames.has(safeName)) {
 			throw new Error(`Duplicate archive entry: ${safeName}`);
 		}
+		seenNames.add(safeName);
 
 		const isManifest =
 			safeName === "manifest.json" || safeName.endsWith("/manifest.json");
 		const maxSize = isManifest ? MAX_MANIFEST_BYTES : MAX_TRACK_BYTES;
-		const remainingBudget = MAX_TOTAL_EXTRACTED_BYTES - totalExtractedBytes;
-		const entryBudget = Math.min(maxSize, remainingBudget);
 		totalDeclaredBytes += uncompressedSize;
 		if (
-			uncompressedSize > entryBudget ||
+			uncompressedSize > maxSize ||
 			compressedSize > maxSize ||
 			totalDeclaredBytes > MAX_TOTAL_EXTRACTED_BYTES
 		) {
@@ -431,6 +438,35 @@ export async function importProjectZip(
 				`Archive entry "${safeName}" exceeds the maximum allowed size.`,
 			);
 		}
+
+		pendingEntries.push({
+			safeName,
+			method,
+			expectedCrc,
+			compressedSize,
+			uncompressedSize,
+			localOffset,
+			maxSize,
+		});
+	}
+
+	const extracted = new Map<string, Uint8Array<ArrayBuffer>>();
+	let totalExtractedBytes = 0;
+
+	for (const entry of pendingEntries) {
+		const {
+			safeName,
+			method,
+			expectedCrc,
+			compressedSize,
+			uncompressedSize,
+			localOffset,
+			maxSize,
+		} = entry;
+		const entryBudget = Math.min(
+			maxSize,
+			MAX_TOTAL_EXTRACTED_BYTES - totalExtractedBytes,
+		);
 
 		if (localOffset + 30 > cdOffset) {
 			throw new Error("Corrupt ZIP local header offset.");

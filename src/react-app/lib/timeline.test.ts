@@ -26,6 +26,7 @@ import {
 import {
 	DEFAULT_SETTINGS,
 	MAX_PROJECT_NAME_LENGTH,
+	MAX_TRACK_DURATION_SEC,
 	type StudioSettings,
 } from "./types.ts";
 
@@ -243,6 +244,12 @@ describe("timeline math", () => {
 		).toBeNull();
 		expect(
 			sanitizeTrackMetadata(0, { mimeType: "video/webm", durationSec: 0 }),
+		).toBeNull();
+		expect(
+			sanitizeTrackMetadata(0, {
+				mimeType: "video/webm",
+				durationSec: MAX_TRACK_DURATION_SEC + 1,
+			}),
 		).toBeNull();
 
 		expect(sanitizeProjectName("  My\n\tSong\u0007  ")).toBe("My Song");
