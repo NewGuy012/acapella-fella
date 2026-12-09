@@ -44,6 +44,7 @@ import {
 	clampGridZoom,
 	clampSyncOffsetMs,
 	clampTrimEnd,
+	clampTrimStart,
 	getBeatsPerBar,
 	getMasterDuration,
 	getTrackVideoTime,
@@ -250,10 +251,19 @@ function App() {
 						rec.blob instanceof Blob
 					) {
 						const safeDuration = Math.max(0.1, rec.durationSec || 0.1);
+						const trimStartSec = clampTrimStart(
+							rec.trimStartSec ?? 0,
+							safeDuration,
+						);
 						const normalized: TrackItem = {
 							...rec,
 							durationSec: safeDuration,
-							trimEndSec: clampTrimEnd(rec.trimEndSec, safeDuration),
+							trimStartSec,
+							trimEndSec: clampTrimEnd(
+								rec.trimEndSec,
+								safeDuration,
+								trimStartSec,
+							),
 							volume: Math.min(1, Math.max(0, rec.volume ?? 1)),
 							muted: Boolean(rec.muted),
 							syncOffsetMs: clampSyncOffsetMs(rec.syncOffsetMs ?? 0),
@@ -886,6 +896,7 @@ function App() {
 								blob,
 								mimeType: blobType,
 								durationSec,
+								trimStartSec: 0,
 								trimEndSec: durationSec,
 								volume: 1,
 								muted: false,

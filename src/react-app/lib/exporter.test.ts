@@ -13,6 +13,7 @@ function makeTrack(overrides: Partial<TrackItem> = {}): TrackItem {
 		blob: new Blob([new Uint8Array([1, 2, 3, 4])], { type: "video/webm" }),
 		mimeType: "video/webm",
 		durationSec: 4,
+		trimStartSec: 0,
 		trimEndSec: 3,
 		volume: 0.8,
 		muted: false,

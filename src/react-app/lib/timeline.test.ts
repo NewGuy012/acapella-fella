@@ -3,12 +3,15 @@ import {
 	calculateTapTempoBpm,
 	clampBpm,
 	clampGridZoom,
+	clampRecordingLatencyMs,
 	clampSyncOffsetMs,
 	clampTrimEnd,
+	clampTrimStart,
 	formatTime,
 	getBeatIntervalSec,
 	getBeatsPerBar,
 	getMasterDuration,
+	getTrackStartSec,
 	getTrackTimelineEnd,
 	getTrackVideoTime,
 } from "./timeline.ts";
@@ -40,13 +43,37 @@ describe("timeline math", () => {
 	});
 
 	test("handles negative and positive sync offsets across trim boundaries", () => {
-		expect(clampSyncOffsetMs(-900)).toBe(-500);
-		expect(clampSyncOffsetMs(900)).toBe(500);
+		expect(clampSyncOffsetMs(-1500)).toBe(-1000);
+		expect(clampSyncOffsetMs(1500)).toBe(1000);
+		expect(clampRecordingLatencyMs(-10)).toBe(0);
+		expect(clampRecordingLatencyMs(142.6)).toBe(143);
+		expect(clampRecordingLatencyMs(1200)).toBe(800);
+
+		expect(clampTrimStart(0.5, 4)).toBe(0.5);
+		expect(clampTrimStart(3.9, 4)).toBe(3.5);
+		expect(clampTrimEnd(0.7, 4, 0.5)).toBe(1);
+		expect(getTrackStartSec({ trimStartSec: 0.45 })).toBe(0.45);
+		expect(getTrackStartSec({})).toBe(0);
 
 		// Negative offset pulls track earlier so masterTime=0 plays at local 0.2s
 		const earlyTrack = { trimEndSec: 5, syncOffsetMs: -200 };
 		expect(getTrackVideoTime(0, earlyTrack.syncOffsetMs)).toBeCloseTo(0.2);
 		expect(getTrackTimelineEnd(earlyTrack)).toBeCloseTo(4.8);
+
+		// Pre-roll trimStartSec shifts local playback origin to Beat 1
+		const preRolledTrack = {
+			trimStartSec: 0.5,
+			trimEndSec: 4.5,
+			syncOffsetMs: -100,
+		};
+		expect(
+			getTrackVideoTime(
+				0,
+				preRolledTrack.syncOffsetMs,
+				preRolledTrack.trimStartSec,
+			),
+		).toBeCloseTo(0.6);
+		expect(getTrackTimelineEnd(preRolledTrack)).toBeCloseTo(3.9);
 
 		// Positive offset delays track start until masterTime=0.15s
 		const delayedTrack = { trimEndSec: 4, syncOffsetMs: 150 };

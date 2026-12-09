@@ -2,6 +2,7 @@ import {
 	DEFAULT_GRID_ZOOM,
 	MAX_BPM,
 	MAX_GRID_ZOOM,
+	MAX_RECORDING_LATENCY_MS,
 	MIN_BPM,
 	MIN_GRID_ZOOM,
 	MIN_TRIM_SEC,
@@ -10,7 +11,9 @@ import {
 	type TrackRecord,
 } from "./types.ts";
 
-export type TimelineTrack = Pick<TrackRecord, "trimEndSec" | "syncOffsetMs">;
+export type TimelineTrack = Pick<TrackRecord, "trimEndSec" | "syncOffsetMs"> & {
+	trimStartSec?: number;
+};
 
 /** Returns the number of beats per bar for the selected time signature. */
 export function getBeatsPerBar(signature: TimeSignature): number {
@@ -45,15 +48,42 @@ export function getBeatIntervalSec(bpm: number): number {
 	return 60 / clampBpm(bpm);
 }
 
-/** Clamps a non-destructive end trim within [minTrim, durationSec]. */
-export function clampTrimEnd(trimEndSec: number, durationSec: number): number {
+/** Returns a safe non-negative trim start offset in seconds. */
+export function getTrackStartSec(
+	track: Pick<TimelineTrack, "trimStartSec">,
+): number {
+	const raw = track.trimStartSec;
+	return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
+}
+
+/** Clamps a non-destructive pre-roll start trim within [0, durationSec - minTrim]. */
+export function clampTrimStart(
+	trimStartSec: number,
+	durationSec: number,
+): number {
 	if (!Number.isFinite(durationSec) || durationSec <= 0) return 0;
-	const minEnd = Math.min(MIN_TRIM_SEC, durationSec);
+	if (!Number.isFinite(trimStartSec) || trimStartSec <= 0) return 0;
+	const maxStart = Math.max(
+		0,
+		durationSec - Math.min(MIN_TRIM_SEC, durationSec),
+	);
+	return Math.min(maxStart, trimStartSec);
+}
+
+/** Clamps a non-destructive end trim within [start + minTrim, durationSec]. */
+export function clampTrimEnd(
+	trimEndSec: number,
+	durationSec: number,
+	trimStartSec = 0,
+): number {
+	if (!Number.isFinite(durationSec) || durationSec <= 0) return 0;
+	const safeStart = clampTrimStart(trimStartSec, durationSec);
+	const minEnd = Math.min(durationSec, safeStart + MIN_TRIM_SEC);
 	if (!Number.isFinite(trimEndSec)) return durationSec;
 	return Math.min(durationSec, Math.max(minEnd, trimEndSec));
 }
 
-/** Clamps per-track sync latency offset to [-500ms, +500ms]. */
+/** Clamps per-track sync latency offset to [-1000ms, +1000ms]. */
 export function clampSyncOffsetMs(offsetMs: number): number {
 	if (!Number.isFinite(offsetMs)) return 0;
 	return Math.round(
@@ -61,17 +91,27 @@ export function clampSyncOffsetMs(offsetMs: number): number {
 	);
 }
 
+/** Clamps calibrated studio recording latency to [0ms, 800ms]. */
+export function clampRecordingLatencyMs(latencyMs: number): number {
+	if (!Number.isFinite(latencyMs) || latencyMs <= 0) return 0;
+	return Math.round(Math.min(MAX_RECORDING_LATENCY_MS, latencyMs));
+}
+
 /** Maps a master timeline timestamp to a track's local video currentTime. */
 export function getTrackVideoTime(
 	masterTimeSec: number,
 	syncOffsetMs: number,
+	trimStartSec = 0,
 ): number {
-	return masterTimeSec - syncOffsetMs / 1000;
+	const safeStart =
+		Number.isFinite(trimStartSec) && trimStartSec > 0 ? trimStartSec : 0;
+	return safeStart + masterTimeSec - syncOffsetMs / 1000;
 }
 
 /** Returns when a track finishes on the master timeline after applying trim and sync offset. */
 export function getTrackTimelineEnd(track: TimelineTrack): number {
-	return Math.max(0, track.trimEndSec + track.syncOffsetMs / 1000);
+	const playableSec = Math.max(0, track.trimEndSec - getTrackStartSec(track));
+	return Math.max(0, playableSec + track.syncOffsetMs / 1000);
 }
 
 /** Computes the total master duration across all recorded tracks. */
