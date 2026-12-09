@@ -34,6 +34,8 @@ bun install
 bun dev
 ```
 
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for a high-level system overview, module map, and data/audio flow diagrams.
+
 ## Bun Toolchain
 
 ```bash
