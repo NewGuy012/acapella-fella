@@ -109,7 +109,7 @@ export function MetronomePopover({
 					</button>
 				</div>
 
-				<div className="controls-row">
+				<div className="controls-row tempo-controls-row">
 					<select
 						className="sig-select"
 						value={settings.timeSignature}

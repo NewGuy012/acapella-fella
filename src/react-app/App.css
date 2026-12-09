@@ -590,10 +590,31 @@
 	gap: 0.4rem;
 }
 
+.tempo-controls-row .sig-select {
+	flex: 1;
+	min-width: max-content;
+}
+
+.tempo-controls-row .bpm-control {
+	flex: 2;
+	min-width: max-content;
+	justify-content: space-between;
+}
+
+.tempo-controls-row .bpm-control .icon-step-btn {
+	align-self: stretch;
+	padding: 0.2rem 0.5rem;
+}
+
+.tempo-controls-row .ghost-btn,
 .metronome-toggle-row .ghost-btn {
 	flex: 1;
 	justify-content: center;
 	white-space: nowrap;
+}
+
+.tempo-controls-row .ghost-btn {
+	min-width: max-content;
 }
 
 .popover-hint {
