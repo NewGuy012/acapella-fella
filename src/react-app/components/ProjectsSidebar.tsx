@@ -81,6 +81,7 @@ export function ProjectsSidebar({
 	onImportProjectZip,
 }: ProjectsSidebarProps) {
 	const titleId = useId();
+	const savedTitleId = useId();
 	const collapseBtnRef = useRef<HTMLButtonElement>(null);
 	const expandBtnRef = useRef<HTMLButtonElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -344,191 +345,202 @@ export function ProjectsSidebar({
 							</button>
 						</nav>
 
-						<div className="projects-list" role="list">
-							{projects.length === 0 ? (
-								<div className="projects-empty">
-									<p>No saved recordings yet</p>
-									<small>Takes stay in memory until saved.</small>
-								</div>
-							) : (
-								projects.map((project) => {
-									const isActive = project.id === activeProjectId;
-									const isRenaming = renamingId === project.id;
-									const isConfirmDelete = confirmDeleteId === project.id;
-									const cleanRename = sanitizeProjectName(renameDraft, "");
-
-									return (
-										<div
-											key={project.id}
-											className={`project-card ${isActive ? "is-active" : ""}`}
-											role="listitem"
-										>
-											{isRenaming ? (
-												<form
-													className="project-rename-form"
-													onSubmit={(event) => {
-														event.preventDefault();
-														if (!cleanRename) return;
-														onRenameProject(project.id, cleanRename);
-														setRenamingId(null);
-													}}
-												>
-													<input
-														ref={renameInputRef}
-														type="text"
-														className="project-rename-input"
-														value={renameDraft}
-														maxLength={MAX_PROJECT_NAME_LENGTH}
-														aria-label="Recording name"
-														onChange={(event) =>
-															setRenameDraft(event.target.value)
-														}
-														onKeyDown={(event) => {
-															if (event.key === "Escape") {
-																event.stopPropagation();
-																setRenamingId(null);
-															}
-														}}
-													/>
-													<div className="project-rename-actions">
-														<button
-															type="submit"
-															className="mini-btn is-selected"
-															disabled={!cleanRename || isBusy}
-														>
-															Save
-														</button>
-														<button
-															type="button"
-															className="mini-btn"
-															onClick={() => setRenamingId(null)}
-														>
-															Cancel
-														</button>
-													</div>
-												</form>
-											) : (
-												<button
-													type="button"
-													className="project-card-load"
-													onClick={() => onLoadProject(project.id)}
-													disabled={isBusy}
-													aria-current={isActive ? "true" : undefined}
-												>
-													<div className="project-card-top">
-														<span className="project-card-name">
-															{project.name}
-														</span>
-														<span
-															className="project-satb-dots"
-															aria-label={`${project.tracks.filter(Boolean).length} of 4 SATB tracks`}
-														>
-															{SLOT_INDICES.map((slot) => {
-																const populated = project.tracks[slot] !== null;
-																return (
-																	<span
-																		key={slot}
-																		className={`project-satb-dot ${populated ? "is-filled" : ""}`}
-																		style={
-																			{
-																				"--dot-color": SLOT_ACCENTS[slot].color,
-																			} as CSSProperties
-																		}
-																		title={`${SLOT_ACCENTS[slot].label}: ${populated ? "Recorded" : "Empty"}`}
-																	/>
-																);
-															})}
-														</span>
-													</div>
-													<div className="project-meta-row">
-														<span>
-															{project.settings.bpm} BPM ·{" "}
-															{formatBytes(project.totalSizeBytes)} ·{" "}
-															{formatSavedAt(project.updatedAt)}
-														</span>
-													</div>
-												</button>
-											)}
-
-											<div className="project-card-actions">
-												<button
-													type="button"
-													className="mini-btn"
-													disabled={isBusy}
-													title="Rename recording"
-													aria-label={`Rename ${project.name}`}
-													onClick={() => {
-														setConfirmDeleteId(null);
-														setRenamingId(project.id);
-														setRenameDraft(project.name);
-													}}
-												>
-													<EditIcon width={12} height={12} />
-												</button>
-												<button
-													type="button"
-													className="mini-btn"
-													disabled={isBusy}
-													title="Duplicate recording"
-													aria-label={`Duplicate ${project.name}`}
-													onClick={() => {
-														setConfirmDeleteId(null);
-														onDuplicateProject(project.id);
-													}}
-												>
-													<CopyIcon width={12} height={12} />
-												</button>
-												<button
-													type="button"
-													className="mini-btn"
-													disabled={isBusy}
-													title="Export .acapella.zip backup"
-													aria-label={`Export ${project.name} as .acapella.zip`}
-													onClick={() => {
-														setConfirmDeleteId(null);
-														onExportProjectZip(project.id);
-													}}
-												>
-													<DownloadIcon width={12} height={12} />
-												</button>
-												<button
-													type="button"
-													className={`mini-btn ${isConfirmDelete ? "is-danger" : ""}`}
-													disabled={isBusy}
-													title={
-														isConfirmDelete
-															? "Click again to permanently delete"
-															: "Delete recording"
-													}
-													aria-label={
-														isConfirmDelete
-															? `Confirm delete ${project.name}`
-															: `Delete ${project.name}`
-													}
-													onClick={() => {
-														if (!isConfirmDelete) {
-															setConfirmDeleteId(project.id);
-															return;
-														}
-														setConfirmDeleteId(null);
-														onDeleteProject(project.id);
-													}}
-												>
-													<TrashIcon width={12} height={12} />
-													{isConfirmDelete && <span>Delete?</span>}
-												</button>
-											</div>
-										</div>
-									);
-								})
-							)}
+						<div className="projects-section-header">
+							<h3 id={savedTitleId} className="projects-section-title">
+								Saved Recordings
+							</h3>
+							<span className="projects-section-badge">{projects.length}</span>
 						</div>
 
-						<div className="projects-storage-footer">
+						<div
+							className="projects-list"
+							role="list"
+							aria-labelledby={savedTitleId}
+						>
+							{projects.map((project) => {
+								const isActive = project.id === activeProjectId;
+								const isRenaming = renamingId === project.id;
+								const isConfirmDelete = confirmDeleteId === project.id;
+								const cleanRename = sanitizeProjectName(renameDraft, "");
+
+								return (
+									<div
+										key={project.id}
+										className={`project-card ${isActive ? "is-active" : ""}`}
+										role="listitem"
+									>
+										{isRenaming ? (
+											<form
+												className="project-rename-form"
+												onSubmit={(event) => {
+													event.preventDefault();
+													if (!cleanRename) return;
+													onRenameProject(project.id, cleanRename);
+													setRenamingId(null);
+												}}
+											>
+												<input
+													ref={renameInputRef}
+													type="text"
+													className="project-rename-input"
+													value={renameDraft}
+													maxLength={MAX_PROJECT_NAME_LENGTH}
+													aria-label="Recording name"
+													onChange={(event) =>
+														setRenameDraft(event.target.value)
+													}
+													onKeyDown={(event) => {
+														if (event.key === "Escape") {
+															event.stopPropagation();
+															setRenamingId(null);
+														}
+													}}
+												/>
+												<div className="project-rename-actions">
+													<button
+														type="submit"
+														className="mini-btn is-selected"
+														disabled={!cleanRename || isBusy}
+													>
+														Save
+													</button>
+													<button
+														type="button"
+														className="mini-btn"
+														onClick={() => setRenamingId(null)}
+													>
+														Cancel
+													</button>
+												</div>
+											</form>
+										) : (
+											<button
+												type="button"
+												className="project-card-load"
+												onClick={() => onLoadProject(project.id)}
+												disabled={isBusy}
+												aria-current={isActive ? "true" : undefined}
+											>
+												<div className="project-card-top">
+													<span className="project-card-name">
+														{project.name}
+													</span>
+													<span
+														className="project-satb-dots"
+														aria-label={`${project.tracks.filter(Boolean).length} of 4 SATB tracks`}
+													>
+														{SLOT_INDICES.map((slot) => {
+															const populated = project.tracks[slot] !== null;
+															return (
+																<span
+																	key={slot}
+																	className={`project-satb-dot ${populated ? "is-filled" : ""}`}
+																	style={
+																		{
+																			"--dot-color": SLOT_ACCENTS[slot].color,
+																		} as CSSProperties
+																	}
+																	title={`${SLOT_ACCENTS[slot].label}: ${populated ? "Recorded" : "Empty"}`}
+																/>
+															);
+														})}
+													</span>
+												</div>
+												<div className="project-meta-row">
+													<span>
+														{project.settings.bpm} BPM ·{" "}
+														{formatBytes(project.totalSizeBytes)} ·{" "}
+														{formatSavedAt(project.updatedAt)}
+													</span>
+												</div>
+											</button>
+										)}
+
+										<div className="project-card-actions">
+											<button
+												type="button"
+												className="mini-btn"
+												disabled={isBusy}
+												title="Rename recording"
+												aria-label={`Rename ${project.name}`}
+												onClick={() => {
+													setConfirmDeleteId(null);
+													setRenamingId(project.id);
+													setRenameDraft(project.name);
+												}}
+											>
+												<EditIcon width={12} height={12} />
+											</button>
+											<button
+												type="button"
+												className="mini-btn"
+												disabled={isBusy}
+												title="Duplicate recording"
+												aria-label={`Duplicate ${project.name}`}
+												onClick={() => {
+													setConfirmDeleteId(null);
+													onDuplicateProject(project.id);
+												}}
+											>
+												<CopyIcon width={12} height={12} />
+											</button>
+											<button
+												type="button"
+												className="mini-btn"
+												disabled={isBusy}
+												title="Export .acapella.zip backup"
+												aria-label={`Export ${project.name} as .acapella.zip`}
+												onClick={() => {
+													setConfirmDeleteId(null);
+													onExportProjectZip(project.id);
+												}}
+											>
+												<DownloadIcon width={12} height={12} />
+											</button>
+											<button
+												type="button"
+												className={`mini-btn ${isConfirmDelete ? "is-danger" : ""}`}
+												disabled={isBusy}
+												title={
+													isConfirmDelete
+														? "Click again to permanently delete"
+														: "Delete recording"
+												}
+												aria-label={
+													isConfirmDelete
+														? `Confirm delete ${project.name}`
+														: `Delete ${project.name}`
+												}
+												onClick={() => {
+													if (!isConfirmDelete) {
+														setConfirmDeleteId(project.id);
+														return;
+													}
+													setConfirmDeleteId(null);
+													onDeleteProject(project.id);
+												}}
+											>
+												<TrashIcon width={12} height={12} />
+												{isConfirmDelete && <span>Delete?</span>}
+											</button>
+										</div>
+									</div>
+								);
+							})}
+						</div>
+
+						<div
+							className="projects-storage-footer"
+							title={
+								storageEstimate && storageEstimate.quotaBytes > 0
+									? `${formatBytes(storageEstimate.usageBytes)} of ${formatBytes(storageEstimate.quotaBytes)} used locally`
+									: "Stored locally in this browser"
+							}
+						>
 							<div className="projects-storage-row">
 								<span>
 									{storageEstimate
-										? `${formatBytes(storageEstimate.usageBytes)} used locally`
+										? `Local: ${formatBytes(storageEstimate.usageBytes)}`
 										: "Local storage"}
 								</span>
 								{storageEstimate && storageEstimate.quotaBytes > 0 && (
@@ -543,9 +555,6 @@ export function ProjectsSidebar({
 									/>
 								</div>
 							)}
-							<small>
-								Stored locally. Back up as <code>.acapella.zip</code>.
-							</small>
 						</div>
 					</div>
 				)}

@@ -365,12 +365,19 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(emptySidebarHtml).toContain("Recordings");
-		expect(emptySidebarHtml).toContain("No saved recordings yet");
+		expect(emptySidebarHtml).toContain("Saved Recordings");
+		expect(emptySidebarHtml).toContain(
+			'class="projects-section-badge">0</span>',
+		);
+		expect(emptySidebarHtml).not.toContain("No saved recordings yet");
+		expect(emptySidebarHtml).not.toContain("Takes stay in memory");
 		expect(emptySidebarHtml).not.toContain("Unsaved Scratchpad");
 		expect(emptySidebarHtml).not.toContain(">Empty<");
 		expect(emptySidebarHtml).toContain('class="projects-nav-list"');
 		expect(emptySidebarHtml.match(/class="projects-nav-row"/g)?.length).toBe(3);
-		expect(emptySidebarHtml).toContain("Stored locally. Back up as");
+		expect(emptySidebarHtml).toContain("Local: 0 B");
+		expect(emptySidebarHtml).toContain("0%");
+		expect(emptySidebarHtml).not.toContain("Stored locally. Back up as");
 
 		const populatedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
@@ -399,10 +406,15 @@ describe("App smoke render", () => {
 				onImportProjectZip={() => undefined}
 			/>,
 		);
+		expect(populatedSidebarHtml).toContain("Saved Recordings");
+		expect(populatedSidebarHtml).toContain(
+			'class="projects-section-badge">1</span>',
+		);
 		expect(populatedSidebarHtml).toContain("Sunday Quartet");
 		expect(populatedSidebarHtml).toContain("100 BPM");
 		expect(populatedSidebarHtml).toContain("12 MB");
-		expect(populatedSidebarHtml).toContain("12 MB used locally");
+		expect(populatedSidebarHtml).toContain("Local: 12 MB");
+		expect(populatedSidebarHtml).toContain("12%");
 		expect(populatedSidebarHtml).toContain("Save As");
 		expect(
 			populatedSidebarHtml.match(/class="projects-nav-row"/g)?.length,
