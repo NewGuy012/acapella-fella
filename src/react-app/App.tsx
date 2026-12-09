@@ -36,6 +36,7 @@ import {
 	downloadBlob,
 	extensionForMimeType,
 	getReportedAudioLatencyMs,
+	isAbortError,
 	listMediaDevices,
 	needsPlaybackPreparation,
 	PLAYBACK_READY_TIMEOUT_MS,
@@ -160,11 +161,12 @@ function disposeBufferPlayback(active: ActiveBufferPlayback): void {
 }
 
 function stopRecorderQuietly(recorder: MediaRecorder | null): void {
-	if (!recorder || recorder.state === "inactive") return;
+	if (!recorder) return;
 	recorder.ondataavailable = null;
 	recorder.onstart = null;
 	recorder.onstop = null;
 	recorder.onerror = null;
+	if (recorder.state === "inactive") return;
 	try {
 		recorder.stop();
 	} catch {
@@ -259,6 +261,8 @@ function App() {
 	const activeProjectIdRef = useRef<string | null>(null);
 	const activeProjectNameRef = useRef("");
 	const isDirtyRef = useRef(false);
+	const mountedRef = useRef(true);
+	const editVersionRef = useRef(0);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
 	const lastVideoSeekMsRef = useRef<Map<SlotIndex, number>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
@@ -314,6 +318,10 @@ function App() {
 	}, [settings]);
 
 	useEffect(() => {
+		globalSettingsRef.current = globalSettings;
+	}, [globalSettings]);
+
+	useEffect(() => {
 		activeProjectIdRef.current = activeProjectId;
 		activeProjectNameRef.current = activeProjectName;
 		isDirtyRef.current = isDirty;
@@ -357,7 +365,12 @@ function App() {
 					audioBuffersRef.current.set(blob, decoded);
 					return decoded;
 				})
-				.catch(() => null);
+				.catch(() => null)
+				.finally(() => {
+					if (audioBufferPromisesRef.current.get(blob) === promise) {
+						audioBufferPromisesRef.current.delete(blob);
+					}
+				});
 			audioBufferPromisesRef.current.set(blob, promise);
 			return promise;
 		},
@@ -390,6 +403,13 @@ function App() {
 		disposeBufferPlayback(active);
 	}, []);
 
+	const disposeSlotFallbackFx = useCallback((slot: SlotIndex) => {
+		const fallbackFx = slotFxMapRef.current.get(slot);
+		if (!fallbackFx) return;
+		fallbackFx.fx.dispose();
+		slotFxMapRef.current.delete(slot);
+	}, []);
+
 	const stopBufferPlayback = useCallback(() => {
 		for (const slot of [...activeBufferPlaybacksRef.current.keys()]) {
 			stopSlotBufferPlayback(slot);
@@ -420,11 +440,7 @@ function App() {
 				timelineTrack,
 			} = options;
 			stopSlotBufferPlayback(slot);
-			const fallbackFx = slotFxMapRef.current.get(slot);
-			if (fallbackFx) {
-				fallbackFx.fx.dispose();
-				slotFxMapRef.current.delete(slot);
-			}
+			disposeSlotFallbackFx(slot);
 
 			const window = computeTrackAudioWindow(
 				timelineTrack ?? track,
@@ -460,7 +476,7 @@ function App() {
 				video.muted = true;
 			}
 		},
-		[stopSlotBufferPlayback],
+		[disposeSlotFallbackFx, stopSlotBufferPlayback],
 	);
 
 	const refreshProjectsLibrary = useCallback(async () => {
@@ -469,6 +485,7 @@ function App() {
 				listProjects(),
 				getStorageEstimate(),
 			]);
+			if (!mountedRef.current) return;
 			setProjects(nextProjects);
 			setStorageEstimate(estimate);
 		} catch {
@@ -634,10 +651,12 @@ function App() {
 
 	// Global cleanup on unmount.
 	useEffect(() => {
+		mountedRef.current = true;
 		const sessionRef = captureSessionRef;
 		const slotFxMap = slotFxMapRef.current;
 		const activeBuffers = activeBufferPlaybacksRef.current;
 		return () => {
+			mountedRef.current = false;
 			sessionRef.current++;
 			exportAbortRef.current?.abort();
 			calibrationAbortRef.current?.abort();
@@ -960,10 +979,7 @@ function App() {
 					if (buf) decodedMap.set(slot, buf);
 				}
 			} catch (err) {
-				if (
-					cancelled ||
-					(err instanceof DOMException && err.name === "AbortError")
-				) {
+				if (cancelled || isAbortError(err)) {
 					return;
 				}
 			}
@@ -1163,10 +1179,7 @@ function App() {
 				decoded =
 					decodedResult ?? audioBuffersRef.current.get(track.blob) ?? null;
 			} catch (err) {
-				if (
-					cancelled ||
-					(err instanceof DOMException && err.name === "AbortError")
-				) {
+				if (cancelled || isAbortError(err)) {
 					return;
 				}
 			}
@@ -1402,29 +1415,40 @@ function App() {
 		startPlaybackMetronome,
 	]);
 
-	const handleUpdateSettings = useCallback((patch: Partial<StudioSettings>) => {
-		setSettings((prev) => ({ ...prev, ...patch }));
-		if (activeProjectIdRef.current === null) {
-			setGlobalSettings((prev) => {
-				const next = { ...prev, ...patch };
-				globalSettingsRef.current = next;
-				return next;
-			});
-			return;
-		}
-		const { globalPatch, projectPatch } = splitSettingsPatch(patch);
-		if (Object.keys(globalPatch).length > 0) {
-			setGlobalSettings((prev) => {
-				const next = { ...prev, ...globalPatch };
-				globalSettingsRef.current = next;
-				return next;
-			});
-		}
-		if (Object.keys(projectPatch).length > 0) {
-			isDirtyRef.current = true;
-			setIsDirty(true);
-		}
+	const markDirty = useCallback((dirty: boolean) => {
+		isDirtyRef.current = dirty;
+		setIsDirty(dirty);
 	}, []);
+
+	const setActiveProject = useCallback(
+		(id: string | null, name: string, dirty: boolean) => {
+			activeProjectIdRef.current = id;
+			activeProjectNameRef.current = name;
+			setActiveProjectId(id);
+			setActiveProjectName(name);
+			markDirty(dirty);
+		},
+		[markDirty],
+	);
+
+	const handleUpdateSettings = useCallback(
+		(patch: Partial<StudioSettings>) => {
+			setSettings((prev) => ({ ...prev, ...patch }));
+			if (activeProjectIdRef.current === null) {
+				setGlobalSettings((prev) => ({ ...prev, ...patch }));
+				return;
+			}
+			const { globalPatch, projectPatch } = splitSettingsPatch(patch);
+			if (Object.keys(globalPatch).length > 0) {
+				setGlobalSettings((prev) => ({ ...prev, ...globalPatch }));
+			}
+			if (Object.keys(projectPatch).length > 0) {
+				editVersionRef.current++;
+				markDirty(true);
+			}
+		},
+		[markDirty],
+	);
 
 	const handleTapTempo = useCallback(() => {
 		if (
@@ -1486,19 +1510,10 @@ function App() {
 				}
 			} else {
 				videoRefs.current.delete(slot);
-				syncMediaElementFx({
-					slot,
-					element: null,
-					audioCtx: null,
-					sources: videoSourceMapRef.current,
-					slotFx: slotFxMapRef.current,
-					effects: DEFAULT_EFFECTS,
-					volume: 1,
-					muted: false,
-				});
+				disposeSlotFallbackFx(slot);
 			}
 		},
-		[],
+		[disposeSlotFallbackFx],
 	);
 
 	const setLivePreviewRef = useCallback((element: HTMLVideoElement | null) => {
@@ -1638,10 +1653,9 @@ function App() {
 
 					recorder.onstop = () => {
 						cancelAnimationFrame(overdubRaf);
+						if (captureSessionRef.current !== sessionId) return;
 						releaseLiveCapture();
 						syncVideosToMaster(0, false);
-
-						if (captureSessionRef.current !== sessionId) return;
 
 						const measuredSec =
 							recStartAudioTime !== null && audioCtx
@@ -1719,13 +1733,13 @@ function App() {
 									url: URL.createObjectURL(blob),
 								};
 
+								editVersionRef.current++;
 								setTracks((prev) => {
 									const next: TrackSlots = [...prev];
 									next[slot] = nextItem;
 									return next;
 								});
-								isDirtyRef.current = true;
-								setIsDirty(true);
+								markDirty(true);
 
 								masterTimeRef.current = 0;
 								setMasterTime(0);
@@ -1908,6 +1922,7 @@ function App() {
 			flashBeatLed,
 			getMetronome,
 			isStudioBusy,
+			markDirty,
 			refreshDevices,
 			releaseLiveCapture,
 			resumePlaybackAudio,
@@ -2025,7 +2040,7 @@ function App() {
 				});
 			})
 			.catch((err) => {
-				if (err instanceof DOMException && err.name === "AbortError") return;
+				if (isAbortError(err)) return;
 				setCalibrationError(toFriendlyMediaError(err));
 			})
 			.finally(() => {
@@ -2039,25 +2054,31 @@ function App() {
 		stopAllTransport,
 	]);
 
-	const handlePatchTrack = useCallback((slot: SlotIndex, patch: TrackPatch) => {
-		setTracks((prev) => {
-			const existing = prev[slot];
-			if (!existing) return prev;
-			const next: TrackSlots = [...prev];
-			next[slot] = {
-				...existing,
-				...patch,
-				volume:
-					patch.volume !== undefined
-						? clampUnit(patch.volume, 1)
-						: existing.volume,
-				effects: patch.effects ? clampEffects(patch.effects) : existing.effects,
-			};
-			return next;
-		});
-		isDirtyRef.current = true;
-		setIsDirty(true);
-	}, []);
+	const handlePatchTrack = useCallback(
+		(slot: SlotIndex, patch: TrackPatch) => {
+			if (isStudioBusy) return;
+			editVersionRef.current++;
+			setTracks((prev) => {
+				const existing = prev[slot];
+				if (!existing) return prev;
+				const next: TrackSlots = [...prev];
+				next[slot] = {
+					...existing,
+					...patch,
+					volume:
+						patch.volume !== undefined
+							? clampUnit(patch.volume, 1)
+							: existing.volume,
+					effects: patch.effects
+						? clampEffects(patch.effects)
+						: existing.effects,
+				};
+				return next;
+			});
+			markDirty(true);
+		},
+		[isStudioBusy, markDirty],
+	);
 
 	const handleDeleteSlot = useCallback(
 		(slot: SlotIndex) => {
@@ -2066,6 +2087,7 @@ function App() {
 			if (!existing) return;
 			if (soloSlot === slot) setSoloSlot(null);
 			stopSlotBufferPlayback(slot);
+			editVersionRef.current++;
 			const next: TrackSlots = [...tracksRef.current];
 			next[slot] = null;
 			setTracks(next);
@@ -2074,12 +2096,9 @@ function App() {
 				nextHeads[slot] = 0;
 				return nextHeads;
 			});
-			const stillDirty =
-				activeProjectIdRef.current !== null || next.some(Boolean);
-			isDirtyRef.current = stillDirty;
-			setIsDirty(stillDirty);
+			markDirty(activeProjectIdRef.current !== null || next.some(Boolean));
 		},
-		[isStudioBusy, soloSlot, stopSlotBufferPlayback],
+		[isStudioBusy, markDirty, soloSlot, stopSlotBufferPlayback],
 	);
 
 	const handleDownloadSlot = useCallback((slot: SlotIndex) => {
@@ -2093,14 +2112,30 @@ function App() {
 	const handleClearAll = useCallback(() => {
 		if (isStudioBusy) return;
 		stopAllTransport();
+		editVersionRef.current++;
 		setTracks(EMPTY_TRACKS);
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
-		const stillDirty = activeProjectIdRef.current !== null;
-		isDirtyRef.current = stillDirty;
-		setIsDirty(stillDirty);
-	}, [isStudioBusy, stopAllTransport]);
+		markDirty(activeProjectIdRef.current !== null);
+	}, [isStudioBusy, markDirty, stopAllTransport]);
+
+	const runProjectTask = useCallback(
+		async (fallbackMessage: string, task: () => Promise<void>) => {
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			try {
+				await task();
+			} catch (err) {
+				if (mountedRef.current) {
+					setErrorMessage(err instanceof Error ? err.message : fallbackMessage);
+				}
+			} finally {
+				if (mountedRef.current) setIsProjectBusy(false);
+			}
+		},
+		[],
+	);
 
 	const performSaveProject = useCallback(
 		async (rawName: string, asNewProject: boolean): Promise<boolean> => {
@@ -2111,6 +2146,10 @@ function App() {
 			setErrorMessage(null);
 			setIsProjectBusy(true);
 			try {
+				const saveVersion = editVersionRef.current;
+				const savedBlobs = tracksRef.current.map(
+					(track) => track?.blob ?? null,
+				);
 				const targetId = asNewProject
 					? undefined
 					: (activeProjectIdRef.current ?? undefined);
@@ -2120,35 +2159,37 @@ function App() {
 					settings: pickProjectSettings(settingsRef.current),
 					tracks: tracksRef.current,
 				});
+				if (!mountedRef.current) return false;
 				setTracks((prev) => {
 					const next: TrackSlots = [...prev];
 					for (const slot of SLOT_INDICES) {
 						const track = next[slot];
 						const blobKey = blobKeys[slot];
-						if (track && blobKey) {
+						if (track && blobKey && track.blob === savedBlobs[slot]) {
 							next[slot] = { ...track, persistedBlobKey: blobKey };
 						}
 					}
 					return next;
 				});
-				activeProjectIdRef.current = project.id;
-				activeProjectNameRef.current = project.name;
-				isDirtyRef.current = false;
-				setActiveProjectId(project.id);
-				setActiveProjectName(project.name);
-				setIsDirty(false);
+				setActiveProject(
+					project.id,
+					project.name,
+					editVersionRef.current !== saveVersion,
+				);
 				await refreshProjectsLibrary();
 				return true;
 			} catch (err) {
-				setErrorMessage(
-					err instanceof Error ? err.message : "Failed to save recording.",
-				);
+				if (mountedRef.current) {
+					setErrorMessage(
+						err instanceof Error ? err.message : "Failed to save recording.",
+					);
+				}
 				return false;
 			} finally {
-				setIsProjectBusy(false);
+				if (mountedRef.current) setIsProjectBusy(false);
 			}
 		},
-		[refreshProjectsLibrary],
+		[refreshProjectsLibrary, setActiveProject],
 	);
 
 	const applyLoadedProject = useCallback(
@@ -2156,6 +2197,7 @@ function App() {
 			stopAllTransport();
 			setErrorMessage(null);
 			const { project, tracks: loaded } = await loadProject(projectId);
+			if (!mountedRef.current) return;
 			const nextTracks: TrackSlots = [null, null, null, null];
 			const nextPlayheads: PlayheadTuple = [...ZERO_PLAYHEADS];
 			for (const slot of SLOT_INDICES) {
@@ -2168,6 +2210,7 @@ function App() {
 				nextTracks[slot] = trackItem;
 				nextPlayheads[slot] = getInitialTrackTime(trackItem);
 			}
+			editVersionRef.current++;
 			masterTimeRef.current = 0;
 			setMasterTime(0);
 			setTracks(nextTracks);
@@ -2176,52 +2219,34 @@ function App() {
 				...globalSettingsRef.current,
 				...project.settings,
 			});
-			activeProjectIdRef.current = project.id;
-			activeProjectNameRef.current = project.name;
-			isDirtyRef.current = false;
-			setActiveProjectId(project.id);
-			setActiveProjectName(project.name);
-			setIsDirty(false);
+			setActiveProject(project.id, project.name, false);
 			setSidebarOpen(false);
 			await refreshProjectsLibrary();
 		},
-		[refreshProjectsLibrary, stopAllTransport],
+		[refreshProjectsLibrary, setActiveProject, stopAllTransport],
 	);
 
 	const executeLoadProject = useCallback(
 		async (projectId: string) => {
-			setIsProjectBusy(true);
-			try {
-				await applyLoadedProject(projectId);
-			} catch (err) {
-				setErrorMessage(
-					err instanceof Error
-						? err.message
-						: "Failed to load saved recording.",
-				);
-			} finally {
-				setIsProjectBusy(false);
-			}
+			await runProjectTask("Failed to load saved recording.", () =>
+				applyLoadedProject(projectId),
+			);
 		},
-		[applyLoadedProject],
+		[applyLoadedProject, runProjectTask],
 	);
 
 	const executeNewProject = useCallback(() => {
 		stopAllTransport();
 		setErrorMessage(null);
+		editVersionRef.current++;
 		setTracks(EMPTY_TRACKS);
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
 		setSettings(globalSettingsRef.current);
-		activeProjectIdRef.current = null;
-		activeProjectNameRef.current = "";
-		isDirtyRef.current = false;
-		setActiveProjectId(null);
-		setActiveProjectName("");
-		setIsDirty(false);
+		setActiveProject(null, "", false);
 		setSidebarOpen(false);
-	}, [stopAllTransport]);
+	}, [setActiveProject, stopAllTransport]);
 
 	const handleSaveClick = useCallback(() => {
 		if (isStudioBusy || !tracksRef.current.some(Boolean)) return;
@@ -2308,136 +2333,94 @@ function App() {
 	const handleRenameProject = useCallback(
 		(id: string, name: string) => {
 			if (isStudioBusy) return;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			void renameProject(id, name)
-				.then((updated) => {
-					if (id === activeProjectIdRef.current) {
-						activeProjectNameRef.current = updated.name;
-						setActiveProjectName(updated.name);
-					}
-					return refreshProjectsLibrary();
-				})
-				.catch((err) => {
-					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to rename recording.",
-					);
-				})
-				.finally(() => setIsProjectBusy(false));
+			void runProjectTask("Failed to rename recording.", async () => {
+				const updated = await renameProject(id, name);
+				if (!mountedRef.current) return;
+				if (id === activeProjectIdRef.current) {
+					activeProjectNameRef.current = updated.name;
+					setActiveProjectName(updated.name);
+				}
+				await refreshProjectsLibrary();
+			});
 		},
-		[isStudioBusy, refreshProjectsLibrary],
+		[isStudioBusy, refreshProjectsLibrary, runProjectTask],
 	);
 
 	const handleDuplicateProject = useCallback(
 		(id: string) => {
 			if (isStudioBusy) return;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			void duplicateProject(id)
-				.then(() => refreshProjectsLibrary())
-				.catch((err) => {
-					setErrorMessage(
-						err instanceof Error
-							? err.message
-							: "Failed to duplicate recording.",
-					);
-				})
-				.finally(() => setIsProjectBusy(false));
+			void runProjectTask("Failed to duplicate recording.", async () => {
+				await duplicateProject(id);
+				await refreshProjectsLibrary();
+			});
 		},
-		[isStudioBusy, refreshProjectsLibrary],
+		[isStudioBusy, refreshProjectsLibrary, runProjectTask],
 	);
 
 	const handleDeleteProject = useCallback(
 		(id: string) => {
 			if (isStudioBusy) return;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			void deleteProject(id)
-				.then(() => {
-					if (id === activeProjectIdRef.current) {
-						activeProjectIdRef.current = null;
-						activeProjectNameRef.current = "";
-						setActiveProjectId(null);
-						setActiveProjectName("");
-						setTracks(
-							(prev) =>
-								prev.map((t) =>
-									t ? { ...t, persistedBlobKey: undefined } : null,
-								) as TrackSlots,
-						);
-						const hasLiveTracks = tracksRef.current.some(Boolean);
-						isDirtyRef.current = hasLiveTracks;
-						setIsDirty(hasLiveTracks);
-					}
-					return refreshProjectsLibrary();
-				})
-				.catch((err) => {
-					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to delete recording.",
+			void runProjectTask("Failed to delete recording.", async () => {
+				await deleteProject(id);
+				if (!mountedRef.current) return;
+				if (id === activeProjectIdRef.current) {
+					editVersionRef.current++;
+					setTracks(
+						(prev) =>
+							prev.map((t) =>
+								t ? { ...t, persistedBlobKey: undefined } : null,
+							) as TrackSlots,
 					);
-				})
-				.finally(() => setIsProjectBusy(false));
+					setActiveProject(null, "", tracksRef.current.some(Boolean));
+				}
+				await refreshProjectsLibrary();
+			});
 		},
-		[isStudioBusy, refreshProjectsLibrary],
+		[isStudioBusy, refreshProjectsLibrary, runProjectTask, setActiveProject],
 	);
 
 	const handleExportProjectZip = useCallback(
 		(id: string) => {
 			if (isStudioBusy) return;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			void loadProject(id)
-				.then(({ project, tracks: loaded }) =>
-					exportProjectZip({
+			void runProjectTask(
+				"Failed to export .acapella.zip backup.",
+				async () => {
+					const { project, tracks: loaded } = await loadProject(id);
+					const { blob, filename } = await exportProjectZip({
 						name: project.name,
 						settings: project.settings,
 						tracks: loaded,
-					}),
-				)
-				.then(({ blob, filename }) => {
+					});
+					if (!mountedRef.current) return;
 					downloadBlob(blob, filename);
-				})
-				.catch((err) => {
-					setErrorMessage(
-						err instanceof Error
-							? err.message
-							: "Failed to export .acapella.zip backup.",
-					);
-				})
-				.finally(() => setIsProjectBusy(false));
+				},
+			);
 		},
-		[isStudioBusy],
+		[isStudioBusy, runProjectTask],
 	);
 
 	const handleImportProjectZip = useCallback(
 		(file: File) => {
 			if (isStudioBusy) return;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			void importProjectZip(file)
-				.then((imported) =>
-					saveProject({
+			void runProjectTask(
+				"Failed to import .acapella.zip archive.",
+				async () => {
+					const imported = await importProjectZip(file);
+					const { project } = await saveProject({
 						name: imported.name,
 						settings: imported.settings,
 						tracks: imported.tracks,
-					}),
-				)
-				.then(async ({ project }) => {
-					await refreshProjectsLibrary();
+					});
+					if (!mountedRef.current) return;
 					if (!isDirtyRef.current) {
 						await applyLoadedProject(project.id);
+					} else {
+						await refreshProjectsLibrary();
 					}
-				})
-				.catch((err) => {
-					setErrorMessage(
-						err instanceof Error
-							? err.message
-							: "Failed to import .acapella.zip archive.",
-					);
-				})
-				.finally(() => setIsProjectBusy(false));
+				},
+			);
 		},
-		[applyLoadedProject, isStudioBusy, refreshProjectsLibrary],
+		[applyLoadedProject, isStudioBusy, refreshProjectsLibrary, runProjectTask],
 	);
 
 	const startExport = useCallback(
@@ -2472,7 +2455,7 @@ function App() {
 					downloadBlob(blob, `${filenamePrefix}.${extension}`);
 				})
 				.catch((err) => {
-					if (err instanceof DOMException && err.name === "AbortError") return;
+					if (isAbortError(err)) return;
 					setErrorMessage(err instanceof Error ? err.message : fallbackError);
 				})
 				.finally(() => {
