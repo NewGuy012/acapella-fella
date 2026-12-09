@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./public/logo.svg" alt="Acapella Fella logo" width="96" height="96" />
   <h1>Acapella Fella</h1>
-  <p>A 4-track, 100% browser-local a cappella video studio with count-in, overdubbing, metronome, end-trimming, sync nudge, and 2x2 export—no accounts or server uploads.</p>
+  <p>A 4-track, 100% browser-local a cappella video studio with count-in, overdubbing, metronome sync, end-trimming, latency calibration &amp; nudge, vocal FX, and 2x2 video or audio WAV export—no accounts or server uploads.</p>
   <p>
     <strong>Live App:</strong> <a href="https://acapella-fella.juyoung-m-yoo.workers.dev/">https://acapella-fella.juyoung-m-yoo.workers.dev/</a>
   </p>
@@ -27,11 +27,11 @@
 
 ## Features
 
-- **2x2 SATB Vocal Grid**: Record up to 4 vocal parts (Soprano, Alto, Tenor, Bass) with distinct stage accents.
+- **2x2 SATB Vocal Grid & Zoom**: Record up to 4 vocal parts (Soprano, Alto, Tenor, Bass) with distinct stage accents and a `50%–200%` grid zoom control.
 - **Count-In & Toggleable Overdub**: 1-bar visual/audio count-in before recording, plus an option to hear existing tracks while recording new layers.
-- **Web Audio Metronome**: Configurable BPM (`40–220`), Tap Tempo, `4/4` / `3/4` / `6/8` signatures, visual beat LEDs, and optional click during playback.
-- **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-500ms` to `+500ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler) across playback and export.
-- **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, individual downloads, and client-side 2x2 grid video export.
+- **Web Audio Metronome & Sync Lock**: Configurable BPM (`40–220`), Tap Tempo, `4/4` / `3/4` / `6/8` signatures, visual beat LEDs, standalone Test click, optional Play Click during playback, and **Metronome Sync** (tempo lock, shared `AudioContext` clock, pre-roll alignment, and acoustic **Calibrate Sync**).
+- **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-1000ms` to `+1000ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler) across playback and exports.
+- **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, individual downloads, client-side **2x2 grid video export**, and **Audio-Only stereo WAV export**.
 - **Headphones / Raw Vocal Mode**: Choose camera & mic devices, mirror preview, and toggle browser echo cancellation/noise suppression off for clean headphone vocals.
 
 ## Quick Start

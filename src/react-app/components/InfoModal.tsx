@@ -36,7 +36,7 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Play Click",
 				description:
-					"Plays the metronome click alongside tracks during Play All and Solo playback (never included in 2x2 exports).",
+					"Plays the metronome click alongside tracks during Play All and Solo playback (never included in video or audio exports).",
 			},
 			{
 				label: "Metronome Sync On / Off",
