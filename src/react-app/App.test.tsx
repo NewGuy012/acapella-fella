@@ -12,6 +12,8 @@ describe("App smoke render", () => {
 		expect(html).toContain("Record Bass");
 		expect(html).toContain("Play All");
 		expect(html).toContain("Export 2x2");
+		expect(html).toContain('aria-label="Grid zoom"');
+		expect(html).toContain("--grid-zoom:1");
 		expect(html.indexOf('class="header-controls"')).toBeGreaterThan(
 			html.indexOf("</header>"),
 		);

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	calculateTapTempoBpm,
 	clampBpm,
+	clampGridZoom,
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	formatTime,
@@ -22,6 +23,11 @@ describe("timeline math", () => {
 		expect(clampBpm(300)).toBe(220);
 		expect(clampBpm(119.6)).toBe(120);
 		expect(getBeatIntervalSec(120)).toBe(0.5);
+
+		expect(clampGridZoom(0.1)).toBe(0.5);
+		expect(clampGridZoom(3)).toBe(2);
+		expect(clampGridZoom(0.7 + 0.1)).toBe(0.8);
+		expect(clampGridZoom(Number.NaN)).toBe(1);
 	});
 
 	test("clamps non-destructive end trim within valid bounds", () => {

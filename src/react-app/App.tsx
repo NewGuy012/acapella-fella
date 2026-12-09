@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import "./App.css";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
@@ -30,6 +37,7 @@ import {
 import {
 	calculateTapTempoBpm,
 	clampBpm,
+	clampGridZoom,
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	getBeatsPerBar,
@@ -261,6 +269,10 @@ function App() {
 						TIME_SIGNATURES.includes(savedSettings.timeSignature)
 							? savedSettings.timeSignature
 							: prev.timeSignature,
+					gridZoom:
+						typeof savedSettings.gridZoom === "number"
+							? clampGridZoom(savedSettings.gridZoom)
+							: prev.gridZoom,
 				}));
 				setHydrated(true);
 			})
@@ -273,10 +285,13 @@ function App() {
 		};
 	}, []);
 
-	// Persist studio settings after initial hydration.
+	// Persist studio settings after initial hydration (debounced for smooth slider drags).
 	useEffect(() => {
 		if (!hydrated) return;
-		void saveSettings(settings).catch(() => undefined);
+		const timer = setTimeout(() => {
+			void saveSettings(settings).catch(() => undefined);
+		}, 150);
+		return () => clearTimeout(timer);
 	}, [hydrated, settings]);
 
 	// Keep mounted <video> audio volume, mute flags, and Web Audio FX synchronized with track state.
@@ -1208,7 +1223,10 @@ function App() {
 			/>
 
 			<main className="stage-main">
-				<div className="video-grid">
+				<div
+					className="video-grid"
+					style={{ "--grid-zoom": settings.gridZoom } as CSSProperties}
+				>
 					{SLOT_INDICES.map((slot) => (
 						<TrackTile
 							key={slot}

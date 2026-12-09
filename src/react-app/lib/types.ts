@@ -45,6 +45,7 @@ export interface StudioSettings {
 	loopPlayback: boolean;
 	mirrorPreview: boolean;
 	rawVocalMode: boolean;
+	gridZoom: number;
 	videoDeviceId: string;
 	audioDeviceId: string;
 }
@@ -88,6 +89,9 @@ export const MIN_BPM = 40;
 export const MAX_BPM = 220;
 export const MIN_TRIM_SEC = 0.5;
 export const SYNC_OFFSET_LIMIT_MS = 500;
+export const MIN_GRID_ZOOM = 0.5;
+export const MAX_GRID_ZOOM = 2;
+export const DEFAULT_GRID_ZOOM = 1;
 
 export const DEFAULT_SETTINGS: StudioSettings = {
 	bpm: 100,
@@ -98,6 +102,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
 	loopPlayback: false,
 	mirrorPreview: true,
 	rawVocalMode: true,
+	gridZoom: DEFAULT_GRID_ZOOM,
 	videoDeviceId: "",
 	audioDeviceId: "",
 };

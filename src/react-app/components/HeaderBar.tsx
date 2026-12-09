@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
-import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
+import { clampBpm, clampGridZoom, getBeatsPerBar } from "../lib/timeline.ts";
 import {
+	DEFAULT_GRID_ZOOM,
 	MAX_BPM,
+	MAX_GRID_ZOOM,
 	MIN_BPM,
+	MIN_GRID_ZOOM,
 	type StudioSettings,
 	TIME_SIGNATURES,
 	type TimeSignature,
@@ -13,6 +16,7 @@ import {
 	MetronomeIcon,
 	SlidersIcon,
 	TrashIcon,
+	ZoomIcon,
 } from "./Icons.tsx";
 
 export interface HeaderBarProps {
@@ -85,6 +89,8 @@ export function HeaderBar({
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
+	const zoomPercent = Math.round(settings.gridZoom * 100);
+	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
 
 	const handleToggleSettings = () => {
 		const nextOpen = !settingsOpen;
@@ -116,6 +122,10 @@ export function HeaderBar({
 	const stepBpm = (delta: number) => {
 		setBpmDraft(null);
 		onUpdateSettings({ bpm: clampBpm(settings.bpm + delta) });
+	};
+
+	const stepZoom = (delta: number) => {
+		onUpdateSettings({ gridZoom: clampGridZoom(settings.gridZoom + delta) });
 	};
 
 	return (
@@ -408,17 +418,78 @@ export function HeaderBar({
 						</label>
 					</section>
 
-					<button
-						type="button"
-						className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
-						onClick={() =>
-							onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
-						}
-						aria-pressed={settings.overdubEnabled}
-						title="Play existing recorded tracks while recording a new slot"
-					>
-						<span>Overdub {settings.overdubEnabled ? "On" : "Off"}</span>
-					</button>
+					<div className="stage-controls">
+						<div className="zoom-control" role="group" aria-label="Grid zoom">
+							<ZoomIcon className="zoom-icon" width={14} height={14} />
+							<button
+								type="button"
+								className="icon-step-btn"
+								onClick={() => stepZoom(-0.1)}
+								disabled={settings.gridZoom <= MIN_GRID_ZOOM}
+								aria-label="Zoom out grid"
+								title="Zoom out grid"
+							>
+								-
+							</button>
+							<input
+								type="range"
+								className="zoom-slider"
+								min={MIN_GRID_ZOOM}
+								max={MAX_GRID_ZOOM}
+								step={0.05}
+								value={settings.gridZoom}
+								aria-label="Grid zoom percentage"
+								aria-valuetext={`${zoomPercent}%`}
+								title="Adjust 2x2 grid size to fit your screen"
+								onChange={(event) =>
+									onUpdateSettings({
+										gridZoom: clampGridZoom(Number(event.target.value)),
+									})
+								}
+							/>
+							<button
+								type="button"
+								className="icon-step-btn"
+								onClick={() => stepZoom(0.1)}
+								disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+								aria-label="Zoom in grid"
+								title="Zoom in grid"
+							>
+								+
+							</button>
+							<button
+								type="button"
+								className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
+								onClick={() =>
+									onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
+								}
+								aria-label={
+									isCustomZoom
+										? `Reset grid zoom from ${zoomPercent}% to 100%`
+										: "Grid zoom 100%"
+								}
+								title={
+									isCustomZoom
+										? "Reset grid zoom to 100% (Fit)"
+										: "Default screen fit (100%)"
+								}
+							>
+								{zoomPercent}%
+							</button>
+						</div>
+
+						<button
+							type="button"
+							className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
+							onClick={() =>
+								onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
+							}
+							aria-pressed={settings.overdubEnabled}
+							title="Play existing recorded tracks while recording a new slot"
+						>
+							<span>Overdub {settings.overdubEnabled ? "On" : "Off"}</span>
+						</button>
+					</div>
 				</div>
 			</div>
 		</>

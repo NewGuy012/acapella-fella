@@ -90,7 +90,8 @@
 	gap: 0.32rem;
 }
 
-.bpm-control {
+.bpm-control,
+.zoom-control {
 	display: inline-flex;
 	align-items: center;
 	min-height: 28px;
@@ -98,6 +99,50 @@
 	background: rgba(0, 0, 0, 0.28);
 	border: 1px solid var(--border-subtle);
 	overflow: hidden;
+}
+
+.stage-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.zoom-icon {
+	margin-left: 0.44rem;
+	color: var(--text-dim);
+	flex-shrink: 0;
+}
+
+.zoom-slider {
+	width: 64px;
+	margin: 0 0.12rem;
+	accent-color: var(--brand-cyan);
+	cursor: pointer;
+}
+
+.zoom-reset-btn {
+	align-self: stretch;
+	border: none;
+	border-left: 1px solid var(--border-subtle);
+	background: transparent;
+	padding: 0 0.44rem;
+	min-width: 2.95rem;
+	font-size: 0.74rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+	cursor: default;
+}
+
+.zoom-reset-btn.is-custom {
+	cursor: pointer;
+	color: #cffafe;
+	background: rgba(34, 211, 238, 0.14);
+}
+
+.zoom-reset-btn.is-custom:hover {
+	background: rgba(34, 211, 238, 0.24);
 }
 
 .icon-step-btn {
@@ -346,7 +391,6 @@
 .stage-main {
 	flex: 1;
 	width: 100%;
-	max-width: 1120px;
 	margin: 0 auto;
 	padding: 0.5rem 1rem;
 	display: flex;
@@ -354,11 +398,32 @@
 	justify-content: center;
 }
 
-/* Cap grid width from viewport height so all 4 16:9 tiles and controls fit in one screen */
+/* Scale 2x2 grid from fitted viewport size using --grid-zoom while staying inside stage width */
 .video-grid {
+	--grid-zoom: 1;
 	width: 100%;
-	max-width: min(1080px, max(560px, calc((100vh - 252px) * 16 / 9 + 10px)));
-	max-width: min(1080px, max(560px, calc((100dvh - 252px) * 16 / 9 + 10px)));
+	max-width: max(
+		320px,
+		min(
+			calc(100% * var(--grid-zoom)),
+			calc(1080px * var(--grid-zoom)),
+			max(
+				calc(560px * var(--grid-zoom)),
+				calc(((100vh - 252px) * 16 / 9 + 10px) * var(--grid-zoom))
+			)
+		)
+	);
+	max-width: max(
+		320px,
+		min(
+			calc(100% * var(--grid-zoom)),
+			calc(1080px * var(--grid-zoom)),
+			max(
+				calc(560px * var(--grid-zoom)),
+				calc(((100dvh - 252px) * 16 / 9 + 10px) * var(--grid-zoom))
+			)
+		)
+	);
 	margin: 0 auto;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -367,6 +432,7 @@
 
 /* Track Tile */
 .track-tile {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	border-radius: 16px;
@@ -930,7 +996,7 @@
 	}
 }
 
-@media (max-width: 600px) {
+@container (max-width: 284px) {
 	.tile-top-badge {
 		top: 0.38rem;
 		left: 0.38rem;
@@ -995,7 +1061,12 @@
 }
 
 @media (max-width: 480px) {
-	.brand-subtitle,
+	.brand-subtitle {
+		display: none;
+	}
+}
+
+@container (max-width: 224px) {
 	.slot-duration {
 		display: none;
 	}

@@ -1,6 +1,9 @@
 import {
+	DEFAULT_GRID_ZOOM,
 	MAX_BPM,
+	MAX_GRID_ZOOM,
 	MIN_BPM,
+	MIN_GRID_ZOOM,
 	MIN_TRIM_SEC,
 	SYNC_OFFSET_LIMIT_MS,
 	type TimeSignature,
@@ -26,6 +29,15 @@ export function getBeatsPerBar(signature: TimeSignature): number {
 export function clampBpm(bpm: number): number {
 	if (!Number.isFinite(bpm)) return 100;
 	return Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, bpm)));
+}
+
+/** Clamps grid zoom scale to [MIN_GRID_ZOOM, MAX_GRID_ZOOM] rounded to 1% steps. */
+export function clampGridZoom(zoom: number): number {
+	if (!Number.isFinite(zoom)) return DEFAULT_GRID_ZOOM;
+	return (
+		Math.round(Math.min(MAX_GRID_ZOOM, Math.max(MIN_GRID_ZOOM, zoom)) * 100) /
+		100
+	);
 }
 
 /** Returns beat duration in seconds for a given BPM. */
