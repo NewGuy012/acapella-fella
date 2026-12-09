@@ -113,7 +113,7 @@ export function HeaderBar({
 				/>
 				<div>
 					<h1 className="brand-title">Acapella Fella</h1>
-					<p className="brand-subtitle">4-Track Stage Studio</p>
+					<p className="brand-subtitle">4-Track SATB Vocal Studio</p>
 				</div>
 			</div>
 

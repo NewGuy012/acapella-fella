@@ -31,6 +31,7 @@ import {
 } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
+	SLOT_ACCENTS,
 	SLOT_INDICES,
 	type SlotIndex,
 	type StudioSettings,
@@ -948,7 +949,8 @@ function App() {
 		const track = tracksRef.current[slot];
 		if (!track) return;
 		const ext = extensionForMimeType(track.mimeType);
-		downloadBlob(track.blob, `acapella-fella-track-${slot + 1}.${ext}`);
+		const partName = SLOT_ACCENTS[slot].label.toLowerCase();
+		downloadBlob(track.blob, `acapella-fella-${partName}.${ext}`);
 	}, []);
 
 	const handleClearAll = useCallback(() => {
@@ -1012,16 +1014,16 @@ function App() {
 			return `Rendering 2x2 video (${Math.round(exportProgress * 100)}%)...`;
 		}
 		if (capture.phase === "count-in") {
-			return `Count-in: Track ${(capture.slot ?? 0) + 1}...`;
+			return `Count-in: ${SLOT_ACCENTS[capture.slot ?? 0].label}...`;
 		}
 		if (capture.phase === "recording") {
-			return `Recording Track ${(capture.slot ?? 0) + 1}${settings.overdubEnabled && referenceDurationSec > 0 ? " + Overdub" : ""}`;
+			return `Recording ${SLOT_ACCENTS[capture.slot ?? 0].label}${settings.overdubEnabled && referenceDurationSec > 0 ? " + Overdub" : ""}`;
 		}
 		if (isPlayingAll) {
 			return `Playing all (${recordedTracks.length}/4)`;
 		}
 		if (soloSlot !== null) {
-			return `Solo: Track ${soloSlot + 1}`;
+			return `Solo: ${SLOT_ACCENTS[soloSlot].label}`;
 		}
 		return `${recordedTracks.length}/4 tracks ready`;
 	}, [
