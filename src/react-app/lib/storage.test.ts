@@ -62,6 +62,9 @@ describe("settings storage", () => {
 				queueMicrotask(() => {
 					(request.onupgradeneeded as (() => void) | null)?.();
 					(request.onsuccess as (() => void) | null)?.();
+					(
+						fakeDb as { onversionchange?: (() => void) | null }
+					).onversionchange?.();
 				});
 				return request as unknown as IDBOpenDBRequest;
 			},
@@ -77,6 +80,21 @@ describe("settings storage", () => {
 			...DEFAULT_SETTINGS,
 			bpm: 132,
 		});
-		expect(closeCalls).toBe(2);
+		// 2 normal closes in withDb + 2 onversionchange closes
+		expect(closeCalls).toBe(4);
+	});
+
+	test("rejects when IndexedDB upgrade is blocked by another tab", async () => {
+		globalThis.indexedDB = {
+			open: () => {
+				const request: Record<string, unknown> = {};
+				queueMicrotask(() => (request.onblocked as (() => void) | null)?.());
+				return request as unknown as IDBOpenDBRequest;
+			},
+		} as unknown as IDBFactory;
+
+		await expect(loadSettings()).rejects.toThrow(
+			"IndexedDB upgrade blocked by another tab",
+		);
 	});
 });

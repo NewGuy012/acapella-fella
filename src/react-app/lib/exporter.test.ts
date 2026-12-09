@@ -55,12 +55,18 @@ describe("audio exporter", () => {
 	const originalOfflineCtx = globalThis.OfflineAudioContext;
 	const originalDocument = globalThis.document;
 	const originalMediaRecorder = globalThis.MediaRecorder;
+	const originalMediaStream = globalThis.MediaStream;
+	const originalRaf = globalThis.requestAnimationFrame;
+	const originalCancelRaf = globalThis.cancelAnimationFrame;
 
 	afterEach(() => {
 		globalThis.AudioContext = originalAudioCtx;
 		globalThis.OfflineAudioContext = originalOfflineCtx;
 		globalThis.document = originalDocument;
 		globalThis.MediaRecorder = originalMediaRecorder;
+		globalThis.MediaStream = originalMediaStream;
+		globalThis.requestAnimationFrame = originalRaf;
+		globalThis.cancelAnimationFrame = originalCancelRaf;
 	});
 
 	test("computeTrackAudioWindow handles sync offsets, trimStartSec, and master resume cursors", () => {
@@ -234,9 +240,24 @@ describe("audio exporter", () => {
 		expect(audioCtxConstructed).toBe(false);
 	});
 
-	test("exportGridVideo fails fast and cleans up if AudioContext stays suspended", async () => {
+	async function runMockVideoExport(
+		options: {
+			audioState: AudioContextState;
+			onStopError?: Error;
+			videoAspectRatio?: "9:16" | "16:9";
+			videoResolution?: "1080p" | "720p";
+			trimEndSec?: number;
+		},
+		assertAfter: (ctx: {
+			canvas: { width: number; height: number };
+			closedCtx: boolean;
+			revokedUrl: string;
+		}) => void,
+		expectedError: string,
+	) {
 		let closedCtx = false;
 		let revokedUrl = "";
+		let currentTime = 0;
 
 		const createUrlSpy = spyOn(URL, "createObjectURL").mockReturnValue(
 			"blob:export-track-0",
@@ -248,10 +269,27 @@ describe("audio exporter", () => {
 		);
 
 		try {
+			const noop = () => undefined;
+			const fakeCtx2d = {
+				fillStyle: "",
+				strokeStyle: "",
+				lineWidth: 1,
+				createLinearGradient: () => ({ addColorStop: noop }),
+				fillRect: noop,
+				save: noop,
+				restore: noop,
+				beginPath: noop,
+				roundRect: noop,
+				clip: noop,
+				translate: noop,
+				scale: noop,
+				drawImage: noop,
+				stroke: noop,
+			};
 			const createdCanvas = {
 				width: 0,
 				height: 0,
-				getContext: () => ({}),
+				getContext: () => fakeCtx2d,
 				captureStream: () => ({
 					getVideoTracks: () => [],
 					getTracks: () => [],
@@ -260,21 +298,26 @@ describe("audio exporter", () => {
 			globalThis.document = {
 				hidden: false,
 				body: null,
-				addEventListener: () => undefined,
-				removeEventListener: () => undefined,
+				addEventListener: noop,
+				removeEventListener: noop,
 				createElement: (tag: string) => {
 					if (tag === "canvas") return createdCanvas;
 					const video: Record<string, unknown> = {
 						readyState: 4,
 						seeking: false,
 						currentTime: 0,
+						playbackRate: 1,
 						muted: false,
 						volume: 1,
-						pause: () => undefined,
-						removeAttribute: () => undefined,
-						remove: () => undefined,
-						addEventListener: () => undefined,
-						removeEventListener: () => undefined,
+						paused: true,
+						videoWidth: 1280,
+						videoHeight: 720,
+						play: () => Promise.reject(new Error("autoplay")),
+						pause: noop,
+						removeAttribute: noop,
+						remove: noop,
+						addEventListener: noop,
+						removeEventListener: noop,
 						load: () => {
 							(video.oncanplaythrough as (() => void) | null)?.();
 						},
@@ -283,16 +326,40 @@ describe("audio exporter", () => {
 				},
 			} as unknown as Document;
 
-			globalThis.MediaRecorder = class {} as unknown as typeof MediaRecorder;
+			globalThis.MediaStream = class {
+				constructor(_tracks?: unknown[]) {}
+			} as unknown as typeof MediaStream;
+			globalThis.MediaRecorder = class {
+				state = "inactive";
+				mimeType = "video/webm";
+				start() {
+					this.state = "recording";
+				}
+				stop() {
+					if (options.onStopError) throw options.onStopError;
+					this.state = "inactive";
+				}
+			} as unknown as typeof MediaRecorder;
+
+			let rafSeq = 1;
+			globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+				const id = rafSeq++;
+				queueMicrotask(() => {
+					currentTime = 5;
+					cb(0);
+				});
+				return id;
+			};
+			globalThis.cancelAnimationFrame = noop;
 
 			globalThis.AudioContext = class {
-				state: AudioContextState = "suspended";
+				state: AudioContextState = options.audioState;
 				sampleRate = 48_000;
-				currentTime = 0;
-				destination = {};
-				resume() {
-					return Promise.resolve();
+				get currentTime() {
+					return currentTime;
 				}
+				destination = {};
+				resume = () => Promise.resolve();
 				close() {
 					closedCtx = true;
 					return Promise.resolve();
@@ -313,8 +380,10 @@ describe("audio exporter", () => {
 				createBufferSource() {
 					return {
 						buffer: null,
-						connect: () => undefined,
-						disconnect: () => undefined,
+						connect: noop,
+						disconnect: noop,
+						start: noop,
+						stop: noop,
 					};
 				}
 				decodeAudioData() {
@@ -324,18 +393,53 @@ describe("audio exporter", () => {
 
 			await expect(
 				exportGridVideo({
-					tracks: [makeTrack({ id: 0 }), null, null, null],
-					videoAspectRatio: "9:16",
-					videoResolution: "1080p",
+					tracks: [
+						makeTrack({ id: 0, trimEndSec: options.trimEndSec ?? 3 }),
+						null,
+						null,
+						null,
+					],
+					videoAspectRatio: options.videoAspectRatio,
+					videoResolution: options.videoResolution,
 				}),
-			).rejects.toThrow("Audio engine could not start for video export");
-			expect(createdCanvas.width).toBe(1080);
-			expect(createdCanvas.height).toBe(1920);
-			expect(closedCtx).toBe(true);
-			expect(revokedUrl).toBe("blob:export-track-0");
+			).rejects.toThrow(expectedError);
+
+			assertAfter({ canvas: createdCanvas, closedCtx, revokedUrl });
 		} finally {
 			createUrlSpy.mockRestore();
 			revokeUrlSpy.mockRestore();
 		}
+	}
+
+	test("exportGridVideo fails fast and cleans up if AudioContext stays suspended", async () => {
+		await runMockVideoExport(
+			{
+				audioState: "suspended",
+				videoAspectRatio: "9:16",
+				videoResolution: "1080p",
+			},
+			({ canvas, closedCtx, revokedUrl }) => {
+				expect(canvas.width).toBe(1080);
+				expect(canvas.height).toBe(1920);
+				expect(closedCtx).toBe(true);
+				expect(revokedUrl).toBe("blob:export-track-0");
+			},
+			"Audio engine could not start for video export",
+		);
+	});
+
+	test("exportGridVideo rejects and cleans up if recorder.stop() throws at completion", async () => {
+		await runMockVideoExport(
+			{
+				audioState: "running",
+				onStopError: new Error("Stop boom"),
+				trimEndSec: 1,
+			},
+			({ closedCtx, revokedUrl }) => {
+				expect(closedCtx).toBe(true);
+				expect(revokedUrl).toBe("blob:export-track-0");
+			},
+			"Stop boom",
+		);
 	});
 });

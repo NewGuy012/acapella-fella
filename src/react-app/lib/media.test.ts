@@ -21,6 +21,8 @@ import { getVideoDimensions, normalizeHexColor } from "./types.ts";
 describe("media helpers", () => {
 	const originalNavigator = globalThis.navigator;
 	const originalMediaRecorder = globalThis.MediaRecorder;
+	const originalSetTimeout = globalThis.setTimeout;
+	const originalClearTimeout = globalThis.clearTimeout;
 
 	afterEach(() => {
 		Object.defineProperty(globalThis, "navigator", {
@@ -29,6 +31,8 @@ describe("media helpers", () => {
 			writable: true,
 		});
 		globalThis.MediaRecorder = originalMediaRecorder;
+		globalThis.setTimeout = originalSetTimeout;
+		globalThis.clearTimeout = originalClearTimeout;
 	});
 	test("selects highest-priority supported recorder MIME type", () => {
 		const vp8Only = pickRecorderMimeType(
@@ -485,5 +489,103 @@ describe("media helpers", () => {
 			}),
 		).rejects.toThrow("Calibration cancelled");
 		expect(trackStopped).toBe(true);
+	});
+
+	test("runSyncCalibration settles cleanly on recorder stop failure or start timeout", async () => {
+		let stopCalls = 0;
+		const makeStream = () => ({
+			getTracks: () => [
+				{
+					stop: () => {
+						stopCalls++;
+					},
+				},
+			],
+		});
+		Object.defineProperty(globalThis, "navigator", {
+			value: {
+				mediaDevices: {
+					getUserMedia: () => Promise.resolve(makeStream()),
+				},
+			},
+			configurable: true,
+			writable: true,
+		});
+
+		const makeParam = () => ({
+			setValueAtTime: () => undefined,
+			linearRampToValueAtTime: () => undefined,
+			exponentialRampToValueAtTime: () => undefined,
+		});
+		const audioCtx = {
+			state: "running",
+			currentTime: 0,
+			destination: {},
+			createOscillator: () => ({
+				type: "triangle",
+				frequency: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+				start: () => undefined,
+				stop: () => undefined,
+			}),
+			createGain: () => ({
+				gain: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+			}),
+		} as unknown as AudioContext;
+
+		const timers = new Map<number, { delayMs: number; fn: () => void }>();
+		let nextId = 1;
+		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
+			const id = nextId++;
+			timers.set(id, { delayMs, fn });
+			return id as unknown as ReturnType<typeof setTimeout>;
+		}) as unknown as typeof setTimeout;
+		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
+			timers.delete(id as unknown as number);
+		}) as unknown as typeof clearTimeout;
+
+		let fireOnStart = true;
+		globalThis.MediaRecorder = class {
+			state = "inactive";
+			mimeType = "audio/webm";
+			onstart: (() => void) | null = null;
+			onstop: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			ondataavailable: ((e: unknown) => void) | null = null;
+			start() {
+				this.state = "recording";
+				if (fireOnStart) this.onstart?.();
+			}
+			stop() {
+				throw new Error("Stop failed");
+			}
+		} as unknown as typeof MediaRecorder;
+
+		const stopFailPromise = runSyncCalibration({
+			audioCtx,
+			rawVocalMode: true,
+		});
+		await Promise.resolve();
+		for (const entry of [...timers.values()]) {
+			if (entry.delayMs === 3700) entry.fn();
+		}
+		await expect(stopFailPromise).rejects.toThrow("Stop failed");
+		expect(stopCalls).toBe(1);
+
+		fireOnStart = false;
+		timers.clear();
+		const timeoutPromise = runSyncCalibration({
+			audioCtx,
+			rawVocalMode: true,
+		});
+		await Promise.resolve();
+		for (const entry of [...timers.values()]) {
+			if (entry.delayMs === 6000) entry.fn();
+		}
+		await expect(timeoutPromise).rejects.toThrow("Sync calibration timed out");
+		expect(stopCalls).toBe(2);
 	});
 });
