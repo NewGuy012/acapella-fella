@@ -1273,9 +1273,10 @@
 
 .tile-mix-row {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
 	gap: 0.32rem;
+	min-width: 0;
 }
 
 .solo-btn,
@@ -1284,6 +1285,8 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.25rem;
+	flex-shrink: 0;
+	white-space: nowrap;
 	border-radius: 8px;
 	border: 1px solid var(--border-subtle);
 	background: rgba(255, 255, 255, 0.05);
@@ -1310,8 +1313,9 @@
 }
 
 .volume-slider {
-	flex: 1;
-	min-width: 44px;
+	flex: 1 1 0%;
+	width: 0;
+	min-width: 20px;
 	accent-color: var(--slot-accent);
 }
 
@@ -1662,6 +1666,48 @@
 	.count-in-number {
 		font-size: 3rem;
 	}
+
+	.tile-controls {
+		padding: 0.32rem 0.44rem;
+	}
+
+	.tile-mix-row {
+		gap: 0.24rem;
+	}
+
+	.solo-btn,
+	.mute-btn,
+	.trim-toggle-btn {
+		padding: 0.2rem 0.38rem;
+		font-size: 0.7rem;
+		gap: 0.2rem;
+	}
+}
+
+@container (max-width: 244px) {
+	.tile-controls {
+		padding: 0.3rem 0.35rem;
+	}
+
+	.tile-mix-row {
+		gap: 0.2rem;
+	}
+
+	.solo-btn,
+	.mute-btn,
+	.trim-toggle-btn {
+		padding: 0.2rem 0.3rem;
+	}
+
+	.tile-mix-row svg {
+		width: 14px;
+		height: 14px;
+	}
+
+	.solo-btn span,
+	.trim-toggle-btn span {
+		display: none;
+	}
 }
 
 @media (max-width: 620px) {
@@ -1803,13 +1849,6 @@
 		padding: 0.36rem 0.65rem;
 		font-size: 0.72rem;
 		gap: 0.3rem;
-	}
-
-	.solo-btn,
-	.mute-btn,
-	.trim-toggle-btn {
-		padding: 0.2rem 0.38rem;
-		font-size: 0.7rem;
 	}
 }
 

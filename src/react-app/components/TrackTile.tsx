@@ -99,11 +99,12 @@ export function TrackTile({
 }: TrackTileProps) {
 	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
 	const trackUrl = track?.url ?? null;
-	useEffect(() => {
-		setActiveDrawer("none");
-	}, [trackUrl]);
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
+	const hasControls = track !== null && !isActiveCapture;
+	useEffect(() => {
+		if (!trackUrl || isActiveCapture) setActiveDrawer("none");
+	}, [trackUrl, isActiveCapture]);
 
 	const trimStartSec = track ? getTrackStartSec(track) : 0;
 	const playableMaxSec = track
@@ -318,309 +319,316 @@ export function TrackTile({
 				</div>
 			</div>
 
-			{track && !isActiveCapture && (
-				<div className="tile-controls">
-					<div className="tile-mix-row">
-						<button
-							type="button"
-							className={`solo-btn ${isSoloPlaying ? "is-active" : ""}`}
-							onClick={() => onToggleSolo(slot)}
-							disabled={disableActions}
-							aria-pressed={isSoloPlaying}
-							title={isSoloPlaying ? "Pause solo" : "Play this track solo"}
+			<div className="tile-controls">
+				<div className="tile-mix-row">
+					<button
+						type="button"
+						className={`solo-btn ${hasControls && isSoloPlaying ? "is-active" : ""}`}
+						onClick={() => onToggleSolo(slot)}
+						disabled={!hasControls || disableActions}
+						aria-pressed={hasControls && isSoloPlaying}
+						aria-label={
+							hasControls && isSoloPlaying
+								? "Pause solo"
+								: "Play this track solo"
+						}
+						title={
+							hasControls && isSoloPlaying
+								? "Pause solo"
+								: "Play this track solo"
+						}
+					>
+						{hasControls && isSoloPlaying ? <PauseIcon /> : <PlayIcon />}
+						<span>{hasControls && isSoloPlaying ? "Pause" : "Solo"}</span>
+					</button>
+
+					<button
+						type="button"
+						className={`mute-btn ${track?.muted ? "is-muted" : ""}`}
+						onClick={() => track && onPatchTrack(slot, { muted: !track.muted })}
+						disabled={!hasControls}
+						aria-pressed={Boolean(track?.muted)}
+						title={track?.muted ? "Unmute track" : "Mute track"}
+						aria-label={track?.muted ? "Unmute track" : "Mute track"}
+					>
+						{track?.muted ? <MutedIcon /> : <VolumeIcon />}
+					</button>
+
+					<input
+						type="range"
+						className="volume-slider"
+						min={0}
+						max={1}
+						step={0.02}
+						value={track?.volume ?? 1}
+						disabled={!hasControls}
+						aria-label={`${accent.label} volume`}
+						onChange={(event) =>
+							track &&
+							onPatchTrack(slot, { volume: Number(event.target.value) })
+						}
+					/>
+
+					<button
+						type="button"
+						className={`trim-toggle-btn ${hasControls && activeDrawer === "fx" ? "is-open" : ""} ${hasFx ? "has-edits" : ""}`}
+						onClick={() => toggleDrawer("fx")}
+						disabled={!hasControls}
+						aria-expanded={hasControls && activeDrawer === "fx"}
+						aria-label="Sound effects"
+						title="Add vocal sound effects (Reverb, Echo, Tone, Leveler)"
+					>
+						<SparklesIcon />
+						<span>FX</span>
+					</button>
+
+					<button
+						type="button"
+						className={`trim-toggle-btn ${hasControls && activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
+						onClick={() => toggleDrawer("trim")}
+						disabled={!hasControls}
+						aria-expanded={hasControls && activeDrawer === "trim"}
+						aria-label="Trim and sync"
+						title="Trim end of clip & adjust latency sync"
+					>
+						<ScissorsIcon />
+						<span>Trim</span>
+					</button>
+				</div>
+
+				{track && !isActiveCapture && activeDrawer === "fx" && (
+					<div className="tile-editor-drawer">
+						<div
+							className="fx-presets-row"
+							role="group"
+							aria-label="Sound effect presets"
 						>
-							{isSoloPlaying ? <PauseIcon /> : <PlayIcon />}
-							<span>{isSoloPlaying ? "Pause" : "Solo"}</span>
-						</button>
+							{FX_PRESETS.map((preset) => (
+								<button
+									key={preset.id}
+									type="button"
+									className={`mini-btn ${effectsMatch(track.effects, preset.effects) ? "is-selected" : ""}`}
+									onClick={() =>
+										onPatchTrack(slot, { effects: { ...preset.effects } })
+									}
+								>
+									{preset.label}
+								</button>
+							))}
+						</div>
 
-						<button
-							type="button"
-							className={`mute-btn ${track.muted ? "is-muted" : ""}`}
-							onClick={() => onPatchTrack(slot, { muted: !track.muted })}
-							aria-pressed={track.muted}
-							title={track.muted ? "Unmute track" : "Mute track"}
-							aria-label={track.muted ? "Unmute track" : "Mute track"}
-						>
-							{track.muted ? <MutedIcon /> : <VolumeIcon />}
-						</button>
+						<div className="editor-row">
+							<div className="editor-label">
+								<span>Reverb</span>
+								<strong>{Math.round(track.effects.reverb * 100)}%</strong>
+							</div>
+							<div className="editor-controls">
+								<input
+									type="range"
+									min={0}
+									max={1}
+									step={0.02}
+									value={track.effects.reverb}
+									aria-label={`${accent.label} reverb`}
+									onChange={(event) =>
+										updateEffects({ reverb: Number(event.target.value) })
+									}
+								/>
+							</div>
+						</div>
 
-						<input
-							type="range"
-							className="volume-slider"
-							min={0}
-							max={1}
-							step={0.02}
-							value={track.volume}
-							aria-label={`${accent.label} volume`}
-							onChange={(event) =>
-								onPatchTrack(slot, { volume: Number(event.target.value) })
-							}
-						/>
+						<div className="editor-row">
+							<div className="editor-label">
+								<span>Echo</span>
+								<strong>
+									{Math.round(track.effects.echo * 100)}% ·{" "}
+									{track.effects.echoTimeMs}ms
+								</strong>
+							</div>
+							<div className="editor-controls">
+								<input
+									type="range"
+									min={0}
+									max={1}
+									step={0.02}
+									value={track.effects.echo}
+									aria-label={`${accent.label} echo mix`}
+									onChange={(event) =>
+										updateEffects({ echo: Number(event.target.value) })
+									}
+								/>
+								<input
+									type="range"
+									min={MIN_ECHO_MS}
+									max={MAX_ECHO_MS}
+									step={10}
+									value={track.effects.echoTimeMs}
+									disabled={track.effects.echo <= 0.01}
+									aria-label={`${accent.label} echo delay time`}
+									title="Echo delay spacing (ms)"
+									onChange={(event) =>
+										updateEffects({
+											echoTimeMs: Number(event.target.value),
+										})
+									}
+								/>
+							</div>
+						</div>
 
-						<button
-							type="button"
-							className={`trim-toggle-btn ${activeDrawer === "fx" ? "is-open" : ""} ${hasFx ? "has-edits" : ""}`}
-							onClick={() => toggleDrawer("fx")}
-							aria-expanded={activeDrawer === "fx"}
-							title="Add vocal sound effects (Reverb, Echo, Tone, Leveler)"
-						>
-							<SparklesIcon />
-							<span>FX</span>
-						</button>
+						<div className="fx-bottom-row">
+							<label className="fx-tone-label">
+								<span>Tone</span>
+								<select
+									className="fx-tone-select"
+									value={track.effects.tone}
+									aria-label={`${accent.label} vocal tone`}
+									onChange={(event) =>
+										updateEffects({
+											tone: event.target.value as VocalTonePreset,
+										})
+									}
+								>
+									{TONE_PRESETS.map((tone) => (
+										<option key={tone.value} value={tone.value}>
+											{tone.label}
+										</option>
+									))}
+								</select>
+							</label>
 
-						<button
-							type="button"
-							className={`trim-toggle-btn ${activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
-							onClick={() => toggleDrawer("trim")}
-							aria-expanded={activeDrawer === "trim"}
-							title="Trim end of clip & adjust latency sync"
-						>
-							<ScissorsIcon />
-							<span>Trim</span>
-						</button>
-					</div>
-
-					{activeDrawer === "fx" && (
-						<div className="tile-editor-drawer">
-							<div
-								className="fx-presets-row"
-								role="group"
-								aria-label="Sound effect presets"
+							<button
+								type="button"
+								className={`mini-btn ${track.effects.compressor ? "is-selected" : ""}`}
+								onClick={() =>
+									updateEffects({ compressor: !track.effects.compressor })
+								}
+								aria-pressed={track.effects.compressor}
+								title="Gentle vocal compression to even out loud and quiet phrases"
 							>
-								{FX_PRESETS.map((preset) => (
-									<button
-										key={preset.id}
-										type="button"
-										className={`mini-btn ${effectsMatch(track.effects, preset.effects) ? "is-selected" : ""}`}
-										onClick={() =>
-											onPatchTrack(slot, { effects: { ...preset.effects } })
-										}
-									>
-										{preset.label}
-									</button>
-								))}
+								Leveler {track.effects.compressor ? "On" : "Off"}
+							</button>
+						</div>
+					</div>
+				)}
+
+				{track && !isActiveCapture && activeDrawer === "trim" && (
+					<div className="tile-editor-drawer">
+						<div className="editor-row">
+							<div className="editor-label">
+								<span>Trim End</span>
+								<strong>
+									{formatTime(playableTrimSec, true)} /{" "}
+									{formatTime(playableMaxSec, true)}
+								</strong>
 							</div>
-
-							<div className="editor-row">
-								<div className="editor-label">
-									<span>Reverb</span>
-									<strong>{Math.round(track.effects.reverb * 100)}%</strong>
-								</div>
-								<div className="editor-controls">
-									<input
-										type="range"
-										min={0}
-										max={1}
-										step={0.02}
-										value={track.effects.reverb}
-										aria-label={`${accent.label} reverb`}
-										onChange={(event) =>
-											updateEffects({ reverb: Number(event.target.value) })
-										}
-									/>
-								</div>
-							</div>
-
-							<div className="editor-row">
-								<div className="editor-label">
-									<span>Echo</span>
-									<strong>
-										{Math.round(track.effects.echo * 100)}% ·{" "}
-										{track.effects.echoTimeMs}ms
-									</strong>
-								</div>
-								<div className="editor-controls">
-									<input
-										type="range"
-										min={0}
-										max={1}
-										step={0.02}
-										value={track.effects.echo}
-										aria-label={`${accent.label} echo mix`}
-										onChange={(event) =>
-											updateEffects({ echo: Number(event.target.value) })
-										}
-									/>
-									<input
-										type="range"
-										min={MIN_ECHO_MS}
-										max={MAX_ECHO_MS}
-										step={10}
-										value={track.effects.echoTimeMs}
-										disabled={track.effects.echo <= 0.01}
-										aria-label={`${accent.label} echo delay time`}
-										title="Echo delay spacing (ms)"
-										onChange={(event) =>
-											updateEffects({
-												echoTimeMs: Number(event.target.value),
-											})
-										}
-									/>
-								</div>
-							</div>
-
-							<div className="fx-bottom-row">
-								<label className="fx-tone-label">
-									<span>Tone</span>
-									<select
-										className="fx-tone-select"
-										value={track.effects.tone}
-										aria-label={`${accent.label} vocal tone`}
-										onChange={(event) =>
-											updateEffects({
-												tone: event.target.value as VocalTonePreset,
-											})
-										}
-									>
-										{TONE_PRESETS.map((tone) => (
-											<option key={tone.value} value={tone.value}>
-												{tone.label}
-											</option>
-										))}
-									</select>
-								</label>
-
+							<div className="editor-controls">
+								<input
+									type="range"
+									min={Math.min(track.durationSec, trimStartSec + MIN_TRIM_SEC)}
+									max={track.durationSec}
+									step={0.05}
+									value={track.trimEndSec}
+									aria-label={`${accent.label} trim end`}
+									onChange={(event) =>
+										onPatchTrack(slot, {
+											trimEndSec: clampTrimEnd(
+												Number(event.target.value),
+												track.durationSec,
+												trimStartSec,
+											),
+										})
+									}
+								/>
 								<button
 									type="button"
-									className={`mini-btn ${track.effects.compressor ? "is-selected" : ""}`}
+									className="mini-btn"
 									onClick={() =>
-										updateEffects({ compressor: !track.effects.compressor })
+										onPatchTrack(slot, {
+											trimEndSec: clampTrimEnd(
+												currentTimeSec,
+												track.durationSec,
+												trimStartSec,
+											),
+										})
 									}
-									aria-pressed={track.effects.compressor}
-									title="Gentle vocal compression to even out loud and quiet phrases"
+									disabled={currentTimeSec < trimStartSec + MIN_TRIM_SEC}
+									title="Set end trim to this track's current playback position"
 								>
-									Leveler {track.effects.compressor ? "On" : "Off"}
+									Here
+								</button>
+								<button
+									type="button"
+									className="mini-btn"
+									onClick={() =>
+										onPatchTrack(slot, { trimEndSec: track.durationSec })
+									}
+									disabled={!isTrimmed}
+								>
+									Reset
 								</button>
 							</div>
 						</div>
-					)}
 
-					{activeDrawer === "trim" && (
-						<div className="tile-editor-drawer">
-							<div className="editor-row">
-								<div className="editor-label">
-									<span>Trim End</span>
-									<strong>
-										{formatTime(playableTrimSec, true)} /{" "}
-										{formatTime(playableMaxSec, true)}
-									</strong>
-								</div>
-								<div className="editor-controls">
-									<input
-										type="range"
-										min={Math.min(
-											track.durationSec,
-											trimStartSec + MIN_TRIM_SEC,
-										)}
-										max={track.durationSec}
-										step={0.05}
-										value={track.trimEndSec}
-										aria-label={`${accent.label} trim end`}
-										onChange={(event) =>
-											onPatchTrack(slot, {
-												trimEndSec: clampTrimEnd(
-													Number(event.target.value),
-													track.durationSec,
-													trimStartSec,
-												),
-											})
-										}
-									/>
-									<button
-										type="button"
-										className="mini-btn"
-										onClick={() =>
-											onPatchTrack(slot, {
-												trimEndSec: clampTrimEnd(
-													currentTimeSec,
-													track.durationSec,
-													trimStartSec,
-												),
-											})
-										}
-										disabled={currentTimeSec < trimStartSec + MIN_TRIM_SEC}
-										title="Set end trim to this track's current playback position"
-									>
-										Here
-									</button>
-									<button
-										type="button"
-										className="mini-btn"
-										onClick={() =>
-											onPatchTrack(slot, { trimEndSec: track.durationSec })
-										}
-										disabled={!isTrimmed}
-									>
-										Reset
-									</button>
-								</div>
+						<div className="editor-row">
+							<div className="editor-label">
+								<span>Sync Nudge</span>
+								<strong>
+									{track.syncOffsetMs > 0
+										? `+${track.syncOffsetMs}ms`
+										: `${track.syncOffsetMs}ms`}
+								</strong>
 							</div>
-
-							<div className="editor-row">
-								<div className="editor-label">
-									<span>Sync Nudge</span>
-									<strong>
-										{track.syncOffsetMs > 0
-											? `+${track.syncOffsetMs}ms`
-											: `${track.syncOffsetMs}ms`}
-									</strong>
-								</div>
-								<div className="editor-controls">
-									<button
-										type="button"
-										className="mini-btn"
-										onClick={() =>
-											onPatchTrack(slot, {
-												syncOffsetMs: clampSyncOffsetMs(
-													track.syncOffsetMs - 10,
-												),
-											})
-										}
-									>
-										-10ms
-									</button>
-									<input
-										type="range"
-										min={-SYNC_OFFSET_LIMIT_MS}
-										max={SYNC_OFFSET_LIMIT_MS}
-										step={10}
-										value={track.syncOffsetMs}
-										aria-label={`${accent.label} sync offset milliseconds`}
-										onChange={(event) =>
-											onPatchTrack(slot, {
-												syncOffsetMs: clampSyncOffsetMs(
-													Number(event.target.value),
-												),
-											})
-										}
-									/>
-									<button
-										type="button"
-										className="mini-btn"
-										onClick={() =>
-											onPatchTrack(slot, {
-												syncOffsetMs: clampSyncOffsetMs(
-													track.syncOffsetMs + 10,
-												),
-											})
-										}
-									>
-										+10ms
-									</button>
-									<button
-										type="button"
-										className="mini-btn"
-										onClick={() => onPatchTrack(slot, { syncOffsetMs: 0 })}
-										disabled={track.syncOffsetMs === 0}
-									>
-										0ms
-									</button>
-								</div>
+							<div className="editor-controls">
+								<button
+									type="button"
+									className="mini-btn"
+									onClick={() =>
+										onPatchTrack(slot, {
+											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs - 10),
+										})
+									}
+								>
+									-10ms
+								</button>
+								<input
+									type="range"
+									min={-SYNC_OFFSET_LIMIT_MS}
+									max={SYNC_OFFSET_LIMIT_MS}
+									step={10}
+									value={track.syncOffsetMs}
+									aria-label={`${accent.label} sync offset milliseconds`}
+									onChange={(event) =>
+										onPatchTrack(slot, {
+											syncOffsetMs: clampSyncOffsetMs(
+												Number(event.target.value),
+											),
+										})
+									}
+								/>
+								<button
+									type="button"
+									className="mini-btn"
+									onClick={() =>
+										onPatchTrack(slot, {
+											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs + 10),
+										})
+									}
+								>
+									+10ms
+								</button>
+								<button
+									type="button"
+									className="mini-btn"
+									onClick={() => onPatchTrack(slot, { syncOffsetMs: 0 })}
+									disabled={track.syncOffsetMs === 0}
+								>
+									0ms
+								</button>
 							</div>
 						</div>
-					)}
-				</div>
-			)}
+					</div>
+				)}
+			</div>
 		</article>
 	);
 }

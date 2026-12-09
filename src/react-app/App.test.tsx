@@ -7,8 +7,10 @@ import {
 	SettingsPopover,
 } from "./components/HeaderBar.tsx";
 import { InfoModal } from "./components/InfoModal.tsx";
+import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
-import { DEFAULT_SETTINGS } from "./lib/types.ts";
+import { DEFAULT_EFFECTS } from "./lib/effects.ts";
+import { DEFAULT_SETTINGS, type TrackItem } from "./lib/types.ts";
 
 describe("App smoke render", () => {
 	test("renders studio header, 4 track tiles, and transport bar", () => {
@@ -18,6 +20,7 @@ describe("App smoke render", () => {
 		expect(html).toContain("Record Alto");
 		expect(html).toContain("Record Tenor");
 		expect(html).toContain("Record Bass");
+		expect(html.match(/class="tile-controls"/g)?.length).toBe(4);
 		expect(html).toContain("Play All");
 		expect(html).toContain("<span>Export</span>");
 		expect(html).toContain('aria-label="Export options"');
@@ -355,5 +358,79 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(errorHtml).not.toContain("Export before refresh");
+	});
+
+	test("TrackTile renders playback and FX strip by default, disabled until a recorded track is idle", () => {
+		const recordedTrack: TrackItem = {
+			id: 0,
+			blob: new Blob(["test"], { type: "video/webm" }),
+			url: "blob:test-track",
+			mimeType: "video/webm",
+			durationSec: 4,
+			trimStartSec: 0,
+			trimEndSec: 4,
+			volume: 0.85,
+			muted: false,
+			syncOffsetMs: 0,
+			mirrored: true,
+			effects: { ...DEFAULT_EFFECTS },
+		};
+		const baseProps = {
+			slot: 0 as const,
+			countInRemaining: 0,
+			recordingElapsedSec: 0,
+			referenceDurationSec: 0,
+			isSoloPlaying: false,
+			isPlayAllActive: false,
+			currentTimeSec: 0,
+			mirrorPreview: true,
+			disableActions: false,
+			onStartRecord: () => undefined,
+			onStopRecord: () => undefined,
+			onCancelCountIn: () => undefined,
+			onToggleSolo: () => undefined,
+			onDelete: () => undefined,
+			onDownload: () => undefined,
+			onPatchTrack: () => undefined,
+			setRecordedVideoRef: () => undefined,
+			setLivePreviewRef: () => undefined,
+		};
+
+		const emptyHtml = renderToStaticMarkup(
+			<TrackTile {...baseProps} track={null} recordingPhase="idle" />,
+		);
+		expect(emptyHtml).toContain('class="tile-controls"');
+		expect(emptyHtml).toContain('class="tile-mix-row"');
+		expect(emptyHtml).toContain(
+			'disabled="" aria-pressed="false" aria-label="Play this track solo"',
+		);
+		expect(emptyHtml).toContain('disabled="" aria-label="Soprano volume"');
+		expect(emptyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+		expect(emptyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
+		);
+
+		const recordingHtml = renderToStaticMarkup(
+			<TrackTile
+				{...baseProps}
+				track={recordedTrack}
+				recordingPhase="recording"
+			/>,
+		);
+		expect(recordingHtml).toContain('class="tile-controls"');
+		expect(recordingHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+
+		const readyHtml = renderToStaticMarkup(
+			<TrackTile {...baseProps} track={recordedTrack} recordingPhase="idle" />,
+		);
+		expect(readyHtml).toContain('class="tile-controls"');
+		expect(readyHtml).not.toContain('disabled="" aria-label="Soprano volume"');
+		expect(readyHtml).not.toContain(
+			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
 	});
 });
