@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import logoUrl from "../../../public/logo.svg";
 import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
 import {
@@ -15,7 +21,13 @@ import {
 	type VideoAspectRatio,
 	type VideoResolution,
 } from "../lib/types.ts";
-import { InfoIcon, MetronomeIcon, SettingsIcon } from "./Icons.tsx";
+import {
+	FolderIcon,
+	InfoIcon,
+	MetronomeIcon,
+	SaveIcon,
+	SettingsIcon,
+} from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
 
 interface HeaderBarProps {
@@ -34,6 +46,15 @@ interface HeaderBarProps {
 	cameras: readonly MediaDeviceInfo[];
 	microphones: readonly MediaDeviceInfo[];
 	onRefreshDevices: () => void;
+	projectsCount: number;
+	activeProjectName: string | null;
+	isDirty: boolean;
+	canSaveProject: boolean;
+	isSavingProject: boolean;
+	sidebarOpen: boolean;
+	projectsBtnRef?: RefObject<HTMLButtonElement | null>;
+	onToggleSidebar: () => void;
+	onSaveProject: () => void;
 }
 
 type HeaderPanel = "none" | "metronome" | "settings" | "info";
@@ -515,7 +536,7 @@ export function SettingsPopover({
 	);
 }
 
-/** Sticky studio header bar with brand lockup, centered metronome strip, and studio actions. */
+/** Sticky studio header bar with brand lockup, project workspace controls, metronome strip, and studio actions. */
 export function HeaderBar({
 	settings,
 	onUpdateSettings,
@@ -532,6 +553,15 @@ export function HeaderBar({
 	cameras,
 	microphones,
 	onRefreshDevices,
+	projectsCount,
+	activeProjectName,
+	isDirty,
+	canSaveProject,
+	isSavingProject,
+	sidebarOpen,
+	projectsBtnRef,
+	onToggleSidebar,
+	onSaveProject,
 }: HeaderBarProps) {
 	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const metronomeRef = useRef<HTMLDivElement>(null);
@@ -576,21 +606,84 @@ export function HeaderBar({
 		setOpenPanel((prev) => (prev === "info" ? "none" : prev));
 	}, []);
 
+	const saveDisabled =
+		!canSaveProject ||
+		isBusyRecording ||
+		isExporting ||
+		isCalibrating ||
+		isSavingProject;
+
 	return (
 		<>
 			<header className="studio-header">
 				<div className="header-top">
-					<div className="brand-group">
-						<img
-							src={logoUrl}
-							alt="Acapella Fella logo"
-							className="brand-logo"
-							width={32}
-							height={32}
-						/>
-						<div>
-							<h1 className="brand-title">Acapella Fella</h1>
-							<p className="brand-subtitle">4-Track SATB Vocal Studio</p>
+					<div className="header-left">
+						<div className="brand-group">
+							<img
+								src={logoUrl}
+								alt="Acapella Fella logo"
+								className="brand-logo"
+								width={32}
+								height={32}
+							/>
+							<div className="brand-text">
+								<h1 className="brand-title">Acapella Fella</h1>
+								<p className="brand-subtitle">4-Track SATB Vocal Studio</p>
+							</div>
+						</div>
+
+						<div className="header-workspace">
+							<button
+								ref={projectsBtnRef}
+								type="button"
+								className={`ghost-btn compact projects-toggle-btn ${sidebarOpen ? "is-active" : ""}`}
+								onClick={onToggleSidebar}
+								aria-expanded={sidebarOpen}
+								aria-label={
+									activeProjectName
+										? `Projects (${activeProjectName}${isDirty ? ", unsaved changes" : ""})`
+										: `Projects (${projectsCount} saved)`
+								}
+								title="Open local projects & backups sidebar"
+							>
+								<FolderIcon width={14} height={14} />
+								{activeProjectName ? (
+									<>
+										<span className="projects-toggle-label">
+											{activeProjectName}
+										</span>
+										{isDirty && (
+											<span className="project-dirty-dot" aria-hidden="true" />
+										)}
+									</>
+								) : (
+									<>
+										<span className="projects-toggle-label">Projects</span>
+										{projectsCount > 0 && (
+											<span className="projects-count-badge">
+												({projectsCount})
+											</span>
+										)}
+									</>
+								)}
+							</button>
+
+							<button
+								type="button"
+								className={`ghost-btn compact header-save-btn ${isDirty && canSaveProject ? "is-active" : ""}`}
+								onClick={onSaveProject}
+								disabled={saveDisabled}
+								title={
+									!canSaveProject
+										? "Record at least 1 track before saving a project"
+										: activeProjectName
+											? `Save changes to "${activeProjectName}"`
+											: "Save current scratchpad as a local project"
+								}
+							>
+								<SaveIcon width={14} height={14} />
+								<span>{isSavingProject ? "Saving..." : "Save"}</span>
+							</button>
 						</div>
 					</div>
 

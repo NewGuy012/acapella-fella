@@ -1,0 +1,466 @@
+import {
+	type CSSProperties,
+	type RefObject,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
+import type { StorageEstimate } from "../lib/storage.ts";
+import { formatBytes, sanitizeProjectName } from "../lib/timeline.ts";
+import {
+	MAX_PROJECT_NAME_LENGTH,
+	type ProjectRecord,
+	SLOT_ACCENTS,
+	SLOT_INDICES,
+} from "../lib/types.ts";
+import {
+	CopyIcon,
+	DownloadIcon,
+	EditIcon,
+	PlusIcon,
+	SaveIcon,
+	TrashIcon,
+	UploadIcon,
+} from "./Icons.tsx";
+
+interface ProjectsSidebarProps {
+	open: boolean;
+	projects: readonly ProjectRecord[];
+	activeProjectId: string | null;
+	activeProjectName: string;
+	isDirty: boolean;
+	recordedCount: number;
+	isBusy: boolean;
+	storageEstimate: StorageEstimate | null;
+	returnFocusRef?: RefObject<HTMLButtonElement | null>;
+	onClose: () => void;
+	onNewProject: () => void;
+	onSaveProject: () => void;
+	onSaveAsProject: () => void;
+	onLoadProject: (id: string) => void;
+	onRenameProject: (id: string, name: string) => void;
+	onDuplicateProject: (id: string) => void;
+	onDeleteProject: (id: string) => void;
+	onExportProjectZip: (id: string) => void;
+	onImportProjectZip: (file: File) => void;
+}
+
+function formatSavedAt(timestampMs: number): string {
+	const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
+	if (diffSec < 60) return "Just now";
+	const diffMin = Math.floor(diffSec / 60);
+	if (diffMin < 60) return `${diffMin}m ago`;
+	const diffHr = Math.floor(diffMin / 60);
+	if (diffHr < 24) return `${diffHr}h ago`;
+	return new Date(timestampMs).toLocaleDateString(undefined, {
+		month: "short",
+		day: "numeric",
+	});
+}
+
+/** Collapsible left drawer listing locally saved SATB projects, quick actions, and storage meter. */
+export function ProjectsSidebar({
+	open,
+	projects,
+	activeProjectId,
+	activeProjectName,
+	isDirty,
+	recordedCount,
+	isBusy,
+	storageEstimate,
+	returnFocusRef,
+	onClose,
+	onNewProject,
+	onSaveProject,
+	onSaveAsProject,
+	onLoadProject,
+	onRenameProject,
+	onDuplicateProject,
+	onDeleteProject,
+	onExportProjectZip,
+	onImportProjectZip,
+}: ProjectsSidebarProps) {
+	const titleId = useId();
+	const closeBtnRef = useRef<HTMLButtonElement>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+	const renameInputRef = useRef<HTMLInputElement>(null);
+	const wasOpenRef = useRef(false);
+	const onCloseRef = useRef(onClose);
+	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const [renameDraft, setRenameDraft] = useState("");
+	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+	useEffect(() => {
+		onCloseRef.current = onClose;
+	}, [onClose]);
+
+	useEffect(() => {
+		if (open) {
+			wasOpenRef.current = true;
+			closeBtnRef.current?.focus();
+			const onKeyDown = (event: KeyboardEvent) => {
+				if (event.key === "Escape") onCloseRef.current();
+			};
+			document.addEventListener("keydown", onKeyDown);
+			return () => document.removeEventListener("keydown", onKeyDown);
+		}
+		setRenamingId(null);
+		setConfirmDeleteId(null);
+		if (wasOpenRef.current) {
+			wasOpenRef.current = false;
+			returnFocusRef?.current?.focus();
+		}
+	}, [open, returnFocusRef]);
+
+	useEffect(() => {
+		if (renamingId) {
+			renameInputRef.current?.focus();
+			renameInputRef.current?.select();
+		}
+	}, [renamingId]);
+
+	useEffect(() => {
+		if (!confirmDeleteId) return;
+		if (isBusy) {
+			setConfirmDeleteId(null);
+			return;
+		}
+		const timer = setTimeout(() => setConfirmDeleteId(null), 3000);
+		return () => clearTimeout(timer);
+	}, [confirmDeleteId, isBusy]);
+
+	if (!open) return null;
+
+	const canSave = recordedCount > 0 && !isBusy;
+	const usagePct =
+		storageEstimate && storageEstimate.quotaBytes > 0
+			? Math.min(
+					100,
+					Math.round(
+						(storageEstimate.usageBytes / storageEstimate.quotaBytes) * 100,
+					),
+				)
+			: 0;
+
+	return (
+		<div
+			className="projects-backdrop"
+			onClick={(event) => {
+				if (event.target === event.currentTarget) onClose();
+			}}
+		>
+			<aside
+				className="projects-drawer"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={titleId}
+			>
+				<div className="projects-drawer-header">
+					<h2 id={titleId} className="projects-drawer-title">
+						Projects
+					</h2>
+					<button
+						ref={closeBtnRef}
+						type="button"
+						className="info-modal-close"
+						onClick={onClose}
+						aria-label="Close projects sidebar"
+					>
+						×
+					</button>
+				</div>
+
+				<div className="projects-top-actions">
+					<button
+						type="button"
+						className="ghost-btn compact"
+						onClick={onNewProject}
+						disabled={isBusy}
+						title="Start a blank scratchpad"
+					>
+						<PlusIcon width={14} height={14} />
+						<span>+ New</span>
+					</button>
+					<button
+						type="button"
+						className="ghost-btn compact"
+						onClick={() => fileInputRef.current?.click()}
+						disabled={isBusy}
+						title="Import a .acapella.zip backup archive"
+					>
+						<UploadIcon width={14} height={14} />
+						<span>Import .zip</span>
+					</button>
+					<input
+						ref={fileInputRef}
+						type="file"
+						accept=".zip,application/zip"
+						hidden
+						aria-label="Import .acapella.zip backup"
+						onChange={(event) => {
+							const file = event.target.files?.[0];
+							event.target.value = "";
+							if (file) onImportProjectZip(file);
+						}}
+					/>
+				</div>
+
+				<div className="projects-session-strip">
+					<div className="projects-session-meta">
+						<span className="projects-session-label">
+							{activeProjectId ? activeProjectName : "Unsaved Scratchpad"}
+						</span>
+						<span
+							className={`projects-session-badge ${isDirty ? "is-dirty" : ""}`}
+						>
+							{activeProjectId
+								? isDirty
+									? "Unsaved edits"
+									: "Saved"
+								: recordedCount > 0
+									? "Unsaved"
+									: "Empty"}
+						</span>
+					</div>
+					<div className="projects-session-buttons">
+						<button
+							type="button"
+							className="ghost-btn compact is-active"
+							onClick={onSaveProject}
+							disabled={!canSave}
+							title={
+								recordedCount === 0
+									? "Record at least 1 track before saving"
+									: "Save project locally"
+							}
+						>
+							<SaveIcon width={14} height={14} />
+							<span>Save</span>
+						</button>
+						{activeProjectId !== null && (
+							<button
+								type="button"
+								className="ghost-btn compact"
+								onClick={onSaveAsProject}
+								disabled={!canSave}
+								title="Save a separate copy of this project"
+							>
+								<span>Save As</span>
+							</button>
+						)}
+					</div>
+				</div>
+
+				<div className="projects-list" role="list">
+					{projects.length === 0 ? (
+						<div className="projects-empty">
+							<p>No saved projects yet.</p>
+							<small>
+								Recorded takes stay in your scratchpad until you click{" "}
+								<strong>Save</strong>.
+							</small>
+						</div>
+					) : (
+						projects.map((project) => {
+							const isActive = project.id === activeProjectId;
+							const isRenaming = renamingId === project.id;
+							const isConfirmDelete = confirmDeleteId === project.id;
+							const cleanRename = sanitizeProjectName(renameDraft, "");
+
+							return (
+								<div
+									key={project.id}
+									className={`project-card ${isActive ? "is-active" : ""}`}
+									role="listitem"
+								>
+									{isRenaming ? (
+										<form
+											className="project-rename-form"
+											onSubmit={(event) => {
+												event.preventDefault();
+												if (!cleanRename) return;
+												onRenameProject(project.id, cleanRename);
+												setRenamingId(null);
+											}}
+										>
+											<input
+												ref={renameInputRef}
+												type="text"
+												className="project-rename-input"
+												value={renameDraft}
+												maxLength={MAX_PROJECT_NAME_LENGTH}
+												aria-label="Project name"
+												onChange={(event) => setRenameDraft(event.target.value)}
+												onKeyDown={(event) => {
+													if (event.key === "Escape") {
+														event.stopPropagation();
+														setRenamingId(null);
+													}
+												}}
+											/>
+											<div className="project-rename-actions">
+												<button
+													type="submit"
+													className="mini-btn is-selected"
+													disabled={!cleanRename || isBusy}
+												>
+													Save
+												</button>
+												<button
+													type="button"
+													className="mini-btn"
+													onClick={() => setRenamingId(null)}
+												>
+													Cancel
+												</button>
+											</div>
+										</form>
+									) : (
+										<button
+											type="button"
+											className="project-card-load"
+											onClick={() => onLoadProject(project.id)}
+											disabled={isBusy}
+											aria-current={isActive ? "true" : undefined}
+										>
+											<div className="project-card-top">
+												<span className="project-card-name">
+													{project.name}
+												</span>
+												<span
+													className="project-satb-dots"
+													aria-label={`${project.tracks.filter(Boolean).length} of 4 SATB tracks`}
+												>
+													{SLOT_INDICES.map((slot) => {
+														const populated = project.tracks[slot] !== null;
+														return (
+															<span
+																key={slot}
+																className={`project-satb-dot ${populated ? "is-filled" : ""}`}
+																style={
+																	{
+																		"--dot-color": SLOT_ACCENTS[slot].color,
+																	} as CSSProperties
+																}
+																title={`${SLOT_ACCENTS[slot].label}: ${populated ? "Recorded" : "Empty"}`}
+															/>
+														);
+													})}
+												</span>
+											</div>
+											<div className="project-meta-row">
+												<span>
+													{project.settings.bpm} BPM ·{" "}
+													{project.settings.timeSignature}
+												</span>
+												<span>
+													{formatBytes(project.totalSizeBytes)} ·{" "}
+													{formatSavedAt(project.updatedAt)}
+												</span>
+											</div>
+										</button>
+									)}
+
+									<div className="project-card-actions">
+										<button
+											type="button"
+											className="mini-btn"
+											disabled={isBusy}
+											title="Rename project"
+											aria-label={`Rename ${project.name}`}
+											onClick={() => {
+												setConfirmDeleteId(null);
+												setRenamingId(project.id);
+												setRenameDraft(project.name);
+											}}
+										>
+											<EditIcon width={12} height={12} />
+										</button>
+										<button
+											type="button"
+											className="mini-btn"
+											disabled={isBusy}
+											title="Duplicate project"
+											aria-label={`Duplicate ${project.name}`}
+											onClick={() => {
+												setConfirmDeleteId(null);
+												onDuplicateProject(project.id);
+											}}
+										>
+											<CopyIcon width={12} height={12} />
+										</button>
+										<button
+											type="button"
+											className="mini-btn"
+											disabled={isBusy}
+											title="Export .acapella.zip backup"
+											aria-label={`Export ${project.name} as .acapella.zip`}
+											onClick={() => {
+												setConfirmDeleteId(null);
+												onExportProjectZip(project.id);
+											}}
+										>
+											<DownloadIcon width={12} height={12} />
+										</button>
+										<button
+											type="button"
+											className={`mini-btn ${isConfirmDelete ? "is-danger" : ""}`}
+											disabled={isBusy}
+											title={
+												isConfirmDelete
+													? "Click again to permanently delete"
+													: "Delete project"
+											}
+											aria-label={
+												isConfirmDelete
+													? `Confirm delete ${project.name}`
+													: `Delete ${project.name}`
+											}
+											onClick={() => {
+												if (!isConfirmDelete) {
+													setConfirmDeleteId(project.id);
+													return;
+												}
+												setConfirmDeleteId(null);
+												onDeleteProject(project.id);
+											}}
+										>
+											<TrashIcon width={12} height={12} />
+											{isConfirmDelete && <span>Delete?</span>}
+										</button>
+									</div>
+								</div>
+							);
+						})
+					)}
+				</div>
+
+				<div className="projects-storage-footer">
+					<div className="projects-storage-row">
+						<span>
+							{storageEstimate
+								? `${formatBytes(storageEstimate.usageBytes)} used locally`
+								: "Browser-local storage"}
+						</span>
+						{storageEstimate && storageEstimate.quotaBytes > 0 && (
+							<span>{usagePct}%</span>
+						)}
+					</div>
+					{storageEstimate && storageEstimate.quotaBytes > 0 && (
+						<div className="projects-storage-bar" aria-hidden="true">
+							<div
+								className="projects-storage-fill"
+								style={{ width: `${usagePct}%` }}
+							/>
+						</div>
+					)}
+					<small>
+						Clearing browser site data removes local projects. Export{" "}
+						<code>.acapella.zip</code> for permanent backups.
+					</small>
+				</div>
+			</aside>
+		</div>
+	);
+}

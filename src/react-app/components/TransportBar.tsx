@@ -16,6 +16,7 @@ import {
 
 interface TransportBarProps {
 	recordedCount: number;
+	hasUnsavedChanges?: boolean;
 	isPlayingAll: boolean;
 	isBusy: boolean;
 	exportProgress: number | null;
@@ -38,6 +39,7 @@ interface TransportBarProps {
 /** Bottom transport deck for synchronized Play All, Restart, Looping, timeline scrubbing, Export, and Clear All. */
 export function TransportBar({
 	recordedCount,
+	hasUnsavedChanges,
 	isPlayingAll,
 	isBusy,
 	exportProgress,
@@ -65,6 +67,7 @@ export function TransportBar({
 	const exportMenuRef = useRef<HTMLDivElement>(null);
 	const prevAllTracksReadyRef = useRef(allTracksReady);
 	const isExporting = exportProgress !== null;
+	const showUnsaved = hasUnsavedChanges ?? recordedCount > 0;
 	const disabled = recordedCount === 0 || isBusy;
 
 	useEffect(() => {
@@ -199,11 +202,13 @@ export function TransportBar({
 
 				<div className="transport-actions">
 					<div
-						className={`status-pill ${recordedCount > 0 ? "has-unsaved" : ""}`}
+						className={`status-pill ${showUnsaved ? "has-unsaved" : ""}`}
 						title={
-							recordedCount > 0
-								? "Recorded clips reset on browser refresh — download or Export to keep copies"
-								: undefined
+							showUnsaved
+								? "Unsaved changes — click Save or Export to keep copies"
+								: recordedCount > 0
+									? "Project saved locally in your browser"
+									: undefined
 						}
 					>
 						{statusText}

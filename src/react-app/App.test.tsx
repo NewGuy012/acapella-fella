@@ -7,10 +7,20 @@ import {
 	SettingsPopover,
 } from "./components/HeaderBar.tsx";
 import { InfoModal } from "./components/InfoModal.tsx";
+import {
+	SaveProjectModal,
+	UnsavedChangesModal,
+} from "./components/ProjectDialogs.tsx";
+import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import { DEFAULT_EFFECTS } from "./lib/effects.ts";
-import { DEFAULT_SETTINGS, type TrackItem } from "./lib/types.ts";
+import { pickProjectSettings } from "./lib/timeline.ts";
+import {
+	DEFAULT_SETTINGS,
+	type ProjectRecord,
+	type TrackItem,
+} from "./lib/types.ts";
 
 describe("App smoke render", () => {
 	test("renders studio header, 4 track tiles, and transport bar", () => {
@@ -25,6 +35,8 @@ describe("App smoke render", () => {
 		expect(html).toContain("<span>Export</span>");
 		expect(html).toContain("Clear All");
 		expect(html).toContain("Overdub On");
+		expect(html).toContain("Projects");
+		expect(html).toContain("Save");
 		expect(html).toContain("Open metronome controls");
 		expect(html).toContain('aria-label="Info"');
 		expect(html).toContain('aria-label="Settings"');
@@ -48,7 +60,10 @@ describe("App smoke render", () => {
 		expect(html).toContain('role="dialog"');
 		expect(html).toContain("Local-Only Storage");
 		expect(html).toContain("current session");
+		expect(html).toContain("OPFS");
 		expect(html).toContain("IndexedDB");
+		expect(html).toContain("Projects &amp; Backups");
+		expect(html).toContain(".acapella.zip");
 		expect(html).toContain("Overdub On / Off");
 		expect(html).toContain("Metronome On / Off");
 		expect(html).toContain("Calibrate Sync");
@@ -79,9 +94,53 @@ describe("App smoke render", () => {
 				cameras={[]}
 				microphones={[]}
 				onRefreshDevices={() => undefined}
+				projectsCount={2}
+				activeProjectName="Hymn 1"
+				isDirty
+				canSaveProject
+				isSavingProject={false}
+				sidebarOpen={false}
+				onToggleSidebar={() => undefined}
+				onSaveProject={() => undefined}
 			/>,
 		);
 		expect(headerHtml).toContain("Stop Click");
+		expect(headerHtml).toContain("Hymn 1");
+		expect(headerHtml).toContain("project-dirty-dot");
+		expect(headerHtml).toContain("Save");
+
+		const scratchpadHeaderHtml = renderToStaticMarkup(
+			<HeaderBar
+				settings={DEFAULT_SETTINGS}
+				onUpdateSettings={() => undefined}
+				onTapTempo={() => undefined}
+				activeBeat={null}
+				practiceClickActive={false}
+				onTogglePracticeClick={() => undefined}
+				hasTracks={false}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				calibrationError={null}
+				onCalibrateSync={() => undefined}
+				cameras={[]}
+				microphones={[]}
+				onRefreshDevices={() => undefined}
+				projectsCount={3}
+				activeProjectName={null}
+				isDirty={false}
+				canSaveProject={false}
+				isSavingProject={false}
+				sidebarOpen={false}
+				onToggleSidebar={() => undefined}
+				onSaveProject={() => undefined}
+			/>,
+		);
+		expect(scratchpadHeaderHtml).toContain("Projects");
+		expect(scratchpadHeaderHtml).toContain("(3)");
+		expect(scratchpadHeaderHtml).toContain(
+			'title="Record at least 1 track before saving a project"',
+		);
 
 		const defaultPopoverHtml = renderToStaticMarkup(
 			<MetronomePopover
@@ -212,6 +271,132 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(errorHtml).not.toContain("Export to save");
+
+		const savedCleanHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={2}
+				hasUnsavedChanges={false}
+				statusText="2/4 tracks ready"
+			/>,
+		);
+		expect(savedCleanHtml).not.toContain("has-unsaved");
+	});
+
+	test("ProjectsSidebar and project dialogs render empty, populated, save, and 0-track unsaved states", () => {
+		const sampleProject: ProjectRecord = {
+			id: "proj-1",
+			name: "Sunday Quartet",
+			createdAt: Date.now() - 60_000,
+			updatedAt: Date.now() - 30_000,
+			totalSizeBytes: 12 * 1024 * 1024,
+			settings: pickProjectSettings(DEFAULT_SETTINGS),
+			tracks: [
+				{
+					id: 0,
+					mimeType: "video/webm",
+					durationSec: 10,
+					trimStartSec: 0,
+					trimEndSec: 10,
+					volume: 1,
+					muted: false,
+					syncOffsetMs: 0,
+					mirrored: true,
+					effects: { ...DEFAULT_EFFECTS },
+					blobKey: "blob-0",
+					sizeBytes: 12 * 1024 * 1024,
+				},
+				null,
+				null,
+				null,
+			],
+		};
+
+		const emptySidebarHtml = renderToStaticMarkup(
+			<ProjectsSidebar
+				open
+				projects={[]}
+				activeProjectId={null}
+				activeProjectName=""
+				isDirty={false}
+				recordedCount={0}
+				isBusy={false}
+				storageEstimate={{ usageBytes: 0, quotaBytes: 1000, persisted: false }}
+				onClose={() => undefined}
+				onNewProject={() => undefined}
+				onSaveProject={() => undefined}
+				onSaveAsProject={() => undefined}
+				onLoadProject={() => undefined}
+				onRenameProject={() => undefined}
+				onDuplicateProject={() => undefined}
+				onDeleteProject={() => undefined}
+				onExportProjectZip={() => undefined}
+				onImportProjectZip={() => undefined}
+			/>,
+		);
+		expect(emptySidebarHtml).toContain("No saved projects yet");
+		expect(emptySidebarHtml).toContain("Unsaved Scratchpad");
+
+		const populatedSidebarHtml = renderToStaticMarkup(
+			<ProjectsSidebar
+				open
+				projects={[sampleProject]}
+				activeProjectId="proj-1"
+				activeProjectName="Sunday Quartet"
+				isDirty={false}
+				recordedCount={1}
+				isBusy={false}
+				storageEstimate={{
+					usageBytes: 12 * 1024 * 1024,
+					quotaBytes: 100 * 1024 * 1024,
+					persisted: true,
+				}}
+				onClose={() => undefined}
+				onNewProject={() => undefined}
+				onSaveProject={() => undefined}
+				onSaveAsProject={() => undefined}
+				onLoadProject={() => undefined}
+				onRenameProject={() => undefined}
+				onDuplicateProject={() => undefined}
+				onDeleteProject={() => undefined}
+				onExportProjectZip={() => undefined}
+				onImportProjectZip={() => undefined}
+			/>,
+		);
+		expect(populatedSidebarHtml).toContain("Sunday Quartet");
+		expect(populatedSidebarHtml).toContain("100 BPM");
+		expect(populatedSidebarHtml).toContain("12 MB");
+		expect(populatedSidebarHtml).toContain("12 MB used locally");
+		expect(populatedSidebarHtml).toContain("Save As");
+
+		const saveModalHtml = renderToStaticMarkup(
+			<SaveProjectModal
+				mode="save"
+				initialName="Song 1"
+				isBusy={false}
+				onConfirm={() => undefined}
+				onCancel={() => undefined}
+			/>,
+		);
+		expect(saveModalHtml).toContain("Save Project");
+		expect(saveModalHtml).toContain('value="Song 1"');
+
+		const unsavedZeroTrackHtml = renderToStaticMarkup(
+			<UnsavedChangesModal
+				open
+				targetLabel='switch to "Sunday Quartet"'
+				needsProjectName={false}
+				defaultName="Song 1"
+				recordedCount={0}
+				isBusy={false}
+				onSaveAndContinue={() => undefined}
+				onDiscardAndContinue={() => undefined}
+				onCancel={() => undefined}
+			/>,
+		);
+		expect(unsavedZeroTrackHtml).toContain("Record at least 1 track");
+		expect(unsavedZeroTrackHtml).toContain("Discard &amp; Switch");
+		expect(unsavedZeroTrackHtml).toContain("Save &amp; Switch");
 	});
 
 	test("TrackTile renders playback and FX strip by default, disabled until a recorded track is idle", () => {

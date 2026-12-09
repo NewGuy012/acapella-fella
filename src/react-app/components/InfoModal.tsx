@@ -91,6 +91,26 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			},
 		],
 	},
+	{
+		title: "Projects & Backups",
+		items: [
+			{
+				label: "Scratchpad & Save",
+				description:
+					"New sessions start in an unsaved scratchpad. Click Save to store recorded clips, FX, trims, sync offsets, and tempo/layout settings locally.",
+			},
+			{
+				label: "Projects Sidebar",
+				description:
+					"Switch between saved projects, rename, duplicate, or start a fresh blank scratchpad without losing saved work.",
+			},
+			{
+				label: ".acapella.zip Archives",
+				description:
+					"Export portable .acapella.zip backups to survive full browser site-data resets or restore projects later.",
+			},
+		],
+	},
 ];
 
 interface InfoModalProps {
@@ -163,9 +183,10 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 				<div className="info-storage-banner">
 					<strong>Local-Only Storage</strong>
 					<span>
-						Nothing is uploaded. Recordings only persist in memory during the
-						current session—refreshing will delete and reset all recordings
-						(download or Export to save). Settings save locally in IndexedDB.
+						Nothing is uploaded. Scratchpad clips stay in memory for the current
+						session until you click <strong>Save</strong> (stored locally in
+						OPFS and IndexedDB) or <strong>Export</strong>. Export{" "}
+						<code>.acapella.zip</code> backups to survive browser data resets.
 					</span>
 				</div>
 

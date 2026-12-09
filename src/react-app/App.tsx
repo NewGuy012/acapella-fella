@@ -8,6 +8,11 @@ import {
 } from "react";
 import "./App.css";
 import { HeaderBar } from "./components/HeaderBar.tsx";
+import {
+	SaveProjectModal,
+	UnsavedChangesModal,
+} from "./components/ProjectDialogs.tsx";
+import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
@@ -45,7 +50,20 @@ import {
 	waitForPlaybackReady,
 } from "./lib/media.ts";
 import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
-import { loadSettings, saveSettings } from "./lib/storage.ts";
+import { exportProjectZip, importProjectZip } from "./lib/projectZip.ts";
+import {
+	cleanupOrphanedProjectBlobs,
+	deleteProject,
+	duplicateProject,
+	getStorageEstimate,
+	listProjects,
+	loadProject,
+	loadSettings,
+	renameProject,
+	type StorageEstimate,
+	saveProject,
+	saveSettings,
+} from "./lib/storage.ts";
 import {
 	calculateTapTempoBpm,
 	clampGridZoom,
@@ -58,7 +76,9 @@ import {
 	getMasterDuration,
 	getTrackStartSec,
 	getTrackVideoTime,
+	pickProjectSettings,
 	sanitizeSettings,
+	splitSettingsPatch,
 } from "./lib/timeline.ts";
 import {
 	DEFAULT_GRID_ZOOM,
@@ -66,6 +86,7 @@ import {
 	getVideoDimensions,
 	MAX_GRID_ZOOM,
 	MIN_GRID_ZOOM,
+	type ProjectRecord,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
 	type SlotIndex,
@@ -104,6 +125,9 @@ interface PlaybackClock {
 	audioCtx: AudioContext | null;
 	anchorAudioTime: number;
 }
+
+type PendingWorkspaceAction =
+	{ kind: "load"; projectId: string } | { kind: "new" };
 
 const EMPTY_TRACKS: TrackSlots = [null, null, null, null];
 const ZERO_PLAYHEADS: PlayheadTuple = [0, 0, 0, 0];
@@ -180,7 +204,23 @@ function toFriendlyMediaError(error: unknown): string {
 function App() {
 	const [tracks, setTracks] = useState<TrackSlots>(EMPTY_TRACKS);
 	const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
+	const [globalSettings, setGlobalSettings] =
+		useState<StudioSettings>(DEFAULT_SETTINGS);
 	const [hydrated, setHydrated] = useState(false);
+
+	const [projects, setProjects] = useState<ProjectRecord[]>([]);
+	const [sidebarOpen, setSidebarOpen] = useState(false);
+	const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+	const [activeProjectName, setActiveProjectName] = useState("");
+	const [isDirty, setIsDirty] = useState(false);
+	const [isProjectBusy, setIsProjectBusy] = useState(false);
+	const [storageEstimate, setStorageEstimate] =
+		useState<StorageEstimate | null>(null);
+	const [saveModalMode, setSaveModalMode] = useState<"save" | "save-as" | null>(
+		null,
+	);
+	const [pendingAction, setPendingAction] =
+		useState<PendingWorkspaceAction | null>(null);
 
 	const [capture, setCapture] = useState<CaptureState>(IDLE_CAPTURE);
 	const [soloSlot, setSoloSlot] = useState<SlotIndex | null>(null);
@@ -208,10 +248,18 @@ function App() {
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const isBusyRecording = capture.phase !== "idle";
 	const isStudioBusy =
-		isBusyRecording || exportProgress !== null || isCalibrating;
+		isBusyRecording ||
+		exportProgress !== null ||
+		isCalibrating ||
+		isProjectBusy;
 
 	const tracksRef = useRef<TrackSlots>(EMPTY_TRACKS);
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
+	const globalSettingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
+	const activeProjectIdRef = useRef<string | null>(null);
+	const activeProjectNameRef = useRef("");
+	const isDirtyRef = useRef(false);
+	const projectsBtnRef = useRef<HTMLButtonElement | null>(null);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
 	const lastVideoSeekMsRef = useRef<Map<SlotIndex, number>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
@@ -265,6 +313,12 @@ function App() {
 	useEffect(() => {
 		settingsRef.current = settings;
 	}, [settings]);
+
+	useEffect(() => {
+		activeProjectIdRef.current = activeProjectId;
+		activeProjectNameRef.current = activeProjectName;
+		isDirtyRef.current = isDirty;
+	}, [activeProjectId, activeProjectName, isDirty]);
 
 	const ensurePlaybackAudioContext = useCallback((): AudioContext | null => {
 		if (typeof AudioContext === "undefined") return null;
@@ -410,32 +464,60 @@ function App() {
 		[stopSlotBufferPlayback],
 	);
 
-	// Hydrate studio settings from IndexedDB (recorded clips stay in memory only).
+	const refreshProjectsLibrary = useCallback(async () => {
+		try {
+			const [nextProjects, estimate] = await Promise.all([
+				listProjects(),
+				getStorageEstimate(),
+			]);
+			setProjects(nextProjects);
+			setStorageEstimate(estimate);
+		} catch {
+			// Best-effort refresh; keep studio usable even if storage APIs are restricted.
+		}
+	}, []);
+
+	// Hydrate global studio settings and saved project list from IndexedDB (live scratchpad takes stay in memory).
 	useEffect(() => {
 		let cancelled = false;
 		void loadSettings()
 			.then((savedSettings) => {
 				if (cancelled) return;
-				setSettings((prev) => sanitizeSettings(savedSettings, prev));
+				const nextGlobal = sanitizeSettings(savedSettings, DEFAULT_SETTINGS);
+				globalSettingsRef.current = nextGlobal;
+				setGlobalSettings(nextGlobal);
+				setSettings(nextGlobal);
 				setHydrated(true);
 			})
 			.catch(() => {
 				if (!cancelled) setHydrated(true);
 			});
 
+		void cleanupOrphanedProjectBlobs()
+			.then(() => {
+				if (!cancelled) return refreshProjectsLibrary();
+			})
+			.catch(() => undefined);
+
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [refreshProjectsLibrary]);
 
-	// Persist studio settings after initial hydration (debounced for smooth slider drags).
+	// Persist global studio settings after initial hydration (debounced for smooth slider drags).
 	useEffect(() => {
 		if (!hydrated) return;
 		const timer = setTimeout(() => {
-			void saveSettings(settings).catch(() => undefined);
+			void saveSettings(globalSettings).catch(() => undefined);
 		}, 150);
 		return () => clearTimeout(timer);
-	}, [hydrated, settings]);
+	}, [hydrated, globalSettings]);
+
+	useEffect(() => {
+		if (sidebarOpen) {
+			void refreshProjectsLibrary();
+		}
+	}, [sidebarOpen, refreshProjectsLibrary]);
 
 	// Keep active AudioBufferSourceNodes and fallback <video> elements synced with track mix/FX/timing edits.
 	useEffect(() => {
@@ -609,7 +691,7 @@ function App() {
 	);
 	const masterDuration = useMemo(() => getMasterDuration(tracks), [tracks]);
 	const hasUnsavedSession =
-		recordedTracks.length > 0 || isBusyRecording || exportProgress !== null;
+		isDirty || isBusyRecording || exportProgress !== null;
 
 	// Prompt before closing or refreshing while recorded tracks or active capture/export live in memory.
 	useEffect(() => {
@@ -1323,6 +1405,26 @@ function App() {
 
 	const handleUpdateSettings = useCallback((patch: Partial<StudioSettings>) => {
 		setSettings((prev) => ({ ...prev, ...patch }));
+		if (activeProjectIdRef.current === null) {
+			setGlobalSettings((prev) => {
+				const next = { ...prev, ...patch };
+				globalSettingsRef.current = next;
+				return next;
+			});
+			return;
+		}
+		const { globalPatch, projectPatch } = splitSettingsPatch(patch);
+		if (Object.keys(globalPatch).length > 0) {
+			setGlobalSettings((prev) => {
+				const next = { ...prev, ...globalPatch };
+				globalSettingsRef.current = next;
+				return next;
+			});
+		}
+		if (Object.keys(projectPatch).length > 0) {
+			isDirtyRef.current = true;
+			setIsDirty(true);
+		}
 	}, []);
 
 	const handleTapTempo = useCallback(() => {
@@ -1340,9 +1442,9 @@ function App() {
 
 		const bpm = calculateTapTempoBpm(recent);
 		if (bpm !== null) {
-			setSettings((prev) => ({ ...prev, bpm }));
+			handleUpdateSettings({ bpm });
 		}
-	}, [isBusyRecording, isCalibrating]);
+	}, [handleUpdateSettings, isBusyRecording, isCalibrating]);
 
 	const handleTogglePracticeClick = useCallback(() => {
 		if (isStudioBusy) return;
@@ -1623,6 +1725,8 @@ function App() {
 									next[slot] = nextItem;
 									return next;
 								});
+								isDirtyRef.current = true;
+								setIsDirty(true);
 
 								masterTimeRef.current = 0;
 								setMasterTime(0);
@@ -1917,10 +2021,9 @@ function App() {
 			signal: controller.signal,
 		})
 			.then((latencyMs) => {
-				setSettings((prev) => ({
-					...prev,
+				handleUpdateSettings({
 					recordingLatencyMs: clampRecordingLatencyMs(latencyMs),
-				}));
+				});
 			})
 			.catch((err) => {
 				if (err instanceof DOMException && err.name === "AbortError") return;
@@ -1930,7 +2033,12 @@ function App() {
 				calibrationAbortRef.current = null;
 				setIsCalibrating(false);
 			});
-	}, [ensurePlaybackAudioContext, isStudioBusy, stopAllTransport]);
+	}, [
+		ensurePlaybackAudioContext,
+		handleUpdateSettings,
+		isStudioBusy,
+		stopAllTransport,
+	]);
 
 	const handlePatchTrack = useCallback((slot: SlotIndex, patch: TrackPatch) => {
 		setTracks((prev) => {
@@ -1948,24 +2056,29 @@ function App() {
 			};
 			return next;
 		});
+		isDirtyRef.current = true;
+		setIsDirty(true);
 	}, []);
 
 	const handleDeleteSlot = useCallback(
 		(slot: SlotIndex) => {
 			if (isStudioBusy) return;
+			const existing = tracksRef.current[slot];
+			if (!existing) return;
 			if (soloSlot === slot) setSoloSlot(null);
 			stopSlotBufferPlayback(slot);
-			setTracks((prev) => {
-				if (!prev[slot]) return prev;
-				const next: TrackSlots = [...prev];
-				next[slot] = null;
-				return next;
-			});
+			const next: TrackSlots = [...tracksRef.current];
+			next[slot] = null;
+			setTracks(next);
 			setPlayheads((prev) => {
-				const next: PlayheadTuple = [...prev];
-				next[slot] = 0;
-				return next;
+				const nextHeads: PlayheadTuple = [...prev];
+				nextHeads[slot] = 0;
+				return nextHeads;
 			});
+			const stillDirty =
+				activeProjectIdRef.current !== null || next.some(Boolean);
+			isDirtyRef.current = stillDirty;
+			setIsDirty(stillDirty);
 		},
 		[isStudioBusy, soloSlot, stopSlotBufferPlayback],
 	);
@@ -1985,7 +2098,344 @@ function App() {
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
+		const stillDirty = activeProjectIdRef.current !== null;
+		isDirtyRef.current = stillDirty;
+		setIsDirty(stillDirty);
 	}, [isStudioBusy, stopAllTransport]);
+
+	const performSaveProject = useCallback(
+		async (rawName: string, asNewProject: boolean): Promise<boolean> => {
+			if (!tracksRef.current.some(Boolean)) {
+				setErrorMessage("Record at least one track before saving a project.");
+				return false;
+			}
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			try {
+				const targetId = asNewProject
+					? undefined
+					: (activeProjectIdRef.current ?? undefined);
+				const { project, blobKeys } = await saveProject({
+					id: targetId,
+					name: rawName,
+					settings: pickProjectSettings(settingsRef.current),
+					tracks: tracksRef.current,
+				});
+				setTracks((prev) => {
+					const next: TrackSlots = [...prev];
+					for (const slot of SLOT_INDICES) {
+						const track = next[slot];
+						const blobKey = blobKeys[slot];
+						if (track && blobKey) {
+							next[slot] = { ...track, persistedBlobKey: blobKey };
+						}
+					}
+					return next;
+				});
+				activeProjectIdRef.current = project.id;
+				activeProjectNameRef.current = project.name;
+				isDirtyRef.current = false;
+				setActiveProjectId(project.id);
+				setActiveProjectName(project.name);
+				setIsDirty(false);
+				await refreshProjectsLibrary();
+				return true;
+			} catch (err) {
+				setErrorMessage(
+					err instanceof Error ? err.message : "Failed to save project.",
+				);
+				return false;
+			} finally {
+				setIsProjectBusy(false);
+			}
+		},
+		[refreshProjectsLibrary],
+	);
+
+	const applyLoadedProject = useCallback(
+		async (projectId: string) => {
+			stopAllTransport();
+			setErrorMessage(null);
+			const { project, tracks: loaded } = await loadProject(projectId);
+			const nextTracks: TrackSlots = [null, null, null, null];
+			const nextPlayheads: PlayheadTuple = [...ZERO_PLAYHEADS];
+			for (const slot of SLOT_INDICES) {
+				const item = loaded[slot];
+				if (!item) continue;
+				const trackItem: TrackItem = {
+					...item,
+					url: URL.createObjectURL(item.blob),
+				};
+				nextTracks[slot] = trackItem;
+				nextPlayheads[slot] = getInitialTrackTime(trackItem);
+			}
+			masterTimeRef.current = 0;
+			setMasterTime(0);
+			setTracks(nextTracks);
+			setPlayheads(nextPlayheads);
+			setSettings({
+				...globalSettingsRef.current,
+				...project.settings,
+			});
+			activeProjectIdRef.current = project.id;
+			activeProjectNameRef.current = project.name;
+			isDirtyRef.current = false;
+			setActiveProjectId(project.id);
+			setActiveProjectName(project.name);
+			setIsDirty(false);
+			setSidebarOpen(false);
+			await refreshProjectsLibrary();
+		},
+		[refreshProjectsLibrary, stopAllTransport],
+	);
+
+	const executeLoadProject = useCallback(
+		async (projectId: string) => {
+			setIsProjectBusy(true);
+			try {
+				await applyLoadedProject(projectId);
+			} catch (err) {
+				setErrorMessage(
+					err instanceof Error ? err.message : "Failed to load saved project.",
+				);
+			} finally {
+				setIsProjectBusy(false);
+			}
+		},
+		[applyLoadedProject],
+	);
+
+	const executeNewProject = useCallback(() => {
+		stopAllTransport();
+		setErrorMessage(null);
+		setTracks(EMPTY_TRACKS);
+		masterTimeRef.current = 0;
+		setMasterTime(0);
+		setPlayheads(ZERO_PLAYHEADS);
+		setSettings(globalSettingsRef.current);
+		activeProjectIdRef.current = null;
+		activeProjectNameRef.current = "";
+		isDirtyRef.current = false;
+		setActiveProjectId(null);
+		setActiveProjectName("");
+		setIsDirty(false);
+		setSidebarOpen(false);
+	}, [stopAllTransport]);
+
+	const handleSaveClick = useCallback(() => {
+		if (isStudioBusy || !tracksRef.current.some(Boolean)) return;
+		if (activeProjectIdRef.current !== null) {
+			void performSaveProject(activeProjectNameRef.current, false);
+			return;
+		}
+		setSaveModalMode("save");
+	}, [isStudioBusy, performSaveProject]);
+
+	const handleSaveAsClick = useCallback(() => {
+		if (isStudioBusy || !tracksRef.current.some(Boolean)) return;
+		setSaveModalMode("save-as");
+	}, [isStudioBusy]);
+
+	const handleConfirmSaveModal = useCallback(
+		(name: string) => {
+			const asNew = saveModalMode === "save-as";
+			void performSaveProject(name, asNew).then((ok) => {
+				if (ok) setSaveModalMode(null);
+			});
+		},
+		[performSaveProject, saveModalMode],
+	);
+
+	const handleRequestLoadProject = useCallback(
+		(projectId: string) => {
+			if (isStudioBusy) return;
+			if (projectId === activeProjectIdRef.current && !isDirtyRef.current) {
+				setSidebarOpen(false);
+				return;
+			}
+			if (!isDirtyRef.current) {
+				void executeLoadProject(projectId);
+				return;
+			}
+			setPendingAction({ kind: "load", projectId });
+		},
+		[executeLoadProject, isStudioBusy],
+	);
+
+	const handleRequestNewProject = useCallback(() => {
+		if (isStudioBusy) return;
+		if (!isDirtyRef.current) {
+			executeNewProject();
+			return;
+		}
+		setPendingAction({ kind: "new" });
+	}, [executeNewProject, isStudioBusy]);
+
+	const runPendingAction = useCallback(
+		(action: PendingWorkspaceAction) => {
+			if (action.kind === "new") {
+				executeNewProject();
+			} else {
+				void executeLoadProject(action.projectId);
+			}
+		},
+		[executeLoadProject, executeNewProject],
+	);
+
+	const handleConfirmUnsavedSave = useCallback(
+		(name?: string) => {
+			const action = pendingAction;
+			if (!action) return;
+			const targetName =
+				activeProjectIdRef.current !== null
+					? activeProjectNameRef.current
+					: (name ?? `Song ${projects.length + 1}`);
+			void performSaveProject(targetName, false).then((ok) => {
+				setPendingAction(null);
+				if (ok) runPendingAction(action);
+			});
+		},
+		[pendingAction, performSaveProject, projects.length, runPendingAction],
+	);
+
+	const handleDiscardUnsaved = useCallback(() => {
+		const action = pendingAction;
+		setPendingAction(null);
+		if (action) runPendingAction(action);
+	}, [pendingAction, runPendingAction]);
+
+	const handleRenameProject = useCallback(
+		(id: string, name: string) => {
+			if (isStudioBusy) return;
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			void renameProject(id, name)
+				.then((updated) => {
+					if (id === activeProjectIdRef.current) {
+						activeProjectNameRef.current = updated.name;
+						setActiveProjectName(updated.name);
+					}
+					return refreshProjectsLibrary();
+				})
+				.catch((err) => {
+					setErrorMessage(
+						err instanceof Error ? err.message : "Failed to rename project.",
+					);
+				})
+				.finally(() => setIsProjectBusy(false));
+		},
+		[isStudioBusy, refreshProjectsLibrary],
+	);
+
+	const handleDuplicateProject = useCallback(
+		(id: string) => {
+			if (isStudioBusy) return;
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			void duplicateProject(id)
+				.then(() => refreshProjectsLibrary())
+				.catch((err) => {
+					setErrorMessage(
+						err instanceof Error ? err.message : "Failed to duplicate project.",
+					);
+				})
+				.finally(() => setIsProjectBusy(false));
+		},
+		[isStudioBusy, refreshProjectsLibrary],
+	);
+
+	const handleDeleteProject = useCallback(
+		(id: string) => {
+			if (isStudioBusy) return;
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			void deleteProject(id)
+				.then(() => {
+					if (id === activeProjectIdRef.current) {
+						activeProjectIdRef.current = null;
+						activeProjectNameRef.current = "";
+						setActiveProjectId(null);
+						setActiveProjectName("");
+						setTracks(
+							(prev) =>
+								prev.map((t) =>
+									t ? { ...t, persistedBlobKey: undefined } : null,
+								) as TrackSlots,
+						);
+						const hasLiveTracks = tracksRef.current.some(Boolean);
+						isDirtyRef.current = hasLiveTracks;
+						setIsDirty(hasLiveTracks);
+					}
+					return refreshProjectsLibrary();
+				})
+				.catch((err) => {
+					setErrorMessage(
+						err instanceof Error ? err.message : "Failed to delete project.",
+					);
+				})
+				.finally(() => setIsProjectBusy(false));
+		},
+		[isStudioBusy, refreshProjectsLibrary],
+	);
+
+	const handleExportProjectZip = useCallback(
+		(id: string) => {
+			if (isStudioBusy) return;
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			void loadProject(id)
+				.then(({ project, tracks: loaded }) =>
+					exportProjectZip({
+						name: project.name,
+						settings: project.settings,
+						tracks: loaded,
+					}),
+				)
+				.then(({ blob, filename }) => {
+					downloadBlob(blob, filename);
+				})
+				.catch((err) => {
+					setErrorMessage(
+						err instanceof Error
+							? err.message
+							: "Failed to export .acapella.zip backup.",
+					);
+				})
+				.finally(() => setIsProjectBusy(false));
+		},
+		[isStudioBusy],
+	);
+
+	const handleImportProjectZip = useCallback(
+		(file: File) => {
+			if (isStudioBusy) return;
+			setErrorMessage(null);
+			setIsProjectBusy(true);
+			void importProjectZip(file)
+				.then((imported) =>
+					saveProject({
+						name: imported.name,
+						settings: imported.settings,
+						tracks: imported.tracks,
+					}),
+				)
+				.then(async ({ project }) => {
+					await refreshProjectsLibrary();
+					if (!isDirtyRef.current) {
+						await applyLoadedProject(project.id);
+					}
+				})
+				.catch((err) => {
+					setErrorMessage(
+						err instanceof Error
+							? err.message
+							: "Failed to import .acapella.zip archive.",
+					);
+				})
+				.finally(() => setIsProjectBusy(false));
+		},
+		[applyLoadedProject, isStudioBusy, refreshProjectsLibrary],
+	);
 
 	const startExport = useCallback(
 		(kind: ExportKind) => {
@@ -2044,6 +2494,9 @@ function App() {
 	}, [capture.slot, tracks]);
 
 	const statusText = useMemo(() => {
+		if (isProjectBusy) {
+			return "Syncing project...";
+		}
 		if (isCalibrating) {
 			return "Calibrating audio sync...";
 		}
@@ -2073,6 +2526,7 @@ function App() {
 		}
 		return `${recordedTracks.length}/4 tracks ready`;
 	}, [
+		isProjectBusy,
 		isCalibrating,
 		exportState,
 		capture.phase,
@@ -2101,6 +2555,22 @@ function App() {
 		});
 	};
 
+	const defaultSaveName =
+		saveModalMode === "save-as" && activeProjectName
+			? `${activeProjectName} (Copy)`
+			: `Song ${projects.length + 1}`;
+	const pendingTargetLabel =
+		pendingAction?.kind === "new"
+			? "start a new blank project"
+			: pendingAction?.kind === "load"
+				? (() => {
+						const target = projects.find(
+							(p) => p.id === pendingAction.projectId,
+						);
+						return target ? `switch to "${target.name}"` : "switch projects";
+					})()
+				: "";
+
 	return (
 		<div className="studio-shell">
 			<HeaderBar
@@ -2119,6 +2589,15 @@ function App() {
 				cameras={cameras}
 				microphones={microphones}
 				onRefreshDevices={refreshDevices}
+				projectsCount={projects.length}
+				activeProjectName={activeProjectId ? activeProjectName : null}
+				isDirty={isDirty}
+				canSaveProject={recordedTracks.length > 0}
+				isSavingProject={isProjectBusy}
+				sidebarOpen={sidebarOpen}
+				projectsBtnRef={projectsBtnRef}
+				onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+				onSaveProject={handleSaveClick}
 			/>
 
 			<main className="stage-main">
@@ -2214,6 +2693,7 @@ function App() {
 
 			<TransportBar
 				recordedCount={recordedTracks.length}
+				hasUnsavedChanges={isDirty}
 				isPlayingAll={isPlayingAll}
 				isBusy={isStudioBusy}
 				exportProgress={exportProgress}
@@ -2233,6 +2713,52 @@ function App() {
 				onExport={startExport}
 				onCancelExport={handleCancelExport}
 				onDismissError={() => setErrorMessage(null)}
+			/>
+
+			<ProjectsSidebar
+				open={sidebarOpen}
+				projects={projects}
+				activeProjectId={activeProjectId}
+				activeProjectName={activeProjectName}
+				isDirty={isDirty}
+				recordedCount={recordedTracks.length}
+				isBusy={isStudioBusy}
+				storageEstimate={storageEstimate}
+				returnFocusRef={projectsBtnRef}
+				onClose={() => setSidebarOpen(false)}
+				onNewProject={handleRequestNewProject}
+				onSaveProject={handleSaveClick}
+				onSaveAsProject={handleSaveAsClick}
+				onLoadProject={handleRequestLoadProject}
+				onRenameProject={handleRenameProject}
+				onDuplicateProject={handleDuplicateProject}
+				onDeleteProject={handleDeleteProject}
+				onExportProjectZip={handleExportProjectZip}
+				onImportProjectZip={handleImportProjectZip}
+			/>
+
+			<SaveProjectModal
+				mode={saveModalMode}
+				initialName={defaultSaveName}
+				isBusy={isProjectBusy}
+				onConfirm={handleConfirmSaveModal}
+				onCancel={() => {
+					if (!isProjectBusy) setSaveModalMode(null);
+				}}
+			/>
+
+			<UnsavedChangesModal
+				open={pendingAction !== null}
+				targetLabel={pendingTargetLabel}
+				needsProjectName={activeProjectId === null}
+				defaultName={`Song ${projects.length + 1}`}
+				recordedCount={recordedTracks.length}
+				isBusy={isProjectBusy}
+				onSaveAndContinue={handleConfirmUnsavedSave}
+				onDiscardAndContinue={handleDiscardUnsaved}
+				onCancel={() => {
+					if (!isProjectBusy) setPendingAction(null);
+				}}
 			/>
 		</div>
 	);
