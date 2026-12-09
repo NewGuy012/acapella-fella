@@ -54,6 +54,7 @@ describe("App smoke render", () => {
 		);
 		expect(html).toContain('role="dialog"');
 		expect(html).toContain("Metronome On / Off");
+		expect(html).toContain("Tap");
 		expect(html).toContain("Test / Stop Click");
 		expect(html).toContain("Play Click");
 		expect(html).toContain("Metronome Sync On / Off");

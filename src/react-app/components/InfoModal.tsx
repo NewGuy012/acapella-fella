@@ -30,6 +30,11 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 					"Clicks during count-in and recording; beat LEDs still run when Off.",
 			},
 			{
+				label: "Tap",
+				description:
+					"Sets BPM in Controls by averaging consecutive taps (gaps over 2s reset).",
+			},
+			{
 				label: "Test / Stop Click",
 				description:
 					"Plays a standalone click in Controls to check BPM and time signature.",
