@@ -267,6 +267,12 @@ function pickAudioRecorderMimeType(): string {
 		: "";
 }
 
+const CALIBRATION_TIMEOUT_MS = 6000;
+
+function createCancelledError(message: string): DOMException {
+	return new DOMException(message, "AbortError");
+}
+
 /** Runs an acoustic loopback click test through MediaRecorder to measure speaker+mic+encoder latency. */
 export async function runSyncCalibration(options: {
 	audioCtx: AudioContext;
@@ -276,7 +282,7 @@ export async function runSyncCalibration(options: {
 }): Promise<number> {
 	const { audioCtx, audioDeviceId, rawVocalMode, signal } = options;
 	if (signal?.aborted) {
-		throw new DOMException("Calibration cancelled", "AbortError");
+		throw createCancelledError("Calibration cancelled");
 	}
 	if (!navigator.mediaDevices?.getUserMedia) {
 		throw new Error("Microphone recording is not supported in this browser.");
@@ -308,7 +314,7 @@ export async function runSyncCalibration(options: {
 
 	try {
 		if (signal?.aborted) {
-			throw new DOMException("Calibration cancelled", "AbortError");
+			throw createCancelledError("Calibration cancelled");
 		}
 		const mimeType = pickAudioRecorderMimeType();
 		const recorder = mimeType
@@ -320,10 +326,12 @@ export async function runSyncCalibration(options: {
 		const recordedBlob = await new Promise<Blob>((resolve, reject) => {
 			let settled = false;
 			let stopTimer: ReturnType<typeof setTimeout> | null = null;
+			let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 			const scheduledNodes: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
 
 			const cleanup = () => {
 				if (stopTimer !== null) clearTimeout(stopTimer);
+				if (safetyTimer !== null) clearTimeout(safetyTimer);
 				signal?.removeEventListener("abort", onAbort);
 				for (const { osc, gain } of scheduledNodes) {
 					try {
@@ -350,8 +358,7 @@ export async function runSyncCalibration(options: {
 				reject(err);
 			};
 
-			const onAbort = () =>
-				fail(new DOMException("Calibration cancelled", "AbortError"));
+			const onAbort = () => fail(createCancelledError("Calibration cancelled"));
 
 			if (signal?.aborted) {
 				onAbort();
@@ -377,6 +384,7 @@ export async function runSyncCalibration(options: {
 			};
 
 			recorder.onstart = () => {
+				if (settled) return;
 				const recStartTime = audioCtx.currentTime;
 				for (const offsetSec of pulseOffsetsSec) {
 					const when = recStartTime + offsetSec;
@@ -395,11 +403,27 @@ export async function runSyncCalibration(options: {
 				}
 
 				stopTimer = setTimeout(() => {
-					if (recorder.state === "recording") {
+					if (settled) return;
+					if (recorder.state !== "recording") {
+						fail(new Error("Calibration recording stopped unexpectedly."));
+						return;
+					}
+					try {
 						recorder.stop();
+					} catch (err) {
+						fail(
+							err instanceof Error
+								? err
+								: new Error("Calibration recording failed."),
+						);
 					}
 				}, 3700);
 			};
+
+			safetyTimer = setTimeout(
+				() => fail(new Error("Sync calibration timed out. Please try again.")),
+				CALIBRATION_TIMEOUT_MS,
+			);
 
 			try {
 				recorder.start(200);
@@ -414,11 +438,11 @@ export async function runSyncCalibration(options: {
 
 		const bytes = await recordedBlob.arrayBuffer();
 		if (signal?.aborted) {
-			throw new DOMException("Calibration cancelled", "AbortError");
+			throw createCancelledError("Calibration cancelled");
 		}
 		const decoded = await audioCtx.decodeAudioData(bytes);
 		if (signal?.aborted) {
-			throw new DOMException("Calibration cancelled", "AbortError");
+			throw createCancelledError("Calibration cancelled");
 		}
 		const latencyMs = detectCalibrationLatencyMs(decoded, pulseOffsetsSec);
 		if (latencyMs === null) {
@@ -477,7 +501,7 @@ const HAVE_FUTURE_DATA = 3;
 const DEFAULT_SEEK_COOLDOWN_MS = 600;
 
 function createPlaybackCancelledError(): DOMException {
-	return new DOMException("Playback preparation cancelled", "AbortError");
+	return createCancelledError("Playback preparation cancelled");
 }
 
 /** Returns true when a video is actively seeking or lacks enough buffered data for drift correction. */

@@ -63,6 +63,7 @@ export function MetronomePopover({
 	onTogglePracticeClick,
 }: MetronomePopoverProps) {
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
+	const ignoreNextBlurRef = useRef(false);
 	const tempoLocked =
 		isBusyRecording || isCalibrating || (settings.metronomeSync && hasTracks);
 	const tempoLockReason = isBusyRecording
@@ -151,7 +152,11 @@ export function MetronomePopover({
 								value={bpmDraft ?? String(settings.bpm)}
 								disabled={tempoLocked}
 								aria-label="Tempo BPM"
+								onFocus={() => {
+									ignoreNextBlurRef.current = false;
+								}}
 								onChange={(event) => {
+									ignoreNextBlurRef.current = false;
 									const raw = event.target.value;
 									setBpmDraft(raw);
 									const trimmed = raw.trim();
@@ -168,16 +173,24 @@ export function MetronomePopover({
 										}
 									}
 								}}
-								onBlur={commitBpmDraft}
+								onBlur={() => {
+									if (ignoreNextBlurRef.current) {
+										ignoreNextBlurRef.current = false;
+										return;
+									}
+									commitBpmDraft();
+								}}
 								onKeyDown={(event) => {
 									if (event.key === "Enter") {
 										commitBpmDraft();
+										ignoreNextBlurRef.current = true;
 										event.currentTarget.blur();
 									} else if (event.key === "Escape") {
 										if (bpmDraft !== null) {
 											event.stopPropagation();
 											setBpmDraft(null);
 										}
+										ignoreNextBlurRef.current = true;
 										event.currentTarget.blur();
 									}
 								}}

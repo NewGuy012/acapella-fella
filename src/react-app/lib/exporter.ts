@@ -747,7 +747,7 @@ export async function exportGridVideo(
 			let stopped = false;
 			let settled = false;
 
-			const stopMedia = () => {
+			const stopMedia = (rejectOnStopError = false) => {
 				if (stopped) return;
 				stopped = true;
 				cancelAnimationFrame(rafId);
@@ -769,11 +769,23 @@ export async function exportGridVideo(
 						channel.video.playbackRate = 1;
 					}
 				}
-				if (recorder.state !== "inactive") {
-					try {
-						recorder.stop();
-					} catch {
-						// Ignore stop errors if recorder already errored or ended.
+				if (recorder.state === "inactive") {
+					if (rejectOnStopError) {
+						rejectExport(
+							new Error("MediaRecorder stopped unexpectedly during export."),
+						);
+					}
+					return;
+				}
+				try {
+					recorder.stop();
+				} catch (err) {
+					if (rejectOnStopError) {
+						rejectExport(
+							err instanceof Error
+								? err
+								: new Error("Failed to finalize video export."),
+						);
 					}
 				}
 			};
@@ -808,15 +820,18 @@ export async function exportGridVideo(
 			recorder.onstop = () => {
 				if (settled) return;
 				if (isDocumentHidden()) {
+					stopMedia();
 					rejectExport(createHiddenTabExportError());
 					return;
 				}
 				if (options.signal?.aborted) {
+					stopMedia();
 					rejectExport(createExportCancelledError());
 					return;
 				}
 				settled = true;
 				cleanupListeners();
+				stopMedia();
 				resolve(
 					new Blob(chunks, {
 						type: recorder.mimeType || mimeChoice.mimeType || "video/webm",
@@ -899,7 +914,7 @@ export async function exportGridVideo(
 
 				if (elapsedSec >= masterDuration) {
 					options.onProgress?.(1);
-					stopMedia();
+					stopMedia(true);
 					return;
 				}
 

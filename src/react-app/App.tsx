@@ -374,6 +374,11 @@ function App() {
 				timelineTrack,
 			} = options;
 			stopSlotBufferPlayback(slot);
+			const fallbackFx = slotFxMapRef.current.get(slot);
+			if (fallbackFx) {
+				fallbackFx.fx.dispose();
+				slotFxMapRef.current.delete(slot);
+			}
 
 			const window = computeTrackAudioWindow(
 				timelineTrack ?? track,
@@ -1669,7 +1674,12 @@ function App() {
 							? {
 									preRollLeadSec: 0.5,
 									onPreRoll: (downbeatAt) => {
-										if (captureSessionRef.current !== sessionId) return;
+										if (
+											captureSessionRef.current !== sessionId ||
+											recorderStarted
+										) {
+											return;
+										}
 										downbeatAudioTime = downbeatAt;
 										try {
 											beginRecorder();
@@ -1693,7 +1703,9 @@ function App() {
 						},
 						onCountInComplete: (downbeatAt) => {
 							if (captureSessionRef.current !== sessionId) return;
-							downbeatAudioTime = downbeatAt;
+							if (!recorderStarted) {
+								downbeatAudioTime = downbeatAt;
+							}
 							try {
 								if (!recorderStarted) {
 									beginRecorder();
@@ -1707,17 +1719,27 @@ function App() {
 								failCapture(sessionId, err);
 								return;
 							}
-							recordStartMs = performance.now();
+							const initialElapsed =
+								syncLocked && audioCtx
+									? Math.max(0, audioCtx.currentTime - downbeatAudioTime)
+									: 0;
+							recordStartMs = performance.now() - initialElapsed * 1000;
 							setCapture({
 								slot,
 								phase: "recording",
 								countInRemaining: 0,
-								elapsedSec: 0,
+								elapsedSec: initialElapsed,
 							});
 
 							const shouldOverdub = settingsRef.current.overdubEnabled;
 							if (shouldOverdub) {
-								syncVideosToMaster(0, true, slot, true, overdubBufferMode);
+								syncVideosToMaster(
+									initialElapsed,
+									true,
+									slot,
+									true,
+									overdubBufferMode,
+								);
 							}
 
 							let lastUiMs = 0;

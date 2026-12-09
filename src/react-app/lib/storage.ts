@@ -24,7 +24,13 @@ function openDb(): Promise<IDBDatabase> {
 			}
 		};
 
-		request.onsuccess = () => resolve(request.result);
+		request.onsuccess = () => {
+			const db = request.result;
+			db.onversionchange = () => db.close();
+			resolve(db);
+		};
+		request.onblocked = () =>
+			reject(new Error("IndexedDB upgrade blocked by another tab"));
 		request.onerror = () =>
 			reject(request.error ?? new Error("Failed to open IndexedDB"));
 	});
