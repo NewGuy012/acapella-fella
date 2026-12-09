@@ -18,6 +18,9 @@
 
 ---
 
+> [!IMPORTANT]
+> **100% Local-Only Storage:** All recordings, mixes, vocal FX, and settings are stored strictly in your browser via IndexedDB (`acapella-fella-db`) and processed locally on your device—no accounts, no cloud sync, and no server uploads. Clearing browser site data deletes saved tracks, so use per-track download or **Export 2x2** to save permanent copies.
+
 ## Features
 
 - **2x2 SATB Vocal Grid**: Record up to 4 vocal parts (Soprano, Alto, Tenor, Bass) with distinct stage accents.
@@ -26,7 +29,6 @@
 - **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-500ms` to `+500ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler) across playback and export.
 - **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, individual downloads, and client-side 2x2 grid video export.
 - **Headphones / Raw Vocal Mode**: Choose camera & mic devices, mirror preview, and toggle browser echo cancellation/noise suppression off for clean headphone vocals.
-- **Local-Only Storage**: All recordings, edits, vocal FX, and settings are stored strictly in your browser via IndexedDB (`acapella-fella-db`) and processed on your device—nothing is uploaded to a server. Tracks do not sync across browsers/devices and are removed if browser site data is cleared, so use per-track download or **Export 2x2** to keep permanent copies.
 
 ## Quick Start
 
