@@ -14,6 +14,10 @@
     <img src="https://img.shields.io/badge/Cloudflare_Workers-Edge-18181b?style=for-the-badge&logo=cloudflareworkers&logoColor=f38020" alt="Cloudflare Workers" />
     <img src="https://img.shields.io/badge/Web_Audio-Metronome_%26_FX-091122?style=for-the-badge&color=22d3ee" alt="Web Audio API" />
   </p>
+
+  <p>
+    <img src="./docs/screenshot.png" alt="Acapella Fella 4-track SATB vocal studio interface" width="840" />
+  </p>
 </div>
 
 ---
