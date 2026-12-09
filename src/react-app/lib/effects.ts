@@ -306,6 +306,7 @@ export function createTrackFxChain(
 				lowFilter.gain.setValueAtTime(3.5, now);
 				highFilter.type = "highshelf";
 				highFilter.frequency.setValueAtTime(6000, now);
+				highFilter.Q.setValueAtTime(1, now);
 				highFilter.gain.setValueAtTime(-2.5, now);
 				break;
 			case "bright":
@@ -323,6 +324,7 @@ export function createTrackFxChain(
 				lowFilter.gain.setValueAtTime(0, now);
 				highFilter.type = "lowpass";
 				highFilter.frequency.setValueAtTime(2600, now);
+				highFilter.Q.setValueAtTime(1, now);
 				highFilter.gain.setValueAtTime(0, now);
 				break;
 			case "natural":
@@ -331,6 +333,7 @@ export function createTrackFxChain(
 				lowFilter.gain.setValueAtTime(0, now);
 				highFilter.type = "allpass";
 				highFilter.frequency.setValueAtTime(1000, now);
+				highFilter.Q.setValueAtTime(1, now);
 				highFilter.gain.setValueAtTime(0, now);
 				break;
 		}

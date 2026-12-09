@@ -16,7 +16,6 @@ import {
 	getTrackStartSec,
 	getTrackTimelineEnd,
 	getTrackVideoTime,
-	isProjectSettingPatch,
 	pickProjectSettings,
 	sanitizeProjectName,
 	sanitizeProjectSettings,
@@ -204,8 +203,6 @@ describe("timeline math", () => {
 			trackOutlineColor: "#112233",
 		});
 
-		expect(isProjectSettingPatch({ loopPlayback: true })).toBe(false);
-		expect(isProjectSettingPatch({ bpm: 110 })).toBe(true);
 		expect(splitSettingsPatch({ bpm: 118, videoDeviceId: "mic-1" })).toEqual({
 			globalPatch: { videoDeviceId: "mic-1" },
 			projectPatch: { bpm: 118 },

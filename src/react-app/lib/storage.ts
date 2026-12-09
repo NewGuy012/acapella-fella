@@ -1,4 +1,3 @@
-import { clampEffects } from "./effects.ts";
 import {
 	sanitizeProjectName,
 	sanitizeProjectSettings,
@@ -12,7 +11,6 @@ import {
 	SLOT_ACCENTS,
 	SLOT_INDICES,
 	type StudioSettings,
-	type TrackItem,
 	type TrackRecord,
 } from "./types.ts";
 
@@ -25,25 +23,23 @@ const PROJECTS_STORE = "projects";
 const PROJECT_BLOBS_STORE = "projectBlobs";
 const OPFS_PROJECTS_DIR = "projects";
 
-export type LoadedTrack = TrackRecord & { persistedBlobKey: string };
+type LoadedTrack = TrackRecord & { persistedBlobKey: string };
 
-export type LoadedTrackSlots = [
+type LoadedTrackSlots = [
 	LoadedTrack | null,
 	LoadedTrack | null,
 	LoadedTrack | null,
 	LoadedTrack | null,
 ];
 
-export interface SaveProjectInput {
+interface SaveProjectInput {
 	id?: string;
 	name: string;
 	settings: ProjectSettings;
-	tracks: readonly (
-		(TrackRecord & { persistedBlobKey?: string }) | TrackItem | null
-	)[];
+	tracks: readonly ((TrackRecord & { persistedBlobKey?: string }) | null)[];
 }
 
-export interface SaveProjectResult {
+interface SaveProjectResult {
 	project: ProjectRecord;
 	blobKeys: (string | null)[];
 }
@@ -51,7 +47,6 @@ export interface SaveProjectResult {
 export interface StorageEstimate {
 	usageBytes: number;
 	quotaBytes: number;
-	persisted: boolean;
 }
 
 type IterableDirectoryHandle = FileSystemDirectoryHandle & {
@@ -172,40 +167,23 @@ function runStoreTx<T>(
 	storeName: string,
 	mode: IDBTransactionMode,
 	run: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
+): Promise<T>;
+function runStoreTx(
+	storeName: string,
+	mode: IDBTransactionMode,
+	run: (store: IDBObjectStore) => void,
+): Promise<void>;
+function runStoreTx<T>(
+	storeName: string,
+	mode: IDBTransactionMode,
+	run: (store: IDBObjectStore) => IDBRequest<T> | void,
+): Promise<T | undefined> {
 	return withDb(
 		(db) =>
 			new Promise((resolve, reject) => {
 				const tx = db.transaction(storeName, mode);
 				const req = run(tx.objectStore(storeName));
-				tx.oncomplete = () => resolve(req.result);
-				tx.onerror = () =>
-					reject(
-						toFriendlyStorageError(
-							tx.error ?? new Error("IndexedDB transaction failed"),
-						),
-					);
-				tx.onabort = () =>
-					reject(
-						toFriendlyStorageError(
-							tx.error ?? new Error("IndexedDB transaction aborted"),
-						),
-					);
-			}),
-	);
-}
-
-function runStoreBatch(
-	storeName: string,
-	mode: IDBTransactionMode,
-	run: (store: IDBObjectStore) => void,
-): Promise<void> {
-	return withDb(
-		(db) =>
-			new Promise((resolve, reject) => {
-				const tx = db.transaction(storeName, mode);
-				run(tx.objectStore(storeName));
-				tx.oncomplete = () => resolve();
+				tx.oncomplete = () => resolve(req ? req.result : undefined);
 				tx.onerror = () =>
 					reject(
 						toFriendlyStorageError(
@@ -391,7 +369,7 @@ async function deleteProjectBlobs(projectId: string): Promise<void> {
 			(key): key is string => typeof key === "string" && key.startsWith(prefix),
 		);
 		if (matching.length > 0) {
-			await runStoreBatch(PROJECT_BLOBS_STORE, "readwrite", (store) => {
+			await runStoreTx(PROJECT_BLOBS_STORE, "readwrite", (store) => {
 				for (const key of matching) {
 					store.delete(key);
 				}
@@ -535,7 +513,7 @@ export function loadProject(
 					muted: meta.muted,
 					syncOffsetMs: meta.syncOffsetMs,
 					mirrored: meta.mirrored,
-					effects: clampEffects(meta.effects),
+					effects: meta.effects,
 					persistedBlobKey: meta.blobKey,
 				};
 			}),
@@ -592,8 +570,7 @@ export function saveProject(
 					);
 				}
 
-				const persistedKey =
-					"persistedBlobKey" in track ? track.persistedBlobKey : undefined;
+				const persistedKey = track.persistedBlobKey;
 				const existingMeta = existing?.tracks?.[slot];
 				const blobKey =
 					isSafeStorageKey(persistedKey) &&
@@ -713,7 +690,7 @@ export function deleteProject(id: string): Promise<void> {
 	});
 }
 
-/** Returns browser storage usage, quota, and persistence status when available. */
+/** Returns browser storage usage and quota when available. */
 export async function getStorageEstimate(): Promise<StorageEstimate | null> {
 	if (
 		typeof navigator === "undefined" ||
@@ -723,14 +700,9 @@ export async function getStorageEstimate(): Promise<StorageEstimate | null> {
 	}
 	try {
 		const estimate = await navigator.storage.estimate();
-		const persisted =
-			typeof navigator.storage.persisted === "function"
-				? await navigator.storage.persisted().catch(() => false)
-				: false;
 		return {
 			usageBytes: estimate.usage ?? 0,
 			quotaBytes: estimate.quota ?? 0,
-			persisted,
 		};
 	} catch {
 		return null;
@@ -788,7 +760,7 @@ export function cleanupOrphanedProjectBlobs(): Promise<void> {
 				return !validKeysByProject.get(projectId)?.has(blobKey);
 			});
 			if (staleKeys.length > 0) {
-				await runStoreBatch(PROJECT_BLOBS_STORE, "readwrite", (store) => {
+				await runStoreTx(PROJECT_BLOBS_STORE, "readwrite", (store) => {
 					for (const key of staleKeys) {
 						store.delete(key);
 					}

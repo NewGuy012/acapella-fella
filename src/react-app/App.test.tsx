@@ -350,7 +350,7 @@ describe("App smoke render", () => {
 				isDirty={false}
 				recordedCount={0}
 				isBusy={false}
-				storageEstimate={{ usageBytes: 0, quotaBytes: 1000, persisted: false }}
+				storageEstimate={{ usageBytes: 0, quotaBytes: 1000 }}
 				onToggleOpen={() => undefined}
 				onClose={() => undefined}
 				onNewProject={() => undefined}
@@ -391,7 +391,6 @@ describe("App smoke render", () => {
 				storageEstimate={{
 					usageBytes: 12 * 1024 * 1024,
 					quotaBytes: 100 * 1024 * 1024,
-					persisted: true,
 				}}
 				onToggleOpen={() => undefined}
 				onClose={() => undefined}

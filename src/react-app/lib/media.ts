@@ -123,6 +123,8 @@ export function resolveBlobDuration(
 			if (settled) return;
 			settled = true;
 			clearTimeout(timeoutId);
+			video.onloadedmetadata = null;
+			video.onerror = null;
 			video.removeAttribute("src");
 			video.load();
 			URL.revokeObjectURL(url);
@@ -269,8 +271,14 @@ function pickAudioRecorderMimeType(): string {
 
 const CALIBRATION_TIMEOUT_MS = 6000;
 
-function createCancelledError(message: string): DOMException {
+/** Creates a standard AbortError DOMException. */
+export function createAbortError(message: string): DOMException {
 	return new DOMException(message, "AbortError");
+}
+
+/** Returns true when an error is a standard AbortError DOMException. */
+export function isAbortError(error: unknown): boolean {
+	return error instanceof DOMException && error.name === "AbortError";
 }
 
 /** Runs an acoustic loopback click test through MediaRecorder to measure speaker+mic+encoder latency. */
@@ -282,7 +290,7 @@ export async function runSyncCalibration(options: {
 }): Promise<number> {
 	const { audioCtx, audioDeviceId, rawVocalMode, signal } = options;
 	if (signal?.aborted) {
-		throw createCancelledError("Calibration cancelled");
+		throw createAbortError("Calibration cancelled");
 	}
 	if (!navigator.mediaDevices?.getUserMedia) {
 		throw new Error("Microphone recording is not supported in this browser.");
@@ -314,7 +322,7 @@ export async function runSyncCalibration(options: {
 
 	try {
 		if (signal?.aborted) {
-			throw createCancelledError("Calibration cancelled");
+			throw createAbortError("Calibration cancelled");
 		}
 		const mimeType = pickAudioRecorderMimeType();
 		const recorder = mimeType
@@ -358,7 +366,7 @@ export async function runSyncCalibration(options: {
 				reject(err);
 			};
 
-			const onAbort = () => fail(createCancelledError("Calibration cancelled"));
+			const onAbort = () => fail(createAbortError("Calibration cancelled"));
 
 			if (signal?.aborted) {
 				onAbort();
@@ -438,11 +446,11 @@ export async function runSyncCalibration(options: {
 
 		const bytes = await recordedBlob.arrayBuffer();
 		if (signal?.aborted) {
-			throw createCancelledError("Calibration cancelled");
+			throw createAbortError("Calibration cancelled");
 		}
 		const decoded = await audioCtx.decodeAudioData(bytes);
 		if (signal?.aborted) {
-			throw createCancelledError("Calibration cancelled");
+			throw createAbortError("Calibration cancelled");
 		}
 		const latencyMs = detectCalibrationLatencyMs(decoded, pulseOffsetsSec);
 		if (latencyMs === null) {
@@ -501,7 +509,7 @@ const HAVE_FUTURE_DATA = 3;
 const DEFAULT_SEEK_COOLDOWN_MS = 600;
 
 function createPlaybackCancelledError(): DOMException {
-	return createCancelledError("Playback preparation cancelled");
+	return createAbortError("Playback preparation cancelled");
 }
 
 /** Returns true when a video is actively seeking or lacks enough buffered data for drift correction. */
@@ -608,12 +616,13 @@ export function raceWithTimeout<T>(
 	signal?: AbortSignal,
 ): Promise<T> {
 	if (signal?.aborted) return Promise.reject(createPlaybackCancelledError());
-	if (timeoutMs <= 0) return promise;
+	if (timeoutMs <= 0 && !signal) return promise;
 
 	return new Promise((resolve, reject) => {
 		let settled = false;
+		let timerId: ReturnType<typeof setTimeout> | null = null;
 		const cleanup = () => {
-			clearTimeout(timerId);
+			if (timerId !== null) clearTimeout(timerId);
 			signal?.removeEventListener("abort", onAbort);
 		};
 		const onAbort = () => {
@@ -622,12 +631,14 @@ export function raceWithTimeout<T>(
 			cleanup();
 			reject(createPlaybackCancelledError());
 		};
-		const timerId = setTimeout(() => {
-			if (settled) return;
-			settled = true;
-			cleanup();
-			resolve(fallback);
-		}, timeoutMs);
+		if (timeoutMs > 0) {
+			timerId = setTimeout(() => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				resolve(fallback);
+			}, timeoutMs);
+		}
 
 		signal?.addEventListener("abort", onAbort, { once: true });
 		promise.then(
@@ -791,5 +802,5 @@ export function downloadBlob(blob: Blob, filename: string): void {
 	document.body.append(link);
 	link.click();
 	link.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 1000);
+	setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

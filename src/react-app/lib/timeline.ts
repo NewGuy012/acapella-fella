@@ -269,11 +269,6 @@ export function sanitizeProjectSettings(
 	);
 }
 
-/** Returns true when a settings patch modifies any per-project setting. */
-export function isProjectSettingPatch(patch: Partial<StudioSettings>): boolean {
-	return PROJECT_SETTING_KEYS.some((key) => patch[key] !== undefined);
-}
-
 /** Splits a StudioSettings patch into global hardware/workflow vs per-project fields. */
 export function splitSettingsPatch(patch: Partial<StudioSettings>): {
 	globalPatch: Partial<StudioSettings>;

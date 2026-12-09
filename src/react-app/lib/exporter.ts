@@ -4,7 +4,9 @@ import {
 	type TrackFxNodeGraph,
 } from "./effects.ts";
 import {
+	createAbortError,
 	extensionForMimeType,
+	isAbortError,
 	type PlaybackVideoTarget,
 	pickRecorderMimeType,
 	seekVideoSafely,
@@ -103,7 +105,7 @@ export const HIDDEN_TAB_EXPORT_ERROR =
 	"Video export cancelled because the browser tab was hidden. Keep this tab visible while exporting.";
 
 function createExportCancelledError(): DOMException {
-	return new DOMException("Export cancelled", "AbortError");
+	return createAbortError("Export cancelled");
 }
 
 function createHiddenTabExportError(): Error {
@@ -610,7 +612,7 @@ export async function exportGridVideo(
 					}
 					audioBuffer = await audioCtx.decodeAudioData(rawBytes);
 				} catch (err) {
-					if (err instanceof DOMException && err.name === "AbortError") {
+					if (isAbortError(err)) {
 						throw err;
 					}
 					if (err instanceof Error && err.message === HIDDEN_TAB_EXPORT_ERROR) {

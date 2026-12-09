@@ -50,13 +50,13 @@ interface ProjectZipManifest {
 	tracks: ManifestTrackEntry[];
 }
 
-export interface ExportProjectZipInput {
+interface ExportProjectZipInput {
 	name: string;
 	settings: ProjectSettings;
 	tracks: readonly (TrackRecord | null)[];
 }
 
-export interface ImportedProjectData {
+interface ImportedProjectData {
 	name: string;
 	settings: ProjectSettings;
 	tracks: [
@@ -101,7 +101,7 @@ function toDosTimeDate(date: Date): { dosTime: number; dosDate: number } {
 }
 
 /** Formats a safe download filename ending in `.acapella.zip`. */
-export function slugifyProjectFilename(name: string): string {
+function slugifyProjectFilename(name: string): string {
 	const slug = sanitizeProjectName(name)
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")

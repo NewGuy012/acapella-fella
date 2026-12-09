@@ -292,7 +292,6 @@ function createFakeOpfsStorage() {
 	const storageManager: Partial<StorageManager> = {
 		getDirectory: () => Promise.resolve(wrapDir("", rootNode)),
 		estimate: () => Promise.resolve({ usage: 4096, quota: 1024 * 1024 }),
-		persisted: () => Promise.resolve(true),
 		persist: () => Promise.resolve(true),
 	};
 
