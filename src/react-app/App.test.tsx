@@ -48,7 +48,7 @@ describe("App smoke render", () => {
 		expect(html).toContain("Test / Stop Click");
 		expect(html).toContain("Play Click");
 		expect(html).toContain("Metronome Sync On / Off");
-		expect(html).toContain("Calibrate Sync (Settings)");
+		expect(html).toContain("Calibrate Sync");
 		expect(html).toContain("Overdub On / Off");
 		expect(html).toContain("Reverb");
 		expect(html).toContain("Echo (Mix &amp; Delay)");
@@ -56,5 +56,10 @@ describe("App smoke render", () => {
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain("Local-Only Storage");
 		expect(html).toContain("IndexedDB");
+		expect(html).toContain('<details class="info-section">');
+		expect(html).not.toContain("<details open");
+		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
+			html.indexOf("Metronome"),
+		);
 	});
 });

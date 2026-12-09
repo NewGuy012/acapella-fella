@@ -5,6 +5,7 @@ import {
 	MIN_ECHO_MS,
 	TONE_PRESETS,
 } from "../lib/effects.ts";
+import { ChevronDownIcon } from "./Icons.tsx";
 
 interface GuideItem {
 	label: string;
@@ -26,27 +27,27 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Metronome On / Off",
 				description:
-					"Plays an audible click during the 1-bar count-in and recording. Visual beat LEDs and the count-in still run when Off.",
+					"Clicks during count-in and recording; beat LEDs still run when Off.",
 			},
 			{
 				label: "Test / Stop Click",
 				description:
-					"Toggles a standalone click so you can check your BPM and time signature before recording.",
+					"Plays a standalone click in Controls to check BPM and time signature.",
 			},
 			{
 				label: "Play Click",
 				description:
-					"Plays the metronome click alongside tracks during Play All and Solo playback (never included in video or audio exports).",
+					"Adds the click to Play All and Solo playback (excluded from exports).",
 			},
 			{
 				label: "Metronome Sync On / Off",
 				description:
-					"Default On. Locks BPM and time signature once tracks exist, syncs overdubs and Play Click to one sample-accurate audio clock, pre-rolls recording start, and pre-fills device latency compensation.",
+					"Default On. Locks tempo once tracks exist and aligns overdubs to one audio clock.",
 			},
 			{
-				label: "Calibrate Sync (Settings)",
+				label: "Calibrate Sync",
 				description:
-					"Plays 4 short clicks into your mic to measure speaker, headphone, or Bluetooth round-trip latency and auto-compensate new recordings.",
+					"Measures mic/speaker delay with 4 clicks in Settings to auto-align new recordings.",
 			},
 		],
 	},
@@ -56,7 +57,7 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Overdub On / Off",
 				description:
-					"Plays existing recorded tracks in sync while you record a new part so you can harmonize along. Turn Off to record alone; use headphones when On to prevent mic bleed.",
+					"Plays existing tracks while recording a new part. Use headphones to prevent bleed.",
 			},
 		],
 	},
@@ -65,37 +66,23 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 		items: [
 			{
 				label: `Presets (${FX_PRESET_NAMES})`,
-				description:
-					"One-click combinations of Reverb, Echo, Tone, and Leveler. Choose Dry to turn all effects off.",
+				description: "One-click vocal chains. Choose Dry to disable all FX.",
 			},
 			{
 				label: "Reverb",
-				description:
-					"Adds room ambiance and vocal sustain behind your voice (0% dry to 100% spacious hall).",
+				description: "Room ambiance and sustain (0–100%).",
 			},
 			{
 				label: "Echo (Mix & Delay)",
-				description: `Left slider sets repeating echo volume (0–100%); right slider sets delay spacing (${MIN_ECHO_MS}–${MAX_ECHO_MS} ms) when Echo is above 0%.`,
+				description: `Repeat volume (0–100%) and delay spacing (${MIN_ECHO_MS}–${MAX_ECHO_MS} ms).`,
 			},
 			{
 				label: `Tone (${TONE_NAMES})`,
-				description:
-					"Shapes vocal EQ: Natural (flat), Warm (fuller lows, softer highs), Bright (crisp vocal presence), or Lo-Fi Radio (vintage midrange).",
+				description: "EQ curve: Natural, Warm, Bright, or Lo-Fi Radio.",
 			},
 			{
 				label: "Leveler On / Off",
-				description:
-					"Gentle vocal compressor that evens out volume differences between soft and loud phrases.",
-			},
-		],
-	},
-	{
-		title: "Local-Only Storage",
-		items: [
-			{
-				label: "Saved in This Browser Only (IndexedDB)",
-				description:
-					"Recordings, mixes, FX, and settings stay locally on your device—nothing is uploaded to a server. Clearing browser site data deletes tracks and nothing syncs across devices, so download clips or Export 2x2 to keep copies.",
+				description: "Gentle compressor that evens out soft and loud singing.",
 			},
 		],
 	},
@@ -152,7 +139,7 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 							Studio Settings Guide
 						</h2>
 						<p className="info-modal-subtitle">
-							What each metronome toggle, overdub, FX, and storage setting does.
+							Quick reference for controls, FX, and storage.
 						</p>
 					</div>
 					<button
@@ -166,9 +153,24 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 					</button>
 				</div>
 
+				<div className="info-storage-banner">
+					<strong>Local-Only Storage</strong>
+					<span>
+						Nothing is uploaded. Clips stay in memory until refresh (download or
+						Export to keep); settings save locally in IndexedDB.
+					</span>
+				</div>
+
 				{STUDIO_GUIDE_SECTIONS.map((section) => (
-					<section key={section.title} className="info-section">
-						<h3 className="info-section-title">{section.title}</h3>
+					<details key={section.title} className="info-section">
+						<summary className="info-section-summary">
+							<span className="info-section-title">{section.title}</span>
+							<ChevronDownIcon
+								className="info-section-chevron"
+								width={14}
+								height={14}
+							/>
+						</summary>
 						<dl className="info-list">
 							{section.items.map((item) => (
 								<div key={item.label} className="info-item">
@@ -177,7 +179,7 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 								</div>
 							))}
 						</dl>
-					</section>
+					</details>
 				))}
 			</div>
 		</div>
