@@ -31,9 +31,15 @@ import {
 	extensionForMimeType,
 	getReportedAudioLatencyMs,
 	listMediaDevices,
+	needsPlaybackPreparation,
+	PLAYBACK_READY_TIMEOUT_MS,
+	type PlaybackVideoTarget,
 	pickRecorderMimeType,
+	raceWithTimeout,
 	resolveBlobDuration,
 	runSyncCalibration,
+	shouldSkipDriftSeek,
+	waitForPlaybackReady,
 } from "./lib/media.ts";
 import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
 import {
@@ -156,6 +162,8 @@ function App() {
 	const [capture, setCapture] = useState<CaptureState>(IDLE_CAPTURE);
 	const [soloSlot, setSoloSlot] = useState<SlotIndex | null>(null);
 	const [isPlayingAll, setIsPlayingAll] = useState(false);
+	const [isPreparingPlayback, setIsPreparingPlayback] = useState(false);
+	const [playAllNonce, setPlayAllNonce] = useState(0);
 	const [masterTime, setMasterTime] = useState(0);
 	const [playheads, setPlayheads] = useState<PlayheadTuple>(ZERO_PLAYHEADS);
 
@@ -685,6 +693,35 @@ function App() {
 		[ensurePlaybackAudioContext],
 	);
 
+	const seekVideoSafely = useCallback(
+		(video: HTMLVideoElement, targetTimeSec: number, thresholdSec: number) => {
+			if (
+				!video.seeking &&
+				video.readyState >= 1 &&
+				Math.abs(video.currentTime - targetTimeSec) > thresholdSec
+			) {
+				video.currentTime = targetTimeSec;
+			}
+		},
+		[],
+	);
+
+	const syncVisualVideoDrift = useCallback(
+		(video: HTMLVideoElement, targetTimeSec: number) => {
+			if (shouldSkipDriftSeek(video)) return;
+			const drift = targetTimeSec - video.currentTime;
+			if (Math.abs(drift) > 0.14) {
+				video.currentTime = targetTimeSec;
+				video.playbackRate = 1;
+			} else if (Math.abs(drift) > 0.025) {
+				video.playbackRate = drift > 0 ? 1.03 : 0.97;
+			} else if (video.playbackRate !== 1) {
+				video.playbackRate = 1;
+			}
+		},
+		[],
+	);
+
 	// Sync a single or all recorded <video> elements to a target master timeline position.
 	const syncVideosToMaster = useCallback(
 		(
@@ -718,51 +755,38 @@ function App() {
 				if (localTime < trimStartSec) {
 					if (!video.paused) video.pause();
 					if (video.playbackRate !== 1) video.playbackRate = 1;
-					if (Math.abs(video.currentTime - trimStartSec) > 0.02) {
-						video.currentTime = trimStartSec;
-					}
+					seekVideoSafely(video, trimStartSec, 0.02);
 					if (nextPlayheads) nextPlayheads[slot] = trimStartSec;
 				} else if (localTime >= track.trimEndSec) {
 					if (!video.paused) video.pause();
 					if (video.playbackRate !== 1) video.playbackRate = 1;
-					if (Math.abs(video.currentTime - track.trimEndSec) > 0.05) {
-						video.currentTime = track.trimEndSec;
-					}
+					seekVideoSafely(video, track.trimEndSec, 0.05);
 					if (nextPlayheads) nextPlayheads[slot] = track.trimEndSec;
 				} else {
 					if (shouldPlay) {
 						if (video.paused) {
-							if (Math.abs(video.currentTime - localTime) > 0.04) {
-								video.currentTime = localTime;
-							}
+							seekVideoSafely(video, localTime, 0.04);
 							video.playbackRate = 1;
 							void video.play().catch(() => undefined);
 						} else if (usesBufferAudio) {
-							const drift = localTime - video.currentTime;
-							if (Math.abs(drift) > 0.14) {
-								video.currentTime = localTime;
-								video.playbackRate = 1;
-							} else if (Math.abs(drift) > 0.025) {
-								video.playbackRate = drift > 0 ? 1.03 : 0.97;
-							} else if (video.playbackRate !== 1) {
-								video.playbackRate = 1;
-							}
-						} else if (Math.abs(video.currentTime - localTime) > 0.12) {
+							syncVisualVideoDrift(video, localTime);
+						} else if (
+							!shouldSkipDriftSeek(video) &&
+							Math.abs(video.currentTime - localTime) > 0.12
+						) {
 							video.currentTime = localTime;
 						}
 					} else {
 						if (!video.paused) video.pause();
 						if (video.playbackRate !== 1) video.playbackRate = 1;
-						if (Math.abs(video.currentTime - localTime) > 0.03) {
-							video.currentTime = localTime;
-						}
+						seekVideoSafely(video, localTime, 0.03);
 					}
 					if (nextPlayheads) nextPlayheads[slot] = localTime;
 				}
 			}
 			if (nextPlayheads) setPlayheads(nextPlayheads);
 		},
-		[],
+		[seekVideoSafely, syncVisualVideoDrift],
 	);
 
 	const pauseAllVideos = useCallback(() => {
@@ -775,6 +799,7 @@ function App() {
 	const stopAllTransport = useCallback(() => {
 		setIsPlayingAll(false);
 		setSoloSlot(null);
+		setIsPreparingPlayback(false);
 		setPracticeClickActive(false);
 		playbackClockRef.current = null;
 		metronomeRef.current?.stop();
@@ -805,6 +830,7 @@ function App() {
 
 	// Master Play All animation & sample-accurate AudioBuffer loop.
 	useEffect(() => {
+		void playAllNonce;
 		if (!isPlayingAll) return;
 
 		const totalDuration = getMasterDuration(tracksRef.current);
@@ -820,19 +846,75 @@ function App() {
 			setMasterTime(0);
 		}
 
+		const targets: PlaybackVideoTarget[] = [];
+		let hasUndecodedTracks = false;
+		for (const slot of SLOT_INDICES) {
+			const track = tracksRef.current[slot];
+			if (!track) continue;
+			if (!audioBuffersRef.current.has(track.blob)) {
+				hasUndecodedTracks = true;
+			}
+			const video = videoRefs.current.get(slot);
+			if (!video) continue;
+			const trimStartSec = getTrackStartSec(track);
+			const localTime = getTrackVideoTime(
+				startCursor,
+				track.syncOffsetMs,
+				trimStartSec,
+			);
+			if (localTime < track.trimEndSec) {
+				targets.push({
+					video,
+					targetTimeSec: Math.max(trimStartSec, localTime),
+				});
+			}
+		}
+
+		const audioCtx = ensurePlaybackAudioContext();
+		if (hasUndecodedTracks || needsPlaybackPreparation(audioCtx, targets)) {
+			setIsPreparingPlayback(true);
+		}
+
+		const abortController = new AbortController();
 		let cancelled = false;
 		let rafId = 0;
 		let lastUiMs = 0;
 
 		void (async () => {
-			const decodedMap = await ensureTracksDecoded(tracksRef.current);
-			if (cancelled) return;
-
-			const audioCtx = ensurePlaybackAudioContext();
-			if (audioCtx && audioCtx.state === "suspended") {
-				await audioCtx.resume().catch(() => undefined);
-				if (cancelled) return;
+			const emptyDecoded = new Map<SlotIndex, AudioBuffer>();
+			const decodedMap = new Map<SlotIndex, AudioBuffer>();
+			try {
+				const [decoded] = await Promise.all([
+					raceWithTimeout(
+						ensureTracksDecoded(tracksRef.current),
+						PLAYBACK_READY_TIMEOUT_MS,
+						emptyDecoded,
+						abortController.signal,
+					),
+					waitForPlaybackReady({
+						audioCtx,
+						targets,
+						timeoutMs: PLAYBACK_READY_TIMEOUT_MS,
+						signal: abortController.signal,
+					}),
+				]);
+				for (const slot of SLOT_INDICES) {
+					const track = tracksRef.current[slot];
+					if (!track) continue;
+					const buf =
+						decoded.get(slot) ?? audioBuffersRef.current.get(track.blob);
+					if (buf) decodedMap.set(slot, buf);
+				}
+			} catch (err) {
+				if (
+					cancelled ||
+					(err instanceof DOMException && err.name === "AbortError")
+				) {
+					return;
+				}
 			}
+			if (cancelled) return;
+			setIsPreparingPlayback(false);
 
 			const useAudioClock = Boolean(audioCtx && decodedMap.size > 0);
 			let anchorAudioTime = 0;
@@ -973,7 +1055,9 @@ function App() {
 
 		return () => {
 			cancelled = true;
+			abortController.abort();
 			cancelAnimationFrame(rafId);
+			setIsPreparingPlayback(false);
 			playbackClockRef.current = null;
 			stopBufferPlayback();
 			pauseAllVideos();
@@ -985,6 +1069,7 @@ function App() {
 		ensureTracksDecoded,
 		isPlayingAll,
 		pauseAllVideos,
+		playAllNonce,
 		scheduleSlotBufferPlayback,
 		startPlaybackMetronome,
 		stopBufferPlayback,
@@ -1006,23 +1091,54 @@ function App() {
 		let startLocal = video.currentTime;
 		if (startLocal < trimStartSec || startLocal >= track.trimEndSec - 0.02) {
 			startLocal = trimStartSec;
-			video.currentTime = trimStartSec;
 		}
 		const soloTimelineStart = Math.max(0, startLocal - trimStartSec);
 
+		const audioCtx = ensurePlaybackAudioContext();
+		const targets: PlaybackVideoTarget[] = [
+			{ video, targetTimeSec: startLocal },
+		];
+		if (
+			!audioBuffersRef.current.has(track.blob) ||
+			needsPlaybackPreparation(audioCtx, targets)
+		) {
+			setIsPreparingPlayback(true);
+		}
+
+		const abortController = new AbortController();
 		let cancelled = false;
 		let rafId = 0;
 		let lastUiMs = 0;
 
 		void (async () => {
-			const decoded = await decodeTrackBlob(track.blob);
-			if (cancelled) return;
-
-			const audioCtx = ensurePlaybackAudioContext();
-			if (audioCtx && audioCtx.state === "suspended") {
-				await audioCtx.resume().catch(() => undefined);
-				if (cancelled) return;
+			let decoded: AudioBuffer | null = null;
+			try {
+				const [decodedResult] = await Promise.all([
+					raceWithTimeout(
+						decodeTrackBlob(track.blob),
+						PLAYBACK_READY_TIMEOUT_MS,
+						null,
+						abortController.signal,
+					),
+					waitForPlaybackReady({
+						audioCtx,
+						targets,
+						timeoutMs: PLAYBACK_READY_TIMEOUT_MS,
+						signal: abortController.signal,
+					}),
+				]);
+				decoded =
+					decodedResult ?? audioBuffersRef.current.get(track.blob) ?? null;
+			} catch (err) {
+				if (
+					cancelled ||
+					(err instanceof DOMException && err.name === "AbortError")
+				) {
+					return;
+				}
 			}
+			if (cancelled) return;
+			setIsPreparingPlayback(false);
 
 			const useAudioClock = Boolean(audioCtx && decoded);
 			let soloAnchorAudioTime = 0;
@@ -1082,7 +1198,10 @@ function App() {
 							Math.max(0, audioCtx.currentTime - soloAnchorAudioTime)
 						: video.currentTime;
 
-				if (current >= latestTrack.trimEndSec) {
+				if (
+					(useAudioClock || !video.seeking) &&
+					current >= latestTrack.trimEndSec
+				) {
 					if (settingsRef.current.loopPlayback) {
 						if (useAudioClock && audioCtx && decoded) {
 							const nextAnchor = Math.max(
@@ -1137,15 +1256,7 @@ function App() {
 					}
 				} else {
 					if (useAudioClock && !video.paused) {
-						const drift = current - video.currentTime;
-						if (Math.abs(drift) > 0.14) {
-							video.currentTime = current;
-							video.playbackRate = 1;
-						} else if (Math.abs(drift) > 0.025) {
-							video.playbackRate = drift > 0 ? 1.03 : 0.97;
-						} else if (video.playbackRate !== 1) {
-							video.playbackRate = 1;
-						}
+						syncVisualVideoDrift(video, current);
 					}
 					if (nowMs - lastUiMs > 30) {
 						lastUiMs = nowMs;
@@ -1165,7 +1276,9 @@ function App() {
 
 		return () => {
 			cancelled = true;
+			abortController.abort();
 			cancelAnimationFrame(rafId);
+			setIsPreparingPlayback(false);
 			playbackClockRef.current = null;
 			stopSlotBufferPlayback(soloSlot);
 			video.pause();
@@ -1180,6 +1293,7 @@ function App() {
 		soloSlot,
 		startPlaybackMetronome,
 		stopSlotBufferPlayback,
+		syncVisualVideoDrift,
 	]);
 
 	// Keep live metronome engine updated when BPM, time signature, or click audibility change.
@@ -1810,6 +1924,10 @@ function App() {
 		setMasterTime(0);
 
 		const clock = playbackClockRef.current;
+		if (isPlayingAll && !clock) {
+			setPlayAllNonce((n) => n + 1);
+			return;
+		}
 		if (isPlayingAll && clock?.mode === "all" && clock.audioCtx) {
 			const nextAnchor = clock.audioCtx.currentTime + 0.04;
 			playAnchorAudioTimeRef.current = nextAnchor;
@@ -2085,6 +2203,9 @@ function App() {
 		if (capture.phase === "recording") {
 			return `Recording ${SLOT_ACCENTS[capture.slot ?? 0].label}${settings.overdubEnabled && referenceDurationSec > 0 ? " + Overdub" : ""}`;
 		}
+		if ((isPlayingAll || soloSlot !== null) && isPreparingPlayback) {
+			return "Preparing playback...";
+		}
 		if (isPlayingAll) {
 			return `Playing all (${recordedTracks.length}/4)`;
 		}
@@ -2099,6 +2220,7 @@ function App() {
 		capture.slot,
 		settings.overdubEnabled,
 		referenceDurationSec,
+		isPreparingPlayback,
 		isPlayingAll,
 		soloSlot,
 		recordedTracks.length,
