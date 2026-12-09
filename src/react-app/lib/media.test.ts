@@ -9,6 +9,8 @@ import {
 	pickRecorderMimeType,
 	raceWithTimeout,
 	shouldSkipDriftSeek,
+	type SyncableVideoLike,
+	syncVideoPlayback,
 	waitForPlaybackReady,
 } from "./media.ts";
 
@@ -253,5 +255,76 @@ describe("media helpers", () => {
 		// 4. raceWithTimeout returns fallback on timeout.
 		const never = new Promise<string>(() => undefined);
 		expect(await raceWithTimeout(never, 15, "fallback")).toBe("fallback");
+	});
+
+	test("syncVideoPlayback steers rate across 0.5s drift and cooldown-guards hard seeks", () => {
+		let seeks = 0;
+		let current = 1.0;
+		let playCalls = 0;
+		const video: SyncableVideoLike = {
+			paused: true,
+			seeking: false,
+			readyState: 4,
+			get currentTime() {
+				return current;
+			},
+			set currentTime(next: number) {
+				seeks++;
+				current = next;
+			},
+			playbackRate: 1,
+			play: () => {
+				playCalls++;
+				video.paused = false;
+			},
+		};
+
+		// Paused start seeks within threshold and plays
+		syncVideoPlayback(video, 1.2, { nowMs: 100 });
+		expect(playCalls).toBe(1);
+		expect(seeks).toBe(1);
+		expect(current).toBe(1.2);
+
+		// Skips drift adjustment while seeking or buffering
+		video.seeking = true;
+		syncVideoPlayback(video, 3.0, { nowMs: 200 });
+		expect(seeks).toBe(1);
+		video.seeking = false;
+		video.readyState = 2;
+		syncVideoPlayback(video, 3.0, { nowMs: 200 });
+		expect(seeks).toBe(1);
+		video.readyState = 4;
+
+		// Moderate drift (<= 0.5s) uses playbackRate steering instead of seeking
+		current = 1.0;
+		syncVideoPlayback(video, 1.35, { nowMs: 300 });
+		expect(video.playbackRate).toBe(1.08);
+		expect(seeks).toBe(1);
+
+		syncVideoPlayback(video, 0.9, { nowMs: 350 });
+		expect(video.playbackRate).toBe(0.97);
+		expect(seeks).toBe(1);
+
+		// Large drift (> 0.5s) hard-seeks once and honors 600ms cooldown
+		const seekAt = syncVideoPlayback(video, 2.0, { nowMs: 400 });
+		expect(seekAt).toBe(400);
+		expect(seeks).toBe(2);
+		expect(current).toBe(2.0);
+
+		current = 1.0;
+		const cooled = syncVideoPlayback(video, 2.0, {
+			lastSeekAtMs: seekAt,
+			nowMs: 700,
+		});
+		expect(cooled).toBe(400);
+		expect(seeks).toBe(2);
+		expect(video.playbackRate).toBe(1.08);
+
+		const afterCooldown = syncVideoPlayback(video, 2.0, {
+			lastSeekAtMs: cooled,
+			nowMs: 1050,
+		});
+		expect(afterCooldown).toBe(1050);
+		expect(seeks).toBe(3);
 	});
 });

@@ -408,9 +408,26 @@ export interface PlaybackVideoTarget {
 	seekThresholdSec?: number;
 }
 
+export interface SyncableVideoLike {
+	paused: boolean;
+	seeking: boolean;
+	readyState: number;
+	currentTime: number;
+	playbackRate: number;
+	play: () => Promise<void> | void;
+}
+
+export interface SyncVideoPlaybackOptions {
+	allowRateAdjust?: boolean;
+	lastSeekAtMs?: number;
+	nowMs?: number;
+	seekCooldownMs?: number;
+}
+
 export const PLAYBACK_READY_TIMEOUT_MS = 2000;
 const HAVE_METADATA = 1;
 const HAVE_FUTURE_DATA = 3;
+const DEFAULT_SEEK_COOLDOWN_MS = 600;
 
 function createPlaybackCancelledError(): DOMException {
 	return new DOMException("Playback preparation cancelled", "AbortError");
@@ -421,6 +438,81 @@ export function shouldSkipDriftSeek(
 	video: Pick<PlaybackMediaTargetLike, "seeking" | "readyState">,
 ): boolean {
 	return video.seeking || video.readyState < HAVE_FUTURE_DATA;
+}
+
+/** Seeks a video only when metadata is loaded, not currently seeking, and drift exceeds thresholdSec. */
+export function seekVideoSafely(
+	video: Pick<SyncableVideoLike, "seeking" | "readyState" | "currentTime">,
+	targetTimeSec: number,
+	thresholdSec: number,
+): boolean {
+	if (
+		!video.seeking &&
+		video.readyState >= HAVE_METADATA &&
+		Number.isFinite(targetTimeSec) &&
+		Math.abs(video.currentTime - targetTimeSec) > thresholdSec
+	) {
+		video.currentTime = targetTimeSec;
+		return true;
+	}
+	return false;
+}
+
+/** Keeps a playing video aligned to targetTimeSec using rate steering and cooldown-guarded seeks. */
+export function syncVideoPlayback(
+	video: SyncableVideoLike,
+	targetTimeSec: number,
+	options: SyncVideoPlaybackOptions = {},
+): number {
+	const {
+		allowRateAdjust = true,
+		lastSeekAtMs = Number.NEGATIVE_INFINITY,
+		nowMs = performance.now(),
+		seekCooldownMs = DEFAULT_SEEK_COOLDOWN_MS,
+	} = options;
+
+	if (video.paused) {
+		const didSeek = seekVideoSafely(video, targetTimeSec, 0.03);
+		if (video.playbackRate !== 1) video.playbackRate = 1;
+		void Promise.resolve(video.play()).catch(() => undefined);
+		return didSeek ? nowMs : lastSeekAtMs;
+	}
+
+	if (shouldSkipDriftSeek(video)) return lastSeekAtMs;
+
+	const drift = targetTimeSec - video.currentTime;
+	const absDrift = Math.abs(drift);
+
+	if (!allowRateAdjust) {
+		if (absDrift > 0.14 && nowMs - lastSeekAtMs >= seekCooldownMs) {
+			video.currentTime = targetTimeSec;
+			return nowMs;
+		}
+		return lastSeekAtMs;
+	}
+
+	if (absDrift > 0.5) {
+		if (nowMs - lastSeekAtMs >= seekCooldownMs) {
+			video.currentTime = targetTimeSec;
+			if (video.playbackRate !== 1) video.playbackRate = 1;
+			return nowMs;
+		}
+		const catchupRate = drift > 0 ? 1.08 : 0.92;
+		if (video.playbackRate !== catchupRate) video.playbackRate = catchupRate;
+		return lastSeekAtMs;
+	}
+
+	if (absDrift > 0.14) {
+		const rate = drift > 0 ? 1.08 : 0.92;
+		if (video.playbackRate !== rate) video.playbackRate = rate;
+	} else if (absDrift > 0.025) {
+		const rate = drift > 0 ? 1.03 : 0.97;
+		if (video.playbackRate !== rate) video.playbackRate = rate;
+	} else if (video.playbackRate !== 1) {
+		video.playbackRate = 1;
+	}
+
+	return lastSeekAtMs;
 }
 
 /** Returns true when AudioContext resume, seeking, or buffering requires async preparation before playback. */
