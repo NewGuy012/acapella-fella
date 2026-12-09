@@ -4,6 +4,8 @@ import {
 	computeTrackAudioWindow,
 	encodeAudioBufferToWav,
 	exportGridAudio,
+	exportGridVideo,
+	HIDDEN_TAB_EXPORT_ERROR,
 } from "./exporter.ts";
 import type { TrackItem } from "./types.ts";
 
@@ -27,9 +29,11 @@ function makeTrack(overrides: Partial<TrackItem> = {}): TrackItem {
 
 describe("audio exporter", () => {
 	const originalOfflineCtx = globalThis.OfflineAudioContext;
+	const originalDocument = globalThis.document;
 
 	afterEach(() => {
 		globalThis.OfflineAudioContext = originalOfflineCtx;
+		globalThis.document = originalDocument;
 	});
 
 	test("computeTrackAudioWindow handles sync offsets, trimStartSec, and master resume cursors", () => {
@@ -186,5 +190,15 @@ describe("audio exporter", () => {
 		// Muted track (4s) still sets master duration, while only unmuted track is scheduled
 		expect(renderedFrames).toBe(4 * 48_000);
 		expect(started).toEqual([{ when: 0.25, offset: 0, duration: 2 }]);
+	});
+
+	test("exportGridVideo refuses to export when browser tab is hidden", async () => {
+		globalThis.document = { hidden: true } as unknown as Document;
+
+		await expect(
+			exportGridVideo({
+				tracks: [makeTrack({ id: 0 }), null, null, null],
+			}),
+		).rejects.toThrow(HIDDEN_TAB_EXPORT_ERROR);
 	});
 });

@@ -1,5 +1,12 @@
 import { createTrackFxChain, type TrackFxNodeGraph } from "./effects.ts";
-import { extensionForMimeType, pickRecorderMimeType } from "./media.ts";
+import {
+	extensionForMimeType,
+	type PlaybackVideoTarget,
+	pickRecorderMimeType,
+	seekVideoSafely,
+	syncVideoPlayback,
+	waitForPlaybackReady,
+} from "./media.ts";
 import {
 	getMasterDuration,
 	getTrackStartSec,
@@ -30,6 +37,7 @@ interface ExportChannel {
 	fx: TrackFxNodeGraph;
 	audioBuffer: AudioBuffer | null;
 	bufferSource: AudioBufferSourceNode | null;
+	lastSeekAtMs: number;
 	url: string;
 }
 
@@ -46,9 +54,21 @@ const CELL_GAP = 14;
 const CELL_WIDTH = (EXPORT_WIDTH - OUTER_PAD * 2 - CELL_GAP) / 2;
 const CELL_HEIGHT = (EXPORT_HEIGHT - OUTER_PAD * 2 - CELL_GAP) / 2;
 const AUDIO_EXPORT_SAMPLE_RATE = 48_000;
+const RENDER_FALLBACK_MS = 45;
+const PRIME_FRAME_TIMEOUT_MS = 350;
+export const HIDDEN_TAB_EXPORT_ERROR =
+	"Video export cancelled because the browser tab was hidden. Keep this tab visible while exporting.";
 
 function createExportCancelledError(): DOMException {
 	return new DOMException("Export cancelled", "AbortError");
+}
+
+function createHiddenTabExportError(): Error {
+	return new Error(HIDDEN_TAB_EXPORT_ERROR);
+}
+
+function isDocumentHidden(): boolean {
+	return typeof document !== "undefined" && Boolean(document.hidden);
 }
 
 function validateExportInputs(options: ExportGridOptions): {
@@ -149,12 +169,31 @@ export function encodeAudioBufferToWav(buffer: PcmAudioBufferLike): Blob {
 	return new Blob([arrayBuffer], { type: "audio/wav" });
 }
 
+function disposeExportVideo(video: HTMLVideoElement): void {
+	video.pause();
+	video.removeAttribute("src");
+	video.load();
+	video.remove();
+}
+
+function createExportVideoHost(): HTMLDivElement | null {
+	if (typeof document === "undefined" || !document.body) return null;
+	const host = document.createElement("div");
+	host.setAttribute("aria-hidden", "true");
+	// Keep export videos attached to the viewport so Chromium/Safari decode frames without visibility throttling.
+	host.style.cssText =
+		"position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;";
+	document.body.append(host);
+	return host;
+}
+
 function loadExportVideo(
 	url: string,
+	host: HTMLDivElement | null,
 	signal?: AbortSignal,
 ): Promise<HTMLVideoElement> {
 	if (signal?.aborted) {
-		return Promise.reject(new DOMException("Export cancelled", "AbortError"));
+		return Promise.reject(createExportCancelledError());
 	}
 
 	return new Promise((resolve, reject) => {
@@ -165,41 +204,115 @@ function loadExportVideo(
 		// Keep muted=false so createMediaElementSource forwards audio; output goes only to MediaStreamAudioDestinationNode.
 		video.muted = false;
 		video.volume = 1;
+		host?.append(video);
 
 		let settled = false;
+		let canPlayFallbackId: ReturnType<typeof setTimeout> | null = null;
 		const cleanup = () => {
 			clearTimeout(timeoutId);
+			if (canPlayFallbackId !== null) {
+				clearTimeout(canPlayFallbackId);
+				canPlayFallbackId = null;
+			}
 			signal?.removeEventListener("abort", onAbort);
 			video.oncanplay = null;
+			video.oncanplaythrough = null;
 			video.onerror = null;
+		};
+
+		const succeed = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			resolve(video);
 		};
 
 		const fail = (error: Error) => {
 			if (settled) return;
 			settled = true;
 			cleanup();
-			video.removeAttribute("src");
-			video.load();
+			disposeExportVideo(video);
 			reject(error);
 		};
 
-		const onAbort = () =>
-			fail(new DOMException("Export cancelled", "AbortError"));
+		const onAbort = () => fail(createExportCancelledError());
 		const timeoutId = setTimeout(
 			() => fail(new Error("Timed out decoding track video for export.")),
 			15_000,
 		);
 
 		signal?.addEventListener("abort", onAbort, { once: true });
+		video.oncanplaythrough = succeed;
 		video.oncanplay = () => {
-			if (settled) return;
-			settled = true;
-			cleanup();
-			resolve(video);
+			if (settled || canPlayFallbackId !== null) return;
+			canPlayFallbackId = setTimeout(succeed, 250);
 		};
 		video.onerror = () =>
 			fail(new Error("Failed to decode track video for export"));
 		video.load();
+	});
+}
+
+function primeVideoFrame(
+	video: HTMLVideoElement,
+	signal?: AbortSignal,
+): Promise<void> {
+	if (signal?.aborted) return Promise.reject(createExportCancelledError());
+
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		let rafId = 0;
+		let rvfcId: number | null = null;
+		const rvfcVideo = video as HTMLVideoElement & {
+			requestVideoFrameCallback?: (cb: () => void) => number;
+			cancelVideoFrameCallback?: (id: number) => void;
+		};
+
+		const cleanup = () => {
+			clearTimeout(timeoutId);
+			cancelAnimationFrame(rafId);
+			if (rvfcId !== null) {
+				rvfcVideo.cancelVideoFrameCallback?.(rvfcId);
+			}
+			signal?.removeEventListener("abort", onAbort);
+			video.removeEventListener("playing", onPlaying);
+			video.removeEventListener("error", onDone);
+		};
+
+		const finish = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			video.pause();
+			if (video.playbackRate !== 1) video.playbackRate = 1;
+			resolve();
+		};
+
+		const onDone = () => finish();
+		const onPlaying = () => {
+			if (settled) return;
+			rafId = requestAnimationFrame(finish);
+		};
+		const onAbort = () => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			video.pause();
+			reject(createExportCancelledError());
+		};
+
+		const timeoutId = setTimeout(finish, PRIME_FRAME_TIMEOUT_MS);
+		signal?.addEventListener("abort", onAbort, { once: true });
+		video.addEventListener("error", onDone, { once: true });
+
+		if (typeof rvfcVideo.requestVideoFrameCallback === "function") {
+			rvfcId = rvfcVideo.requestVideoFrameCallback(finish);
+		} else {
+			video.addEventListener("playing", onPlaying, { once: true });
+		}
+
+		video.playbackRate = 1;
+		void video.play().catch(finish);
 	});
 }
 
@@ -239,11 +352,106 @@ function drawStageBackground(ctx: CanvasRenderingContext2D): void {
 	ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
 }
 
+function paintExportGrid(
+	ctx: CanvasRenderingContext2D,
+	channels: ReadonlyMap<SlotIndex, ExportChannel>,
+	clampedMaster: number,
+	shouldPlayVideos: boolean,
+	nowMs: number,
+): void {
+	drawStageBackground(ctx);
+
+	for (const accent of SLOT_ACCENTS) {
+		const col = accent.index % 2;
+		const row = Math.floor(accent.index / 2);
+		const x = OUTER_PAD + col * (CELL_WIDTH + CELL_GAP);
+		const y = OUTER_PAD + row * (CELL_HEIGHT + CELL_GAP);
+
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
+		ctx.clip();
+
+		const channel = channels.get(accent.index);
+		if (channel) {
+			const trimStartSec = getTrackStartSec(channel.track);
+			const localTime = getTrackVideoTime(
+				clampedMaster,
+				channel.track.syncOffsetMs,
+				trimStartSec,
+			);
+
+			if (localTime < trimStartSec) {
+				if (!channel.video.paused) channel.video.pause();
+				if (channel.video.playbackRate !== 1) channel.video.playbackRate = 1;
+				seekVideoSafely(channel.video, trimStartSec, 0.03);
+				if (!channel.bufferSource) channel.fx.setLevel(0, 0.01);
+				ctx.fillStyle = "#121629";
+				ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
+			} else if (localTime >= channel.track.trimEndSec) {
+				if (!channel.video.paused) channel.video.pause();
+				if (channel.video.playbackRate !== 1) channel.video.playbackRate = 1;
+				if (!channel.bufferSource) channel.fx.setLevel(0, 0.015);
+				drawCoverVideo(
+					ctx,
+					channel.video,
+					x,
+					y,
+					CELL_WIDTH,
+					CELL_HEIGHT,
+					channel.track.mirrored,
+				);
+			} else {
+				if (shouldPlayVideos) {
+					channel.lastSeekAtMs = syncVideoPlayback(channel.video, localTime, {
+						allowRateAdjust: Boolean(channel.bufferSource),
+						lastSeekAtMs: channel.lastSeekAtMs,
+						nowMs,
+					});
+				} else {
+					if (!channel.video.paused) channel.video.pause();
+					if (channel.video.playbackRate !== 1) channel.video.playbackRate = 1;
+				}
+				if (!channel.bufferSource) {
+					const targetGain = channel.track.muted ? 0 : channel.track.volume;
+					channel.fx.setLevel(targetGain, 0.01);
+				}
+				drawCoverVideo(
+					ctx,
+					channel.video,
+					x,
+					y,
+					CELL_WIDTH,
+					CELL_HEIGHT,
+					channel.track.mirrored,
+				);
+			}
+		} else {
+			ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
+			ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
+		}
+
+		ctx.restore();
+
+		// Crisp per-slot accent frame
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
+		ctx.lineWidth = 2.5;
+		ctx.strokeStyle = channel ? accent.color : "rgba(255, 255, 255, 0.08)";
+		ctx.stroke();
+		ctx.restore();
+	}
+}
+
 /** Renders the synchronized 2x2 grid (honoring volume, mute, FX, sync offsets, and end-trims) into a downloadable video. */
 export async function exportGridVideo(
 	options: ExportGridOptions,
 ): Promise<{ blob: Blob; extension: string }> {
 	const { activeTracks, masterDuration } = validateExportInputs(options);
+	if (isDocumentHidden()) {
+		throw createHiddenTabExportError();
+	}
 
 	const canvas = document.createElement("canvas");
 	canvas.width = EXPORT_WIDTH;
@@ -260,44 +468,71 @@ export async function exportGridVideo(
 	let canvasStream: MediaStream | null = null;
 	let audioCtx: AudioContext | null = null;
 	let audioDest: MediaStreamAudioDestinationNode | null = null;
+	let videoHost: HTMLDivElement | null = null;
 	const channels = new Map<SlotIndex, ExportChannel>();
+	const prepAbort = new AbortController();
+	let hiddenDuringPrep = false;
+
+	const onExternalAbort = () => prepAbort.abort();
+	const onPrepVisibilityChange = () => {
+		if (isDocumentHidden()) {
+			hiddenDuringPrep = true;
+			prepAbort.abort();
+		}
+	};
+	options.signal?.addEventListener("abort", onExternalAbort, { once: true });
+	if (typeof document !== "undefined") {
+		document.addEventListener("visibilitychange", onPrepVisibilityChange);
+	}
 
 	try {
+		videoHost = createExportVideoHost();
 		canvasStream = canvas.captureStream(30);
 		const exportCtx = new AudioContext();
 		audioCtx = exportCtx;
 		audioDest = exportCtx.createMediaStreamDestination();
 
-		if (exportCtx.state === "suspended") {
-			await exportCtx.resume();
-		}
+		const readinessTargets: PlaybackVideoTarget[] = [];
+		const primeTargets: { channel: ExportChannel; targetTimeSec: number }[] =
+			[];
 
 		for (const track of activeTracks) {
+			if (hiddenDuringPrep || isDocumentHidden()) {
+				throw createHiddenTabExportError();
+			}
 			if (options.signal?.aborted) {
-				throw new DOMException("Export cancelled", "AbortError");
+				throw createExportCancelledError();
 			}
 			const url = URL.createObjectURL(track.blob);
 			let video: HTMLVideoElement | null = null;
 			try {
-				video = await loadExportVideo(url, options.signal);
+				video = await loadExportVideo(url, videoHost, prepAbort.signal);
 				const trimStartSec = getTrackStartSec(track);
-				const initialSeek = Math.max(
+				const startLocalTime = getTrackVideoTime(
+					0,
+					track.syncOffsetMs,
 					trimStartSec,
-					getTrackVideoTime(0, track.syncOffsetMs, trimStartSec),
 				);
-				if (initialSeek > 0 && initialSeek < track.trimEndSec) {
-					video.currentTime = initialSeek;
-				}
+				const targetTimeSec =
+					startLocalTime >= trimStartSec && startLocalTime < track.trimEndSec
+						? startLocalTime
+						: trimStartSec;
 
 				let audioBuffer: AudioBuffer | null = null;
 				try {
 					const rawBytes = await track.blob.arrayBuffer();
+					if (hiddenDuringPrep || isDocumentHidden()) {
+						throw createHiddenTabExportError();
+					}
 					if (options.signal?.aborted) {
 						throw createExportCancelledError();
 					}
 					audioBuffer = await audioCtx.decodeAudioData(rawBytes);
 				} catch (err) {
 					if (err instanceof DOMException && err.name === "AbortError") {
+						throw err;
+					}
+					if (err instanceof Error && err.message === HIDDEN_TAB_EXPORT_ERROR) {
 						throw err;
 					}
 					audioBuffer = null;
@@ -327,25 +562,76 @@ export async function exportGridVideo(
 					);
 				}
 
-				channels.set(track.id, {
+				const channel: ExportChannel = {
 					slot: track.id,
 					track,
 					video,
 					fx,
 					audioBuffer,
 					bufferSource,
+					lastSeekAtMs: Number.NEGATIVE_INFINITY,
 					url,
-				});
+				};
+				channels.set(track.id, channel);
+				readinessTargets.push({ video, targetTimeSec });
+				if (
+					startLocalTime >= trimStartSec &&
+					startLocalTime < track.trimEndSec
+				) {
+					primeTargets.push({ channel, targetTimeSec });
+				}
 			} catch (err) {
 				if (video) {
-					video.pause();
-					video.removeAttribute("src");
-					video.load();
+					disposeExportVideo(video);
 				}
 				URL.revokeObjectURL(url);
+				if (hiddenDuringPrep || isDocumentHidden()) {
+					throw createHiddenTabExportError();
+				}
 				throw err;
 			}
 		}
+
+		await waitForPlaybackReady({
+			audioCtx: exportCtx,
+			targets: readinessTargets,
+			signal: prepAbort.signal,
+		});
+
+		await Promise.all(
+			primeTargets.map(({ channel }) =>
+				primeVideoFrame(channel.video, prepAbort.signal),
+			),
+		);
+
+		const reseekTargets = primeTargets
+			.filter(
+				({ channel, targetTimeSec }) =>
+					Math.abs(channel.video.currentTime - targetTimeSec) > 0.12,
+			)
+			.map(({ channel, targetTimeSec }) => ({
+				video: channel.video,
+				targetTimeSec,
+			}));
+		if (reseekTargets.length > 0) {
+			await waitForPlaybackReady({
+				audioCtx: null,
+				targets: reseekTargets,
+				signal: prepAbort.signal,
+			});
+		}
+
+		if (hiddenDuringPrep || isDocumentHidden()) {
+			throw createHiddenTabExportError();
+		}
+
+		options.signal?.removeEventListener("abort", onExternalAbort);
+		if (typeof document !== "undefined") {
+			document.removeEventListener("visibilitychange", onPrepVisibilityChange);
+		}
+
+		// Populate initial frame on canvas before MediaRecorder captures stream.
+		paintExportGrid(ctx, channels, 0, false, performance.now());
 
 		const combinedStream = new MediaStream([
 			...canvasStream.getVideoTracks(),
@@ -367,12 +653,17 @@ export async function exportGridVideo(
 		};
 
 		const resultBlob = await new Promise<Blob>((resolve, reject) => {
+			if (isDocumentHidden()) {
+				reject(createHiddenTabExportError());
+				return;
+			}
 			if (options.signal?.aborted) {
-				reject(new DOMException("Export cancelled", "AbortError"));
+				reject(createExportCancelledError());
 				return;
 			}
 
 			let rafId = 0;
+			let fallbackTimerId: ReturnType<typeof setTimeout> | undefined;
 			let stopped = false;
 			let settled = false;
 
@@ -380,6 +671,10 @@ export async function exportGridVideo(
 				if (stopped) return;
 				stopped = true;
 				cancelAnimationFrame(rafId);
+				if (fallbackTimerId !== undefined) {
+					clearTimeout(fallbackTimerId);
+					fallbackTimerId = undefined;
+				}
 				for (const channel of channels.values()) {
 					channel.fx.setLevel(0, 0.01);
 					if (channel.bufferSource) {
@@ -390,6 +685,9 @@ export async function exportGridVideo(
 						}
 					}
 					channel.video.pause();
+					if (channel.video.playbackRate !== 1) {
+						channel.video.playbackRate = 1;
+					}
 				}
 				if (recorder.state !== "inactive") {
 					try {
@@ -402,6 +700,9 @@ export async function exportGridVideo(
 
 			const cleanupListeners = () => {
 				options.signal?.removeEventListener("abort", onAbort);
+				if (typeof document !== "undefined") {
+					document.removeEventListener("visibilitychange", onVisibilityChange);
+				}
 			};
 
 			const rejectExport = (error: Error) => {
@@ -413,15 +714,29 @@ export async function exportGridVideo(
 
 			const onAbort = () => {
 				stopMedia();
-				rejectExport(new DOMException("Export cancelled", "AbortError"));
+				rejectExport(createExportCancelledError());
+			};
+
+			const onVisibilityChange = () => {
+				if (isDocumentHidden()) {
+					stopMedia();
+					rejectExport(createHiddenTabExportError());
+				}
 			};
 
 			options.signal?.addEventListener("abort", onAbort, { once: true });
+			if (typeof document !== "undefined") {
+				document.addEventListener("visibilitychange", onVisibilityChange);
+			}
 
 			recorder.onstop = () => {
 				if (settled) return;
+				if (isDocumentHidden()) {
+					rejectExport(createHiddenTabExportError());
+					return;
+				}
 				if (options.signal?.aborted) {
-					rejectExport(new DOMException("Export cancelled", "AbortError"));
+					rejectExport(createExportCancelledError());
 					return;
 				}
 				settled = true;
@@ -466,109 +781,36 @@ export async function exportGridVideo(
 				channel.bufferSource.start(startAt, window.offset, window.duration);
 			}
 
+			const scheduleNextFrame = () => {
+				if (stopped) return;
+				cancelAnimationFrame(rafId);
+				if (fallbackTimerId !== undefined) {
+					clearTimeout(fallbackTimerId);
+				}
+				rafId = requestAnimationFrame(renderFrame);
+				fallbackTimerId = setTimeout(renderFrame, RENDER_FALLBACK_MS);
+			};
+
 			const renderFrame = () => {
 				if (stopped) return;
+				cancelAnimationFrame(rafId);
+				if (fallbackTimerId !== undefined) {
+					clearTimeout(fallbackTimerId);
+					fallbackTimerId = undefined;
+				}
+				if (isDocumentHidden()) {
+					stopMedia();
+					rejectExport(createHiddenTabExportError());
+					return;
+				}
+
 				const elapsedSec = Math.max(
 					0,
 					exportCtx.currentTime - exportStartAudioTime,
 				);
 				const clampedMaster = Math.min(masterDuration, elapsedSec);
 
-				drawStageBackground(ctx);
-
-				for (const accent of SLOT_ACCENTS) {
-					const col = accent.index % 2;
-					const row = Math.floor(accent.index / 2);
-					const x = OUTER_PAD + col * (CELL_WIDTH + CELL_GAP);
-					const y = OUTER_PAD + row * (CELL_HEIGHT + CELL_GAP);
-
-					ctx.save();
-					ctx.beginPath();
-					ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
-					ctx.clip();
-
-					const channel = channels.get(accent.index);
-					if (channel) {
-						const trimStartSec = getTrackStartSec(channel.track);
-						const localTime = getTrackVideoTime(
-							clampedMaster,
-							channel.track.syncOffsetMs,
-							trimStartSec,
-						);
-
-						if (localTime < trimStartSec) {
-							if (!channel.video.paused) channel.video.pause();
-							if (!channel.bufferSource) channel.fx.setLevel(0, 0.01);
-							ctx.fillStyle = "#121629";
-							ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
-						} else if (localTime >= channel.track.trimEndSec) {
-							if (!channel.video.paused) channel.video.pause();
-							if (!channel.bufferSource) channel.fx.setLevel(0, 0.015);
-							drawCoverVideo(
-								ctx,
-								channel.video,
-								x,
-								y,
-								CELL_WIDTH,
-								CELL_HEIGHT,
-								channel.track.mirrored,
-							);
-						} else {
-							if (channel.video.paused) {
-								if (Math.abs(channel.video.currentTime - localTime) > 0.03) {
-									channel.video.currentTime = localTime;
-								}
-								channel.video.playbackRate = 1;
-								void channel.video.play().catch(() => undefined);
-							} else if (channel.bufferSource) {
-								const drift = localTime - channel.video.currentTime;
-								if (Math.abs(drift) > 0.14) {
-									channel.video.currentTime = localTime;
-									channel.video.playbackRate = 1;
-								} else if (Math.abs(drift) > 0.025) {
-									channel.video.playbackRate = drift > 0 ? 1.03 : 0.97;
-								} else if (channel.video.playbackRate !== 1) {
-									channel.video.playbackRate = 1;
-								}
-							} else if (
-								Math.abs(channel.video.currentTime - localTime) > 0.14
-							) {
-								channel.video.currentTime = localTime;
-							}
-							if (!channel.bufferSource) {
-								const targetGain = channel.track.muted
-									? 0
-									: channel.track.volume;
-								channel.fx.setLevel(targetGain, 0.01);
-							}
-							drawCoverVideo(
-								ctx,
-								channel.video,
-								x,
-								y,
-								CELL_WIDTH,
-								CELL_HEIGHT,
-								channel.track.mirrored,
-							);
-						}
-					} else {
-						ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
-						ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
-					}
-
-					ctx.restore();
-
-					// Crisp per-slot accent frame
-					ctx.save();
-					ctx.beginPath();
-					ctx.roundRect(x, y, CELL_WIDTH, CELL_HEIGHT, 16);
-					ctx.lineWidth = 2.5;
-					ctx.strokeStyle = channel
-						? accent.color
-						: "rgba(255, 255, 255, 0.08)";
-					ctx.stroke();
-					ctx.restore();
-				}
+				paintExportGrid(ctx, channels, clampedMaster, true, performance.now());
 
 				options.onProgress?.(Math.min(1, clampedMaster / masterDuration));
 
@@ -578,17 +820,26 @@ export async function exportGridVideo(
 					return;
 				}
 
-				rafId = requestAnimationFrame(renderFrame);
+				scheduleNextFrame();
 			};
 
-			rafId = requestAnimationFrame(renderFrame);
+			scheduleNextFrame();
 		});
 
 		return {
 			blob: resultBlob,
 			extension: extensionForMimeType(resultBlob.type || mimeChoice.mimeType),
 		};
+	} catch (err) {
+		if (hiddenDuringPrep || isDocumentHidden()) {
+			throw createHiddenTabExportError();
+		}
+		throw err;
 	} finally {
+		options.signal?.removeEventListener("abort", onExternalAbort);
+		if (typeof document !== "undefined") {
+			document.removeEventListener("visibilitychange", onPrepVisibilityChange);
+		}
 		for (const track of canvasStream?.getTracks() ?? []) {
 			track.stop();
 		}
@@ -597,11 +848,10 @@ export async function exportGridVideo(
 		}
 		for (const channel of channels.values()) {
 			channel.fx.dispose();
-			channel.video.pause();
-			channel.video.removeAttribute("src");
-			channel.video.load();
+			disposeExportVideo(channel.video);
 			URL.revokeObjectURL(channel.url);
 		}
+		videoHost?.remove();
 		await audioCtx?.close().catch(() => undefined);
 	}
 }
