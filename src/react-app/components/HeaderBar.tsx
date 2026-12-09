@@ -69,6 +69,7 @@ export function HeaderBar({
 	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const controlsRef = useRef<HTMLDivElement>(null);
+	const tempoChipRef = useRef<HTMLButtonElement>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -76,17 +77,25 @@ export function HeaderBar({
 	const settingsOpen = openPanel === "settings";
 	const infoOpen = openPanel === "info";
 
+	const closePanel = useCallback(() => {
+		setOpenPanel("none");
+		setBpmDraft(null);
+	}, []);
+
 	useEffect(() => {
 		if (!settingsOpen && !controlsOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setOpenPanel("none");
+			if (event.key === "Escape") closePanel();
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
-			const activeContainer = settingsOpen
-				? popoverRef.current
-				: controlsRef.current;
-			if (!activeContainer?.contains(target)) setOpenPanel("none");
+			const isInsideActive = settingsOpen
+				? Boolean(popoverRef.current?.contains(target))
+				: Boolean(
+						controlsRef.current?.contains(target) ||
+						tempoChipRef.current?.contains(target),
+					);
+			if (!isInsideActive) closePanel();
 		};
 		document.addEventListener("keydown", onKeyDown);
 		document.addEventListener("pointerdown", onPointerDown);
@@ -94,7 +103,7 @@ export function HeaderBar({
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
-	}, [settingsOpen, controlsOpen]);
+	}, [settingsOpen, controlsOpen, closePanel]);
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const tempoLocked =
@@ -114,6 +123,7 @@ export function HeaderBar({
 
 	const togglePanel = (panel: Exclude<HeaderPanel, "none">) => {
 		const nextOpen = openPanel !== panel;
+		setBpmDraft(null);
 		setOpenPanel(nextOpen ? panel : "none");
 		if (nextOpen && panel === "settings") onRefreshDevices();
 	};
@@ -184,6 +194,7 @@ export function HeaderBar({
 							</button>
 
 							<button
+								ref={tempoChipRef}
 								type="button"
 								className={`tempo-chip-btn ${controlsOpen ? "is-active" : ""}`}
 								onClick={() => togglePanel("controls")}
@@ -315,7 +326,10 @@ export function HeaderBar({
 																	commitBpmDraft();
 																	event.currentTarget.blur();
 																} else if (event.key === "Escape") {
-																	setBpmDraft(null);
+																	if (bpmDraft !== null) {
+																		event.stopPropagation();
+																		setBpmDraft(null);
+																	}
 																	event.currentTarget.blur();
 																}
 															}}

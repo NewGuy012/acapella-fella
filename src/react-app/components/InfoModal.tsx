@@ -105,7 +105,9 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 	const closeBtnRef = useRef<HTMLButtonElement>(null);
 	const wasOpenRef = useRef(false);
 	const onCloseRef = useRef(onClose);
-	onCloseRef.current = onClose;
+	useEffect(() => {
+		onCloseRef.current = onClose;
+	}, [onClose]);
 
 	useEffect(() => {
 		if (open) {
