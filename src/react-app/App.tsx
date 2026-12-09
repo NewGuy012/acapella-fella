@@ -38,7 +38,8 @@ import {
 	raceWithTimeout,
 	resolveBlobDuration,
 	runSyncCalibration,
-	shouldSkipDriftSeek,
+	seekVideoSafely,
+	syncVideoPlayback,
 	waitForPlaybackReady,
 } from "./lib/media.ts";
 import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
@@ -187,6 +188,7 @@ function App() {
 	const tracksRef = useRef<TrackSlots>(EMPTY_TRACKS);
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
+	const lastVideoSeekMsRef = useRef<Map<SlotIndex, number>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
 	const audioBuffersRef = useRef<WeakMap<Blob, AudioBuffer>>(new WeakMap());
 	const audioBufferPromisesRef = useRef<
@@ -693,35 +695,6 @@ function App() {
 		[ensurePlaybackAudioContext],
 	);
 
-	const seekVideoSafely = useCallback(
-		(video: HTMLVideoElement, targetTimeSec: number, thresholdSec: number) => {
-			if (
-				!video.seeking &&
-				video.readyState >= 1 &&
-				Math.abs(video.currentTime - targetTimeSec) > thresholdSec
-			) {
-				video.currentTime = targetTimeSec;
-			}
-		},
-		[],
-	);
-
-	const syncVisualVideoDrift = useCallback(
-		(video: HTMLVideoElement, targetTimeSec: number) => {
-			if (shouldSkipDriftSeek(video)) return;
-			const drift = targetTimeSec - video.currentTime;
-			if (Math.abs(drift) > 0.14) {
-				video.currentTime = targetTimeSec;
-				video.playbackRate = 1;
-			} else if (Math.abs(drift) > 0.025) {
-				video.playbackRate = drift > 0 ? 1.03 : 0.97;
-			} else if (video.playbackRate !== 1) {
-				video.playbackRate = 1;
-			}
-		},
-		[],
-	);
-
 	// Sync a single or all recorded <video> elements to a target master timeline position.
 	const syncVideosToMaster = useCallback(
 		(
@@ -731,6 +704,7 @@ function App() {
 			updatePlayheads = true,
 			mutedVisuals = false,
 		) => {
+			const nowMs = performance.now();
 			const nextPlayheads: PlayheadTuple | null = updatePlayheads
 				? [...ZERO_PLAYHEADS]
 				: null;
@@ -764,18 +738,14 @@ function App() {
 					if (nextPlayheads) nextPlayheads[slot] = track.trimEndSec;
 				} else {
 					if (shouldPlay) {
-						if (video.paused) {
-							seekVideoSafely(video, localTime, 0.04);
-							video.playbackRate = 1;
-							void video.play().catch(() => undefined);
-						} else if (usesBufferAudio) {
-							syncVisualVideoDrift(video, localTime);
-						} else if (
-							!shouldSkipDriftSeek(video) &&
-							Math.abs(video.currentTime - localTime) > 0.12
-						) {
-							video.currentTime = localTime;
-						}
+						const nextSeekMs = syncVideoPlayback(video, localTime, {
+							allowRateAdjust: usesBufferAudio,
+							lastSeekAtMs:
+								lastVideoSeekMsRef.current.get(slot) ??
+								Number.NEGATIVE_INFINITY,
+							nowMs,
+						});
+						lastVideoSeekMsRef.current.set(slot, nextSeekMs);
 					} else {
 						if (!video.paused) video.pause();
 						if (video.playbackRate !== 1) video.playbackRate = 1;
@@ -786,10 +756,11 @@ function App() {
 			}
 			if (nextPlayheads) setPlayheads(nextPlayheads);
 		},
-		[seekVideoSafely, syncVisualVideoDrift],
+		[],
 	);
 
 	const pauseAllVideos = useCallback(() => {
+		lastVideoSeekMsRef.current.clear();
 		for (const video of videoRefs.current.values()) {
 			if (!video.paused) video.pause();
 			if (video.playbackRate !== 1) video.playbackRate = 1;
@@ -1256,7 +1227,14 @@ function App() {
 					}
 				} else {
 					if (useAudioClock && !video.paused) {
-						syncVisualVideoDrift(video, current);
+						const nextSeekMs = syncVideoPlayback(video, current, {
+							allowRateAdjust: true,
+							lastSeekAtMs:
+								lastVideoSeekMsRef.current.get(soloSlot) ??
+								Number.NEGATIVE_INFINITY,
+							nowMs,
+						});
+						lastVideoSeekMsRef.current.set(soloSlot, nextSeekMs);
 					}
 					if (nowMs - lastUiMs > 30) {
 						lastUiMs = nowMs;
@@ -1293,7 +1271,6 @@ function App() {
 		soloSlot,
 		startPlaybackMetronome,
 		stopSlotBufferPlayback,
-		syncVisualVideoDrift,
 	]);
 
 	// Keep live metronome engine updated when BPM, time signature, or click audibility change.
@@ -1919,6 +1896,7 @@ function App() {
 		if (capture.phase !== "idle" || exportProgress !== null || isCalibrating) {
 			return;
 		}
+		lastVideoSeekMsRef.current.clear();
 		setSoloSlot(null);
 		masterTimeRef.current = 0;
 		setMasterTime(0);
@@ -1981,6 +1959,7 @@ function App() {
 				return;
 			}
 			const clamped = Math.min(masterDuration, Math.max(0, timeSec));
+			lastVideoSeekMsRef.current.clear();
 			masterTimeRef.current = clamped;
 			setMasterTime(clamped);
 			if (isPlayingAll) {
@@ -2191,11 +2170,10 @@ function App() {
 			return "Calibrating audio sync...";
 		}
 		if (exportState !== null) {
-			const label =
-				exportState.kind === "audio"
-					? "Rendering audio mix"
-					: "Rendering 2x2 video";
-			return `${label} (${Math.round(exportState.progress * 100)}%)...`;
+			const pct = Math.round(exportState.progress * 100);
+			return exportState.kind === "audio"
+				? `Rendering audio mix (${pct}%)...`
+				: `Rendering 2x2 video (${pct}%) — keep tab visible`;
 		}
 		if (capture.phase === "count-in") {
 			return `Count-in: ${SLOT_ACCENTS[capture.slot ?? 0].label}...`;
