@@ -17,14 +17,7 @@ import { SLOT_ACCENTS, type SlotIndex, type TrackItem } from "./types.ts";
 
 export type ExportKind = "video" | "audio";
 
-export interface PcmAudioBufferLike {
-	numberOfChannels: number;
-	length: number;
-	sampleRate: number;
-	getChannelData: (channel: number) => Float32Array;
-}
-
-export interface TrackAudioWindow {
+interface TrackAudioWindow {
 	when: number;
 	offset: number;
 	duration: number;
@@ -41,7 +34,7 @@ interface ExportChannel {
 	url: string;
 }
 
-export interface ExportGridOptions {
+interface ExportGridOptions {
 	tracks: readonly (TrackItem | null)[];
 	onProgress?: (progress: number) => void;
 	signal?: AbortSignal;
@@ -126,7 +119,12 @@ function writeAscii(view: DataView, offset: number, text: string): void {
 }
 
 /** Encodes a rendered AudioBuffer into a standard 16-bit PCM WAV blob. */
-export function encodeAudioBufferToWav(buffer: PcmAudioBufferLike): Blob {
+export function encodeAudioBufferToWav(
+	buffer: Pick<
+		AudioBuffer,
+		"numberOfChannels" | "length" | "sampleRate" | "getChannelData"
+	>,
+): Blob {
 	const numChannels = Math.max(1, buffer.numberOfChannels);
 	const numFrames = Math.max(0, buffer.length);
 	const sampleRate = Math.max(1, Math.round(buffer.sampleRate));
@@ -481,9 +479,7 @@ export async function exportGridVideo(
 		}
 	};
 	options.signal?.addEventListener("abort", onExternalAbort, { once: true });
-	if (typeof document !== "undefined") {
-		document.addEventListener("visibilitychange", onPrepVisibilityChange);
-	}
+	document.addEventListener("visibilitychange", onPrepVisibilityChange);
 
 	try {
 		videoHost = createExportVideoHost();
@@ -585,9 +581,6 @@ export async function exportGridVideo(
 					disposeExportVideo(video);
 				}
 				URL.revokeObjectURL(url);
-				if (hiddenDuringPrep || isDocumentHidden()) {
-					throw createHiddenTabExportError();
-				}
 				throw err;
 			}
 		}
@@ -631,9 +624,7 @@ export async function exportGridVideo(
 		}
 
 		options.signal?.removeEventListener("abort", onExternalAbort);
-		if (typeof document !== "undefined") {
-			document.removeEventListener("visibilitychange", onPrepVisibilityChange);
-		}
+		document.removeEventListener("visibilitychange", onPrepVisibilityChange);
 
 		// Populate initial frame on canvas before MediaRecorder captures stream.
 		paintExportGrid(ctx, channels, 0, false, performance.now());
@@ -705,9 +696,7 @@ export async function exportGridVideo(
 
 			const cleanupListeners = () => {
 				options.signal?.removeEventListener("abort", onAbort);
-				if (typeof document !== "undefined") {
-					document.removeEventListener("visibilitychange", onVisibilityChange);
-				}
+				document.removeEventListener("visibilitychange", onVisibilityChange);
 			};
 
 			const rejectExport = (error: Error) => {
@@ -730,9 +719,7 @@ export async function exportGridVideo(
 			};
 
 			options.signal?.addEventListener("abort", onAbort, { once: true });
-			if (typeof document !== "undefined") {
-				document.addEventListener("visibilitychange", onVisibilityChange);
-			}
+			document.addEventListener("visibilitychange", onVisibilityChange);
 
 			recorder.onstop = () => {
 				if (settled) return;
@@ -848,9 +835,7 @@ export async function exportGridVideo(
 		throw err;
 	} finally {
 		options.signal?.removeEventListener("abort", onExternalAbort);
-		if (typeof document !== "undefined") {
-			document.removeEventListener("visibilitychange", onPrepVisibilityChange);
-		}
+		document.removeEventListener("visibilitychange", onPrepVisibilityChange);
 		for (const track of canvasStream?.getTracks() ?? []) {
 			track.stop();
 		}

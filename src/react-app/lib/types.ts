@@ -4,7 +4,7 @@ export type SlotIndex = 0 | 1 | 2 | 3;
 
 export type TimeSignature = "4/4" | "3/4" | "6/8";
 
-export interface TrackAccent {
+interface TrackAccent {
 	index: SlotIndex;
 	label: string;
 	partHint: string;

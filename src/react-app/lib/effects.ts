@@ -8,7 +8,7 @@ export interface TrackEffects {
 	compressor: boolean;
 }
 
-export interface FxPresetOption {
+interface FxPresetOption {
 	id: string;
 	label: string;
 	effects: TrackEffects;

@@ -7,12 +7,12 @@ export interface BeatEvent {
 	countInRemaining: number;
 }
 
-export interface MetronomeStartInfo {
+interface MetronomeStartInfo {
 	audioCtx: AudioContext;
 	downbeatAudioTime: number;
 }
 
-export interface MetronomeStartOptions {
+interface MetronomeStartOptions {
 	bpm: number;
 	timeSignature: TimeSignature;
 	audible: boolean;

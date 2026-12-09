@@ -33,9 +33,9 @@ export interface HeaderBarProps {
 	hasTracks: boolean;
 	isBusyRecording: boolean;
 	exportProgress: number | null;
-	isCalibrating?: boolean;
-	calibrationError?: string | null;
-	onCalibrateSync?: () => void;
+	isCalibrating: boolean;
+	calibrationError: string | null;
+	onCalibrateSync: () => void;
 	onExportVideo: () => void;
 	onExportAudio: () => void;
 	onCancelExport: () => void;
@@ -43,6 +43,8 @@ export interface HeaderBarProps {
 	microphones: readonly MediaDeviceInfo[];
 	onRefreshDevices: () => void;
 }
+
+type HeaderPanel = "none" | "settings" | "export" | "info";
 
 /** Sticky studio header bar plus scrollable metronome and overdub controls bar. */
 export function HeaderBar({
@@ -55,8 +57,8 @@ export function HeaderBar({
 	hasTracks,
 	isBusyRecording,
 	exportProgress,
-	isCalibrating = false,
-	calibrationError = null,
+	isCalibrating,
+	calibrationError,
 	onCalibrateSync,
 	onExportVideo,
 	onExportAudio,
@@ -65,30 +67,27 @@ export function HeaderBar({
 	microphones,
 	onRefreshDevices,
 }: HeaderBarProps) {
-	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [exportMenuOpen, setExportMenuOpen] = useState(false);
-	const [infoOpen, setInfoOpen] = useState(false);
+	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
+	const settingsOpen = openPanel === "settings";
+	const exportMenuOpen = openPanel === "export";
+	const infoOpen = openPanel === "info";
+
 	useEffect(() => {
 		if (!settingsOpen && !exportMenuOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				setSettingsOpen(false);
-				setExportMenuOpen(false);
-			}
+			if (event.key === "Escape") setOpenPanel("none");
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
-			if (settingsOpen && !popoverRef.current?.contains(target)) {
-				setSettingsOpen(false);
-			}
-			if (exportMenuOpen && !exportMenuRef.current?.contains(target)) {
-				setExportMenuOpen(false);
-			}
+			const insideActive = settingsOpen
+				? popoverRef.current?.contains(target)
+				: exportMenuRef.current?.contains(target);
+			if (!insideActive) setOpenPanel("none");
 		};
 		document.addEventListener("keydown", onKeyDown);
 		document.addEventListener("pointerdown", onPointerDown);
@@ -112,40 +111,20 @@ export function HeaderBar({
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
 
 	useEffect(() => {
-		if (exportDisabled || isExporting) {
-			setExportMenuOpen(false);
+		if (openPanel === "export" && (exportDisabled || isExporting)) {
+			setOpenPanel("none");
 		}
-	}, [exportDisabled, isExporting]);
+	}, [openPanel, exportDisabled, isExporting]);
 
-	const handleToggleSettings = () => {
-		const nextOpen = !settingsOpen;
-		setSettingsOpen(nextOpen);
-		if (nextOpen) {
-			setInfoOpen(false);
-			setExportMenuOpen(false);
-			onRefreshDevices();
-		}
+	const togglePanel = (panel: Exclude<HeaderPanel, "none">) => {
+		const nextOpen = openPanel !== panel;
+		setOpenPanel(nextOpen ? panel : "none");
+		if (nextOpen && panel === "settings") onRefreshDevices();
 	};
 
-	const handleToggleInfo = () => {
-		const nextOpen = !infoOpen;
-		if (nextOpen) {
-			setSettingsOpen(false);
-			setExportMenuOpen(false);
-		}
-		setInfoOpen(nextOpen);
-	};
-
-	const handleToggleExportMenu = () => {
-		const nextOpen = !exportMenuOpen;
-		if (nextOpen) {
-			setSettingsOpen(false);
-			setInfoOpen(false);
-		}
-		setExportMenuOpen(nextOpen);
-	};
-
-	const handleCloseInfo = useCallback(() => setInfoOpen(false), []);
+	const handleCloseInfo = useCallback(() => {
+		setOpenPanel((prev) => (prev === "info" ? "none" : prev));
+	}, []);
 
 	const commitBpmDraft = () => {
 		if (bpmDraft === null) return;
@@ -191,7 +170,7 @@ export function HeaderBar({
 							ref={infoBtnRef}
 							type="button"
 							className={`ghost-btn ${infoOpen ? "is-active" : ""}`}
-							onClick={handleToggleInfo}
+							onClick={() => togglePanel("info")}
 							aria-haspopup="dialog"
 							aria-expanded={infoOpen}
 							title="Guide to metronome, overdub, and sound effect settings"
@@ -204,7 +183,7 @@ export function HeaderBar({
 							<button
 								type="button"
 								className={`ghost-btn ${settingsOpen ? "is-active" : ""}`}
-								onClick={handleToggleSettings}
+								onClick={() => togglePanel("settings")}
 								aria-expanded={settingsOpen}
 								title="Camera and microphone settings"
 							>
@@ -305,10 +284,7 @@ export function HeaderBar({
 												className="ghost-btn compact"
 												onClick={onCalibrateSync}
 												disabled={
-													isBusyRecording ||
-													isExporting ||
-													isCalibrating ||
-													!onCalibrateSync
+													isBusyRecording || isExporting || isCalibrating
 												}
 											>
 												{isCalibrating ? "Listening..." : "Calibrate Sync"}
@@ -357,7 +333,7 @@ export function HeaderBar({
 										type="button"
 										className="accent-btn split-main-btn"
 										onClick={() => {
-											setExportMenuOpen(false);
+											setOpenPanel("none");
 											onExportVideo();
 										}}
 										disabled={exportDisabled}
@@ -369,7 +345,7 @@ export function HeaderBar({
 									<button
 										type="button"
 										className={`accent-btn split-toggle-btn ${exportMenuOpen ? "is-open" : ""}`}
-										onClick={handleToggleExportMenu}
+										onClick={() => togglePanel("export")}
 										disabled={exportDisabled}
 										aria-haspopup="menu"
 										aria-expanded={exportMenuOpen}
@@ -391,7 +367,7 @@ export function HeaderBar({
 											className="export-menu-item"
 											role="menuitem"
 											onClick={() => {
-												setExportMenuOpen(false);
+												setOpenPanel("none");
 												onExportVideo();
 											}}
 										>
@@ -406,7 +382,7 @@ export function HeaderBar({
 											className="export-menu-item"
 											role="menuitem"
 											onClick={() => {
-												setExportMenuOpen(false);
+												setOpenPanel("none");
 												onExportAudio();
 											}}
 										>

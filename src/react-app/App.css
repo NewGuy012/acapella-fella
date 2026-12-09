@@ -145,17 +145,13 @@
 	background: rgba(34, 211, 238, 0.24);
 }
 
-.bpm-control.is-locked,
-.sig-select:disabled {
-	opacity: 0.6;
+.bpm-control.is-locked {
+	opacity: 0.55;
 	cursor: not-allowed;
 }
 
-.icon-step-btn:disabled,
-.bpm-input:disabled,
-.ghost-btn:disabled {
-	opacity: 0.52;
-	cursor: not-allowed;
+.bpm-control.is-locked :disabled {
+	opacity: 1;
 }
 
 .icon-step-btn {
@@ -328,15 +324,10 @@
 .accent-btn {
 	border: none;
 	color: #070b14;
-	background: linear-gradient(135deg, #22d3ee 0%, #a78bfa 100%);
-	box-shadow: 0 4px 18px rgba(34, 211, 238, 0.25);
+	background: transparent;
 }
 
-.accent-btn:hover:not(:disabled) {
-	filter: brightness(1.08);
-	transform: translateY(-1px);
-}
-
+.popover-anchor,
 .split-btn-anchor {
 	position: relative;
 }
@@ -361,19 +352,12 @@
 	opacity: 0.45;
 }
 
-.split-btn-group .accent-btn {
-	background: transparent;
-	box-shadow: none;
-}
-
 .split-btn-group .accent-btn:disabled {
 	opacity: 1;
 }
 
 .split-btn-group .accent-btn:hover:not(:disabled) {
 	background: rgba(255, 255, 255, 0.16);
-	filter: none;
-	transform: none;
 }
 
 .split-btn-group .split-main-btn {
@@ -395,19 +379,23 @@
 	transform: rotate(180deg);
 }
 
+.settings-popover,
 .export-menu {
 	position: absolute;
 	right: 0;
 	top: calc(100% + 0.5rem);
-	width: 248px;
-	max-width: calc(100vw - 1.5rem);
-	padding: 0.38rem;
-	border-radius: 12px;
 	background: var(--surface-strong);
 	border: 1px solid var(--border-strong);
 	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
 	display: flex;
 	flex-direction: column;
+}
+
+.export-menu {
+	width: 248px;
+	max-width: calc(100vw - 1.5rem);
+	padding: 0.38rem;
+	border-radius: 12px;
 	gap: 0.22rem;
 	z-index: 45;
 }
@@ -458,22 +446,10 @@
 }
 
 /* Popover */
-.popover-anchor {
-	position: relative;
-}
-
 .settings-popover {
-	position: absolute;
-	right: 0;
-	top: calc(100% + 0.5rem);
 	width: 295px;
 	padding: 0.9rem;
 	border-radius: 14px;
-	background: var(--surface-strong);
-	border: 1px solid var(--border-strong);
-	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-	display: flex;
-	flex-direction: column;
 	gap: 0.75rem;
 	z-index: 40;
 }
@@ -934,7 +910,8 @@
 	filter: brightness(1.08);
 }
 
-.rec-guide-bar {
+.rec-guide-bar,
+.tile-progress-track {
 	position: absolute;
 	left: 0;
 	right: 0;
@@ -982,15 +959,6 @@
 .tile-icon-btn.is-danger:hover:not(:disabled) {
 	background: rgba(244, 63, 94, 0.35);
 	border-color: rgba(244, 63, 94, 0.75);
-}
-
-.tile-progress-track {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 4px;
-	background: rgba(255, 255, 255, 0.16);
 }
 
 .tile-trimmed-region {

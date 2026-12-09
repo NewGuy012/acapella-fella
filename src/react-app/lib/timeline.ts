@@ -103,9 +103,9 @@ export function getTrackVideoTime(
 	syncOffsetMs: number,
 	trimStartSec = 0,
 ): number {
-	const safeStart =
-		Number.isFinite(trimStartSec) && trimStartSec > 0 ? trimStartSec : 0;
-	return safeStart + masterTimeSec - syncOffsetMs / 1000;
+	return (
+		getTrackStartSec({ trimStartSec }) + masterTimeSec - syncOffsetMs / 1000
+	);
 }
 
 /** Returns a track's clamped initial local playhead at master time 0. */

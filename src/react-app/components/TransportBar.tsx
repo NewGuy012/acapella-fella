@@ -11,7 +11,7 @@ import {
 export interface TransportBarProps {
 	recordedCount: number;
 	isPlayingAll: boolean;
-	isBusyRecording: boolean;
+	isBusy: boolean;
 	masterTime: number;
 	masterDuration: number;
 	loopPlayback: boolean;
@@ -29,7 +29,7 @@ export interface TransportBarProps {
 export function TransportBar({
 	recordedCount,
 	isPlayingAll,
-	isBusyRecording,
+	isBusy,
 	masterTime,
 	masterDuration,
 	loopPlayback,
@@ -43,7 +43,7 @@ export function TransportBar({
 	onDismissError,
 }: TransportBarProps) {
 	const [confirmClear, setConfirmClear] = useState(false);
-	const disabled = recordedCount === 0 || isBusyRecording;
+	const disabled = recordedCount === 0 || isBusy;
 
 	useEffect(() => {
 		if (!confirmClear) return;

@@ -1,15 +1,8 @@
 import { clampRecordingLatencyMs } from "./timeline.ts";
 
-export interface RecorderMimeChoice {
+interface RecorderMimeChoice {
 	mimeType: string;
 	extension: string;
-}
-
-export interface CalibrationAudioBufferLike {
-	numberOfChannels: number;
-	length: number;
-	sampleRate: number;
-	getChannelData: (channel: number) => Float32Array;
 }
 
 const MIME_CANDIDATES: readonly RecorderMimeChoice[] = [
@@ -26,17 +19,18 @@ const AUDIO_MIME_CANDIDATES: readonly string[] = [
 	"audio/mp4",
 ];
 
+function getDefaultMimeChecker(): ((mimeType: string) => boolean) | null {
+	return typeof MediaRecorder !== "undefined" &&
+		typeof MediaRecorder.isTypeSupported === "function"
+		? (mime: string) => MediaRecorder.isTypeSupported(mime)
+		: null;
+}
+
 /** Picks the best MediaRecorder MIME type supported by the current browser. */
 export function pickRecorderMimeType(
 	isTypeSupported?: (mimeType: string) => boolean,
 ): RecorderMimeChoice {
-	const checker =
-		isTypeSupported ??
-		(typeof MediaRecorder !== "undefined" &&
-		typeof MediaRecorder.isTypeSupported === "function"
-			? (mime: string) => MediaRecorder.isTypeSupported(mime)
-			: null);
-
+	const checker = isTypeSupported ?? getDefaultMimeChecker();
 	if (checker) {
 		for (const candidate of MIME_CANDIDATES) {
 			if (checker(candidate.mimeType)) return candidate;
@@ -160,7 +154,10 @@ export function getReportedAudioLatencyMs(
 
 /** Detects median round-trip click latency (ms) from a decoded acoustic calibration buffer. */
 export function detectCalibrationLatencyMs(
-	buffer: CalibrationAudioBufferLike,
+	buffer: Pick<
+		AudioBuffer,
+		"numberOfChannels" | "length" | "sampleRate" | "getChannelData"
+	>,
 	expectedPulseTimesSec: readonly number[],
 ): number | null {
 	const { numberOfChannels, length, sampleRate } = buffer;
@@ -253,15 +250,10 @@ export function detectCalibrationLatencyMs(
 }
 
 function pickAudioRecorderMimeType(): string {
-	if (
-		typeof MediaRecorder !== "undefined" &&
-		typeof MediaRecorder.isTypeSupported === "function"
-	) {
-		for (const candidate of AUDIO_MIME_CANDIDATES) {
-			if (MediaRecorder.isTypeSupported(candidate)) return candidate;
-		}
-	}
-	return "";
+	const checker = getDefaultMimeChecker();
+	return checker
+		? (AUDIO_MIME_CANDIDATES.find((candidate) => checker(candidate)) ?? "")
+		: "";
 }
 
 /** Runs an acoustic loopback click test through MediaRecorder to measure speaker+mic+encoder latency. */
@@ -439,7 +431,7 @@ export interface SyncableVideoLike {
 	play: () => Promise<void> | void;
 }
 
-export interface SyncVideoPlaybackOptions {
+interface SyncVideoPlaybackOptions {
 	allowRateAdjust?: boolean;
 	lastSeekAtMs?: number;
 	nowMs?: number;
@@ -651,15 +643,11 @@ function waitForVideoTargets(
 			}
 			if (
 				!state.seekIssued &&
-				!video.seeking &&
-				video.readyState >= HAVE_METADATA &&
-				Number.isFinite(targetTimeSec) &&
-				Math.abs(video.currentTime - targetTimeSec) > threshold
+				seekVideoSafely(video, targetTimeSec, threshold)
 			) {
 				state.seekIssued = true;
-				video.currentTime = targetTimeSec;
 			}
-			if (!video.seeking && video.readyState >= HAVE_FUTURE_DATA) {
+			if (!shouldSkipDriftSeek(video)) {
 				state.done = true;
 				return true;
 			}

@@ -241,7 +241,6 @@ function App() {
 	const tapTimestampsRef = useRef<number[]>([]);
 	const masterTimeRef = useRef(0);
 	const playAnchorMsRef = useRef(0);
-	const playAnchorAudioTimeRef = useRef(0);
 	const playbackClockRef = useRef<PlaybackClock | null>(null);
 	const exportAbortRef = useRef<AbortController | null>(null);
 	const calibrationAbortRef = useRef<AbortController | null>(null);
@@ -505,13 +504,7 @@ function App() {
 							url: URL.createObjectURL(rec.blob),
 						};
 						nextSlots[rec.id] = normalized;
-						initialPlayheads[rec.id] = Math.min(
-							normalized.trimEndSec,
-							Math.max(
-								trimStartSec,
-								getTrackVideoTime(0, normalized.syncOffsetMs, trimStartSec),
-							),
-						);
+						initialPlayheads[rec.id] = getInitialTrackTime(normalized);
 						void decodeTrackBlob(normalized.blob);
 					}
 				}
@@ -762,6 +755,48 @@ function App() {
 		[ensurePlaybackAudioContext],
 	);
 
+	const scheduleTracksAudio = useCallback(
+		(options: {
+			audioCtx: AudioContext | null;
+			anchorAudioTime: number;
+			startMasterSec: number;
+			excludeSlot?: SlotIndex | null;
+			decodedMap?: ReadonlyMap<SlotIndex, AudioBuffer>;
+			bindFallback?: boolean;
+		}) => {
+			const {
+				audioCtx,
+				anchorAudioTime,
+				startMasterSec,
+				excludeSlot = null,
+				decodedMap,
+				bindFallback = false,
+			} = options;
+			for (const slot of SLOT_INDICES) {
+				if (slot === excludeSlot) continue;
+				const track = tracksRef.current[slot];
+				if (!track) continue;
+				const buf = audioCtx
+					? (decodedMap?.get(slot) ?? audioBuffersRef.current.get(track.blob))
+					: undefined;
+				if (audioCtx && buf) {
+					scheduleSlotBufferPlayback({
+						audioCtx,
+						slot,
+						track,
+						buffer: buf,
+						anchorAudioTime,
+						startMasterSec,
+					});
+				} else if (bindFallback) {
+					const video = videoRefs.current.get(slot);
+					if (video) bindFallbackVideoAudio(slot, track, video);
+				}
+			}
+		},
+		[bindFallbackVideoAudio, scheduleSlotBufferPlayback],
+	);
+
 	// Sync a single or all recorded <video> elements to a target master timeline position.
 	const syncVideosToMaster = useCallback(
 		(
@@ -969,32 +1004,21 @@ function App() {
 			if (audioCtx && useAudioClock) {
 				const startAudioTime = audioCtx.currentTime + 0.04;
 				anchorAudioTime = startAudioTime - startCursor;
-				playAnchorAudioTimeRef.current = anchorAudioTime;
-				for (const slot of SLOT_INDICES) {
-					const track = tracksRef.current[slot];
-					const video = videoRefs.current.get(slot);
-					if (!track) continue;
-					const buf = decodedMap.get(slot);
-					if (buf) {
-						scheduleSlotBufferPlayback({
-							audioCtx,
-							slot,
-							track,
-							buffer: buf,
-							anchorAudioTime,
-							startMasterSec: startCursor,
-						});
-					} else if (video) {
-						bindFallbackVideoAudio(slot, track, video);
-					}
-				}
+				scheduleTracksAudio({
+					audioCtx,
+					anchorAudioTime,
+					startMasterSec: startCursor,
+					decodedMap,
+					bindFallback: true,
+				});
 			} else {
 				playAnchorMsRef.current = performance.now() - startCursor * 1000;
-				for (const slot of SLOT_INDICES) {
-					const track = tracksRef.current[slot];
-					const video = videoRefs.current.get(slot);
-					if (track && video) bindFallbackVideoAudio(slot, track, video);
-				}
+				scheduleTracksAudio({
+					audioCtx: null,
+					anchorAudioTime: 0,
+					startMasterSec: startCursor,
+					bindFallback: true,
+				});
 			}
 
 			playbackClockRef.current = {
@@ -1025,9 +1049,11 @@ function App() {
 					return;
 				}
 
+				const currentAnchor =
+					playbackClockRef.current?.anchorAudioTime ?? anchorAudioTime;
 				const elapsed =
 					useAudioClock && audioCtx
-						? Math.max(0, audioCtx.currentTime - playAnchorAudioTimeRef.current)
+						? Math.max(0, audioCtx.currentTime - currentAnchor)
 						: (nowMs - playAnchorMsRef.current) / 1000;
 
 				if (elapsed >= currentDuration) {
@@ -1035,31 +1061,19 @@ function App() {
 						if (useAudioClock && audioCtx) {
 							const nextAnchor = Math.max(
 								audioCtx.currentTime + 0.02,
-								playAnchorAudioTimeRef.current + currentDuration,
+								currentAnchor + currentDuration,
 							);
-							playAnchorAudioTimeRef.current = nextAnchor;
 							playbackClockRef.current = {
 								mode: "all",
 								audioCtx,
 								anchorAudioTime: nextAnchor,
 							};
-							for (const slot of SLOT_INDICES) {
-								const track = tracksRef.current[slot];
-								const buf = track
-									? (decodedMap.get(slot) ??
-										audioBuffersRef.current.get(track.blob))
-									: undefined;
-								if (track && buf) {
-									scheduleSlotBufferPlayback({
-										audioCtx,
-										slot,
-										track,
-										buffer: buf,
-										anchorAudioTime: nextAnchor,
-										startMasterSec: 0,
-									});
-								}
-							}
+							scheduleTracksAudio({
+								audioCtx,
+								anchorAudioTime: nextAnchor,
+								startMasterSec: 0,
+								decodedMap,
+							});
 							if (settingsRef.current.metronomeSync) {
 								metronomeRef.current?.reanchor(nextAnchor, 0);
 							}
@@ -1113,13 +1127,12 @@ function App() {
 			metronomeRef.current?.stop();
 		};
 	}, [
-		bindFallbackVideoAudio,
 		ensurePlaybackAudioContext,
 		ensureTracksDecoded,
 		isPlayingAll,
 		pauseAllVideos,
 		playAllNonce,
-		scheduleSlotBufferPlayback,
+		scheduleTracksAudio,
 		startPlaybackMetronome,
 		stopBufferPlayback,
 		syncVideosToMaster,
@@ -1717,18 +1730,7 @@ function App() {
 								const next: PlayheadTuple = [...prev];
 								for (const idx of SLOT_INDICES) {
 									const item = idx === slot ? nextItem : tracksRef.current[idx];
-									if (!item) {
-										next[idx] = 0;
-									} else {
-										const itemStart = getTrackStartSec(item);
-										next[idx] = Math.min(
-											item.trimEndSec,
-											Math.max(
-												itemStart,
-												getTrackVideoTime(0, item.syncOffsetMs, itemStart),
-											),
-										);
-									}
+									next[idx] = item ? getInitialTrackTime(item) : 0;
 								}
 								return next;
 							});
@@ -1755,38 +1757,15 @@ function App() {
 
 					const scheduleOverdub = (anchorAudioTime: number) => {
 						if (!settingsRef.current.overdubEnabled) return;
-						if (audioCtx && overdubBuffers.size > 0) {
-							overdubBufferMode = true;
-							for (const otherSlot of SLOT_INDICES) {
-								if (otherSlot === slot) continue;
-								const otherTrack = tracksRef.current[otherSlot];
-								if (!otherTrack) continue;
-								const buf = overdubBuffers.get(otherSlot);
-								const video = videoRefs.current.get(otherSlot);
-								if (buf) {
-									scheduleSlotBufferPlayback({
-										audioCtx,
-										slot: otherSlot,
-										track: otherTrack,
-										buffer: buf,
-										anchorAudioTime,
-										startMasterSec: 0,
-									});
-								} else if (video) {
-									bindFallbackVideoAudio(otherSlot, otherTrack, video);
-								}
-							}
-						} else {
-							overdubBufferMode = false;
-							for (const otherSlot of SLOT_INDICES) {
-								if (otherSlot === slot) continue;
-								const otherTrack = tracksRef.current[otherSlot];
-								const video = videoRefs.current.get(otherSlot);
-								if (otherTrack && video) {
-									bindFallbackVideoAudio(otherSlot, otherTrack, video);
-								}
-							}
-						}
+						overdubBufferMode = Boolean(audioCtx && overdubBuffers.size > 0);
+						scheduleTracksAudio({
+							audioCtx: overdubBufferMode ? audioCtx : null,
+							anchorAudioTime,
+							startMasterSec: 0,
+							excludeSlot: slot,
+							decodedMap: overdubBuffers,
+							bindFallback: true,
+						});
 					};
 
 					recorderRef.current = recorder;
@@ -1901,7 +1880,6 @@ function App() {
 			})();
 		},
 		[
-			bindFallbackVideoAudio,
 			cancelPendingSave,
 			decodeTrackBlob,
 			ensurePlaybackAudioContext,
@@ -1913,7 +1891,7 @@ function App() {
 			pauseAllVideos,
 			refreshDevices,
 			resumePlaybackAudio,
-			scheduleSlotBufferPlayback,
+			scheduleTracksAudio,
 			stopAllTransport,
 			stopBufferPlayback,
 			syncVideosToMaster,
@@ -1962,26 +1940,16 @@ function App() {
 		}
 		if (isPlayingAll && clock?.mode === "all" && clock.audioCtx) {
 			const nextAnchor = clock.audioCtx.currentTime + 0.04;
-			playAnchorAudioTimeRef.current = nextAnchor;
 			playbackClockRef.current = {
 				mode: "all",
 				audioCtx: clock.audioCtx,
 				anchorAudioTime: nextAnchor,
 			};
-			for (const slot of SLOT_INDICES) {
-				const track = tracksRef.current[slot];
-				const buf = track ? audioBuffersRef.current.get(track.blob) : undefined;
-				if (track && buf) {
-					scheduleSlotBufferPlayback({
-						audioCtx: clock.audioCtx,
-						slot,
-						track,
-						buffer: buf,
-						anchorAudioTime: nextAnchor,
-						startMasterSec: 0,
-					});
-				}
-			}
+			scheduleTracksAudio({
+				audioCtx: clock.audioCtx,
+				anchorAudioTime: nextAnchor,
+				startMasterSec: 0,
+			});
 			if (
 				settingsRef.current.metronomeDuringPlayback &&
 				settingsRef.current.metronomeSync
@@ -1994,12 +1962,7 @@ function App() {
 
 		playAnchorMsRef.current = performance.now();
 		syncVideosToMaster(0, isPlayingAll, null, true, false, isPlayingAll);
-	}, [
-		isPlayingAll,
-		isStudioBusy,
-		scheduleSlotBufferPlayback,
-		syncVideosToMaster,
-	]);
+	}, [isPlayingAll, isStudioBusy, scheduleTracksAudio, syncVideosToMaster]);
 
 	const handleSeek = useCallback(
 		(timeSec: number) => {
@@ -2280,7 +2243,7 @@ function App() {
 			<TransportBar
 				recordedCount={recordedTracks.length}
 				isPlayingAll={isPlayingAll}
-				isBusyRecording={isStudioBusy}
+				isBusy={isStudioBusy}
 				masterTime={masterTime}
 				masterDuration={masterDuration}
 				loopPlayback={settings.loopPlayback}
