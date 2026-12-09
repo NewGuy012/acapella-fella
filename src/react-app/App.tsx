@@ -2239,8 +2239,8 @@ function App() {
 	const handleConfirmSaveModal = useCallback(
 		(name: string) => {
 			const asNew = saveModalMode === "save-as";
-			void performSaveProject(name, asNew).then((ok) => {
-				if (ok) setSaveModalMode(null);
+			void performSaveProject(name, asNew).then(() => {
+				setSaveModalMode(null);
 			});
 		},
 		[performSaveProject, saveModalMode],
@@ -2723,9 +2723,11 @@ function App() {
 				isDirty={isDirty}
 				recordedCount={recordedTracks.length}
 				isBusy={isStudioBusy}
+				errorMessage={errorMessage}
 				storageEstimate={storageEstimate}
 				returnFocusRef={projectsBtnRef}
 				onClose={() => setSidebarOpen(false)}
+				onDismissError={() => setErrorMessage(null)}
 				onNewProject={handleRequestNewProject}
 				onSaveProject={handleSaveClick}
 				onSaveAsProject={handleSaveAsClick}

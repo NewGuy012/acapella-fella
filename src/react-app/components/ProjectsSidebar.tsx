@@ -32,9 +32,11 @@ interface ProjectsSidebarProps {
 	isDirty: boolean;
 	recordedCount: number;
 	isBusy: boolean;
+	errorMessage?: string | null;
 	storageEstimate: StorageEstimate | null;
 	returnFocusRef?: RefObject<HTMLButtonElement | null>;
 	onClose: () => void;
+	onDismissError?: () => void;
 	onNewProject: () => void;
 	onSaveProject: () => void;
 	onSaveAsProject: () => void;
@@ -68,9 +70,11 @@ export function ProjectsSidebar({
 	isDirty,
 	recordedCount,
 	isBusy,
+	errorMessage,
 	storageEstimate,
 	returnFocusRef,
 	onClose,
+	onDismissError,
 	onNewProject,
 	onSaveProject,
 	onSaveAsProject,
@@ -205,6 +209,22 @@ export function ProjectsSidebar({
 						}}
 					/>
 				</div>
+
+				{errorMessage && (
+					<div className="error-banner projects-error-banner" role="alert">
+						<span>{errorMessage}</span>
+						{onDismissError && (
+							<button
+								type="button"
+								className="banner-close"
+								onClick={onDismissError}
+								aria-label="Dismiss message"
+							>
+								×
+							</button>
+						)}
+					</div>
+				)}
 
 				<div className="projects-session-strip">
 					<div className="projects-session-meta">
