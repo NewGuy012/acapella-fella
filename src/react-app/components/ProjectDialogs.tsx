@@ -63,7 +63,7 @@ export function SaveProjectModal({
 				<div className="info-modal-header">
 					<div>
 						<h2 id={titleId} className="info-modal-title">
-							{isSaveAs ? "Save Project As" : "Save Project"}
+							{isSaveAs ? "Save Recording As" : "Save Recording"}
 						</h2>
 						<p className="info-modal-subtitle">
 							Stores all recorded clips, vocal FX, trims, and tempo locally.
@@ -74,7 +74,7 @@ export function SaveProjectModal({
 						className="info-modal-close"
 						onClick={onCancel}
 						disabled={isBusy}
-						aria-label="Cancel saving project"
+						aria-label="Cancel saving recording"
 					>
 						×
 					</button>
@@ -89,7 +89,7 @@ export function SaveProjectModal({
 					}}
 				>
 					<div className="popover-field">
-						<label htmlFor={inputId}>Project Name</label>
+						<label htmlFor={inputId}>Recording Name</label>
 						<input
 							ref={inputRef}
 							id={inputId}
@@ -101,7 +101,7 @@ export function SaveProjectModal({
 							onChange={(event) => setNameDraft(event.target.value)}
 						/>
 						{!cleanName && (
-							<small className="popover-hint">Enter a project name.</small>
+							<small className="popover-hint">Enter a recording name.</small>
 						)}
 					</div>
 
@@ -119,7 +119,7 @@ export function SaveProjectModal({
 							className="ghost-btn is-active"
 							disabled={!cleanName || isBusy}
 						>
-							{isBusy ? "Saving..." : isSaveAs ? "Save Copy" : "Save Project"}
+							{isBusy ? "Saving..." : isSaveAs ? "Save Copy" : "Save Recording"}
 						</button>
 					</div>
 				</form>
@@ -206,7 +206,7 @@ export function UnsavedChangesModal({
 						className="info-modal-close"
 						onClick={onCancel}
 						disabled={isBusy}
-						aria-label="Cancel switching project"
+						aria-label="Cancel switching recording"
 					>
 						×
 					</button>
@@ -214,7 +214,7 @@ export function UnsavedChangesModal({
 
 				{needsProjectName && recordedCount > 0 && (
 					<div className="popover-field">
-						<label htmlFor={inputId}>Project Name</label>
+						<label htmlFor={inputId}>Recording Name</label>
 						<input
 							id={inputId}
 							type="text"

@@ -92,22 +92,22 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 		],
 	},
 	{
-		title: "Projects & Backups",
+		title: "Recordings & Backups",
 		items: [
 			{
-				label: "Scratchpad & Save",
+				label: "Session & Save",
 				description:
-					"New sessions start in an unsaved scratchpad. Click Save to store recorded clips, FX, trims, sync offsets, and tempo/layout settings locally.",
+					"New takes stay in memory until you click Save to store clips, FX, trims, and tempo/layout settings locally.",
 			},
 			{
-				label: "Projects Sidebar",
+				label: "Recordings Sidebar",
 				description:
-					"Switch between saved projects, rename, duplicate, or start a fresh blank scratchpad without losing saved work.",
+					"Switch between saved recordings, rename, duplicate, or start a new recording without losing saved work.",
 			},
 			{
 				label: ".acapella.zip Archives",
 				description:
-					"Export portable .acapella.zip backups to survive full browser site-data resets or restore projects later.",
+					"Export portable .acapella.zip backups to survive full browser site-data resets or restore recordings later.",
 			},
 		],
 	},

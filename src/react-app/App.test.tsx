@@ -34,10 +34,13 @@ describe("App smoke render", () => {
 		expect(html).toContain("Play All");
 		expect(html).toContain("<span>Export</span>");
 		expect(html).toContain("Clear All");
+		expect(html.indexOf("Clear All")).toBeLessThan(
+			html.indexOf("<span>Export</span>"),
+		);
 		expect(html).toContain("Overdub On");
 		expect(html).toContain("projects-sidebar is-collapsed");
 		expect(html).toContain('class="studio-body"');
-		expect(html).toContain("Expand projects sidebar");
+		expect(html).toContain("Expand recordings sidebar");
 		expect(html).not.toContain("Toggle projects sidebar");
 		expect(html.indexOf('class="studio-header"')).toBeLessThan(
 			html.indexOf('class="studio-body"'),
@@ -51,7 +54,7 @@ describe("App smoke render", () => {
 		expect(html.indexOf('class="stage-main"')).toBeLessThan(
 			html.indexOf('class="transport-bar"'),
 		);
-		expect(html).toContain("Save project");
+		expect(html).toContain("Save recording");
 		expect(html).toContain("Open metronome controls");
 		expect(html).toContain('aria-label="Info"');
 		expect(html).toContain('aria-label="Settings"');
@@ -77,7 +80,7 @@ describe("App smoke render", () => {
 		expect(html).toContain("current session");
 		expect(html).toContain("OPFS");
 		expect(html).toContain("IndexedDB");
-		expect(html).toContain("Projects &amp; Backups");
+		expect(html).toContain("Recordings &amp; Backups");
 		expect(html).toContain(".acapella.zip");
 		expect(html).toContain("Overdub On / Off");
 		expect(html).toContain("Metronome On / Off");
@@ -334,7 +337,7 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(collapsedRailHtml).toContain("projects-sidebar is-collapsed");
-		expect(collapsedRailHtml).toContain("Expand projects sidebar");
+		expect(collapsedRailHtml).toContain("Expand recordings sidebar");
 		expect(collapsedRailHtml).toContain("projects-rail-badge");
 		expect(collapsedRailHtml).toContain("projects-rail-dirty-dot");
 
@@ -361,8 +364,10 @@ describe("App smoke render", () => {
 				onImportProjectZip={() => undefined}
 			/>,
 		);
-		expect(emptySidebarHtml).toContain("No saved projects yet");
-		expect(emptySidebarHtml).toContain("Unsaved Scratchpad");
+		expect(emptySidebarHtml).toContain("Recordings");
+		expect(emptySidebarHtml).toContain("No saved recordings yet");
+		expect(emptySidebarHtml).not.toContain("Unsaved Scratchpad");
+		expect(emptySidebarHtml).not.toContain(">Empty<");
 		expect(emptySidebarHtml).toContain('class="projects-nav-list"');
 		expect(emptySidebarHtml.match(/class="projects-nav-row"/g)?.length).toBe(3);
 		expect(emptySidebarHtml).toContain("Stored locally. Back up as");
@@ -412,7 +417,7 @@ describe("App smoke render", () => {
 				onCancel={() => undefined}
 			/>,
 		);
-		expect(saveModalHtml).toContain("Save Project");
+		expect(saveModalHtml).toContain("Save Recording");
 		expect(saveModalHtml).toContain('value="Song 1"');
 
 		const unsavedZeroTrackHtml = renderToStaticMarkup(

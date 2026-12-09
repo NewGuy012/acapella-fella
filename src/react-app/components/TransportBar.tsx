@@ -213,6 +213,16 @@ export function TransportBar({
 					>
 						{statusText}
 					</div>
+					<button
+						type="button"
+						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
+						onClick={handleClearClick}
+						disabled={disabled}
+						title="Remove all recorded tracks"
+					>
+						<TrashIcon />
+						<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
+					</button>
 					{isExporting ? (
 						<button
 							type="button"
@@ -322,16 +332,6 @@ export function TransportBar({
 							)}
 						</div>
 					)}
-					<button
-						type="button"
-						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
-						onClick={handleClearClick}
-						disabled={disabled}
-						title="Remove all recorded tracks"
-					>
-						<TrashIcon />
-						<span>{confirmClear ? "Confirm Clear?" : "Clear All"}</span>
-					</button>
 				</div>
 			</div>
 

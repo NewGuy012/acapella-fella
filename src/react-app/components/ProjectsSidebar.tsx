@@ -145,7 +145,7 @@ export function ProjectsSidebar({
 			? "Record at least 1 track before saving"
 			: activeProjectId
 				? `Save changes to "${activeProjectName}"`
-				: "Save current scratchpad as a local project";
+				: "Save current recording locally";
 
 	return (
 		<>
@@ -159,7 +159,7 @@ export function ProjectsSidebar({
 
 			<aside
 				className={`projects-sidebar ${open ? "is-expanded" : "is-collapsed"}`}
-				aria-label={open ? undefined : "Projects navigation"}
+				aria-label={open ? undefined : "Recordings navigation"}
 				aria-labelledby={open ? titleId : undefined}
 			>
 				<input
@@ -176,7 +176,10 @@ export function ProjectsSidebar({
 				/>
 
 				{!open ? (
-					<nav className="projects-rail" aria-label="Projects sidebar controls">
+					<nav
+						className="projects-rail"
+						aria-label="Recordings sidebar controls"
+					>
 						<div className="projects-rail-top">
 							<button
 								ref={expandBtnRef}
@@ -184,8 +187,8 @@ export function ProjectsSidebar({
 								className="projects-rail-btn"
 								onClick={onToggleOpen}
 								aria-expanded={false}
-								aria-label="Expand projects sidebar"
-								title="Expand projects sidebar"
+								aria-label="Expand recordings sidebar"
+								title="Expand recordings sidebar"
 							>
 								<SidebarIcon width={17} height={17} />
 							</button>
@@ -196,11 +199,11 @@ export function ProjectsSidebar({
 								type="button"
 								className="projects-rail-btn"
 								onClick={onToggleOpen}
-								aria-label={`Projects (${projects.length} saved)`}
+								aria-label={`Recordings (${projects.length} saved)`}
 								title={
 									activeProjectId
-										? `Projects — Active: ${activeProjectName}${isDirty ? " (unsaved)" : ""}`
-										: `Projects (${projects.length} saved)`
+										? `Recordings — Active: ${activeProjectName}${isDirty ? " (unsaved)" : ""}`
+										: `Recordings (${projects.length} saved)`
 								}
 							>
 								<FolderIcon width={17} height={17} />
@@ -216,8 +219,8 @@ export function ProjectsSidebar({
 								className="projects-rail-btn"
 								onClick={onNewProject}
 								disabled={isBusy}
-								aria-label="New blank project"
-								title="Start a new blank scratchpad"
+								aria-label="New blank recording"
+								title="Start a new blank recording"
 							>
 								<PlusIcon width={17} height={17} />
 							</button>
@@ -227,7 +230,7 @@ export function ProjectsSidebar({
 								className={`projects-rail-btn ${isDirty && canSave ? "is-highlight" : ""}`}
 								onClick={onSaveProject}
 								disabled={!canSave}
-								aria-label="Save project"
+								aria-label="Save recording"
 								title={saveTitle}
 							>
 								<SaveIcon width={17} height={17} />
@@ -255,7 +258,7 @@ export function ProjectsSidebar({
 					<div className="projects-drawer-body">
 						<div className="projects-drawer-header">
 							<h2 id={titleId} className="projects-drawer-title">
-								Projects
+								Recordings
 							</h2>
 							<button
 								ref={collapseBtnRef}
@@ -263,8 +266,8 @@ export function ProjectsSidebar({
 								className="projects-rail-btn compact"
 								onClick={onClose}
 								aria-expanded={true}
-								aria-label="Collapse projects sidebar"
-								title="Collapse projects sidebar"
+								aria-label="Collapse recordings sidebar"
+								title="Collapse recordings sidebar"
 							>
 								<SidebarIcon width={16} height={16} />
 							</button>
@@ -286,30 +289,13 @@ export function ProjectsSidebar({
 							</div>
 						)}
 
-						<div className="projects-session-meta">
-							<span className="projects-session-label">
-								{activeProjectId ? activeProjectName : "Unsaved Scratchpad"}
-							</span>
-							<span
-								className={`projects-session-badge ${isDirty ? "is-dirty" : ""}`}
-							>
-								{activeProjectId
-									? isDirty
-										? "Edited"
-										: "Saved"
-									: recordedCount > 0
-										? "Unsaved"
-										: "Empty"}
-							</span>
-						</div>
-
-						<nav className="projects-nav-list" aria-label="Project actions">
+						<nav className="projects-nav-list" aria-label="Recording actions">
 							<button
 								type="button"
 								className="projects-nav-row"
 								onClick={onNewProject}
 								disabled={isBusy}
-								title="Start a blank scratchpad"
+								title="Start a new blank recording"
 							>
 								<PlusIcon width={15} height={15} />
 								<span>New</span>
@@ -339,7 +325,7 @@ export function ProjectsSidebar({
 									className="projects-nav-row"
 									onClick={onSaveAsProject}
 									disabled={!canSave}
-									title="Save a separate copy of this project"
+									title="Save a separate copy of this recording"
 								>
 									<CopyIcon width={15} height={15} />
 									<span>Save As</span>
@@ -361,7 +347,7 @@ export function ProjectsSidebar({
 						<div className="projects-list" role="list">
 							{projects.length === 0 ? (
 								<div className="projects-empty">
-									<p>No saved projects yet</p>
+									<p>No saved recordings yet</p>
 									<small>Takes stay in memory until saved.</small>
 								</div>
 							) : (
@@ -393,7 +379,7 @@ export function ProjectsSidebar({
 														className="project-rename-input"
 														value={renameDraft}
 														maxLength={MAX_PROJECT_NAME_LENGTH}
-														aria-label="Project name"
+														aria-label="Recording name"
 														onChange={(event) =>
 															setRenameDraft(event.target.value)
 														}
@@ -469,7 +455,7 @@ export function ProjectsSidebar({
 													type="button"
 													className="mini-btn"
 													disabled={isBusy}
-													title="Rename project"
+													title="Rename recording"
 													aria-label={`Rename ${project.name}`}
 													onClick={() => {
 														setConfirmDeleteId(null);
@@ -483,7 +469,7 @@ export function ProjectsSidebar({
 													type="button"
 													className="mini-btn"
 													disabled={isBusy}
-													title="Duplicate project"
+													title="Duplicate recording"
 													aria-label={`Duplicate ${project.name}`}
 													onClick={() => {
 														setConfirmDeleteId(null);
@@ -512,7 +498,7 @@ export function ProjectsSidebar({
 													title={
 														isConfirmDelete
 															? "Click again to permanently delete"
-															: "Delete project"
+															: "Delete recording"
 													}
 													aria-label={
 														isConfirmDelete

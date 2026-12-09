@@ -2105,7 +2105,7 @@ function App() {
 	const performSaveProject = useCallback(
 		async (rawName: string, asNewProject: boolean): Promise<boolean> => {
 			if (!tracksRef.current.some(Boolean)) {
-				setErrorMessage("Record at least one track before saving a project.");
+				setErrorMessage("Record at least one track before saving a recording.");
 				return false;
 			}
 			setErrorMessage(null);
@@ -2141,7 +2141,7 @@ function App() {
 				return true;
 			} catch (err) {
 				setErrorMessage(
-					err instanceof Error ? err.message : "Failed to save project.",
+					err instanceof Error ? err.message : "Failed to save recording.",
 				);
 				return false;
 			} finally {
@@ -2195,7 +2195,9 @@ function App() {
 				await applyLoadedProject(projectId);
 			} catch (err) {
 				setErrorMessage(
-					err instanceof Error ? err.message : "Failed to load saved project.",
+					err instanceof Error
+						? err.message
+						: "Failed to load saved recording.",
 				);
 			} finally {
 				setIsProjectBusy(false);
@@ -2318,7 +2320,7 @@ function App() {
 				})
 				.catch((err) => {
 					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to rename project.",
+						err instanceof Error ? err.message : "Failed to rename recording.",
 					);
 				})
 				.finally(() => setIsProjectBusy(false));
@@ -2335,7 +2337,9 @@ function App() {
 				.then(() => refreshProjectsLibrary())
 				.catch((err) => {
 					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to duplicate project.",
+						err instanceof Error
+							? err.message
+							: "Failed to duplicate recording.",
 					);
 				})
 				.finally(() => setIsProjectBusy(false));
@@ -2369,7 +2373,7 @@ function App() {
 				})
 				.catch((err) => {
 					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to delete project.",
+						err instanceof Error ? err.message : "Failed to delete recording.",
 					);
 				})
 				.finally(() => setIsProjectBusy(false));
@@ -2494,7 +2498,7 @@ function App() {
 
 	const statusText = useMemo(() => {
 		if (isProjectBusy) {
-			return "Syncing project...";
+			return "Syncing recording...";
 		}
 		if (isCalibrating) {
 			return "Calibrating audio sync...";
@@ -2560,13 +2564,13 @@ function App() {
 			: `Song ${projects.length + 1}`;
 	const pendingTargetLabel =
 		pendingAction?.kind === "new"
-			? "start a new blank project"
+			? "start a new blank recording"
 			: pendingAction?.kind === "load"
 				? (() => {
 						const target = projects.find(
 							(p) => p.id === pendingAction.projectId,
 						);
-						return target ? `switch to "${target.name}"` : "switch projects";
+						return target ? `switch to "${target.name}"` : "switch recordings";
 					})()
 				: "";
 
