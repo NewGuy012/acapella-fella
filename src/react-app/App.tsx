@@ -46,8 +46,6 @@ import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
 import { clearTracks, loadSettings, saveSettings } from "./lib/storage.ts";
 import {
 	calculateTapTempoBpm,
-	clampBpm,
-	clampGridZoom,
 	clampRecordingLatencyMs,
 	clampSyncOffsetMs,
 	clampTrimEnd,
@@ -57,21 +55,18 @@ import {
 	getMasterDuration,
 	getTrackStartSec,
 	getTrackVideoTime,
+	sanitizeSettings,
 } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
 	getVideoDimensions,
-	normalizeHexColor,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
-	TIME_SIGNATURES,
-	TRACK_OUTLINE_MODES,
 	type SlotIndex,
 	type StudioSettings,
 	type TrackItem,
 	type TrackPatch,
 	VIDEO_ASPECT_RATIOS,
-	VIDEO_RESOLUTIONS,
 } from "./lib/types.ts";
 
 type TrackSlots = [
@@ -91,10 +86,10 @@ interface CaptureState {
 }
 
 interface ActiveBufferPlayback {
-	slot: SlotIndex;
 	track: TrackItem;
 	source: AudioBufferSourceNode;
 	fx: TrackFxNodeGraph;
+	endAt: number;
 }
 
 interface PlaybackClock {
@@ -389,28 +384,24 @@ function App() {
 
 			const source = audioCtx.createBufferSource();
 			source.buffer = buffer;
-			const targetLevel = track.muted
-				? 0
-				: Math.min(1, Math.max(0, track.volume));
+			const targetLevel = track.muted ? 0 : clampVolume(track.volume);
 			const startAt = anchorAudioTime + startMasterSec + window.when;
+			const endAt = startAt + window.duration;
 			const fx = createTrackFxChain(
 				audioCtx,
 				source,
 				audioCtx.destination,
 				track.effects,
-				window.when <= 0.005 ? targetLevel : 0,
+				targetLevel,
 			);
-			if (window.when > 0.005) {
-				fx.setLevel(targetLevel, 0, startAt);
-			}
-			fx.setLevel(0, 0.015, startAt + window.duration);
+			fx.setLevel(0, 0.015, endAt);
 			source.start(startAt, window.offset, window.duration);
 
 			activeBufferPlaybacksRef.current.set(slot, {
-				slot,
 				track,
 				source,
 				fx,
+				endAt,
 			});
 
 			const video = videoRefs.current.get(slot);
@@ -428,54 +419,7 @@ function App() {
 		void loadSettings()
 			.then((savedSettings) => {
 				if (cancelled) return;
-				setSettings((prev) => ({
-					...prev,
-					...savedSettings,
-					bpm:
-						typeof savedSettings.bpm === "number"
-							? clampBpm(savedSettings.bpm)
-							: prev.bpm,
-					timeSignature:
-						savedSettings.timeSignature &&
-						TIME_SIGNATURES.includes(savedSettings.timeSignature)
-							? savedSettings.timeSignature
-							: prev.timeSignature,
-					metronomeSync:
-						typeof savedSettings.metronomeSync === "boolean"
-							? savedSettings.metronomeSync
-							: prev.metronomeSync,
-					recordingLatencyMs:
-						typeof savedSettings.recordingLatencyMs === "number"
-							? clampRecordingLatencyMs(savedSettings.recordingLatencyMs)
-							: prev.recordingLatencyMs,
-					gridZoom:
-						typeof savedSettings.gridZoom === "number"
-							? clampGridZoom(savedSettings.gridZoom)
-							: prev.gridZoom,
-					videoAspectRatio:
-						savedSettings.videoAspectRatio &&
-						VIDEO_ASPECT_RATIOS.some(
-							(item) => item.value === savedSettings.videoAspectRatio,
-						)
-							? savedSettings.videoAspectRatio
-							: prev.videoAspectRatio,
-					videoResolution:
-						savedSettings.videoResolution &&
-						VIDEO_RESOLUTIONS.includes(savedSettings.videoResolution)
-							? savedSettings.videoResolution
-							: prev.videoResolution,
-					trackOutlineMode:
-						savedSettings.trackOutlineMode &&
-						TRACK_OUTLINE_MODES.some(
-							(mode) => mode.value === savedSettings.trackOutlineMode,
-						)
-							? savedSettings.trackOutlineMode
-							: prev.trackOutlineMode,
-					trackOutlineColor: normalizeHexColor(
-						savedSettings.trackOutlineColor,
-						prev.trackOutlineColor,
-					),
-				}));
+				setSettings((prev) => sanitizeSettings(savedSettings, prev));
 				setHydrated(true);
 			})
 			.catch(() => {
@@ -563,7 +507,10 @@ function App() {
 				}
 				activeBuffer.track = track;
 				activeBuffer.fx.updateEffects(track.effects);
-				activeBuffer.fx.setLevel(track.muted ? 0 : track.volume);
+				const activeCtx = playbackAudioCtxRef.current;
+				if (!activeCtx || activeCtx.currentTime < activeBuffer.endAt) {
+					activeBuffer.fx.setLevel(track.muted ? 0 : clampVolume(track.volume));
+				}
 				if (video) {
 					video.muted = true;
 				}
@@ -1378,8 +1325,7 @@ function App() {
 			return;
 		}
 		stopAllTransport();
-		setPracticeClickActive(true);
-		getMetronome().start({
+		const started = getMetronome().start({
 			bpm: settingsRef.current.bpm,
 			timeSignature: settingsRef.current.timeSignature,
 			audible: true,
@@ -1387,6 +1333,11 @@ function App() {
 			countInBars: 0,
 			onBeat: flashBeatLed,
 		});
+		if (!started) {
+			setErrorMessage("Web Audio API is unavailable for the metronome.");
+			return;
+		}
+		setPracticeClickActive(true);
 	}, [
 		ensurePlaybackAudioContext,
 		flashBeatLed,
@@ -1484,6 +1435,9 @@ function App() {
 						throw new Error(
 							"Media recording is not supported in this browser.",
 						);
+					}
+					if (typeof MediaRecorder === "undefined") {
+						throw new Error("MediaRecorder is not supported in this browser.");
 					}
 
 					const audioCtx = ensurePlaybackAudioContext();
@@ -1593,77 +1547,82 @@ function App() {
 						void Promise.all([
 							resolveBlobDuration(blob, measuredSec),
 							decodeTrackBlob(blob),
-						]).then(([resolvedDuration, decodedAudio]) => {
-							if (captureSessionRef.current !== sessionId) return;
-							const durationSec =
-								decodedAudio &&
-								Number.isFinite(decodedAudio.duration) &&
-								decodedAudio.duration > 0.1
-									? decodedAudio.duration
-									: resolvedDuration;
+						])
+							.then(([resolvedDuration, decodedAudio]) => {
+								if (captureSessionRef.current !== sessionId) return;
+								const durationSec =
+									decodedAudio &&
+									Number.isFinite(decodedAudio.duration) &&
+									decodedAudio.duration > 0.1
+										? decodedAudio.duration
+										: resolvedDuration;
 
-							let trimStartSec = 0;
-							let syncOffsetMs = 0;
-							if (syncLocked) {
-								let lateStartMs = 0;
-								if (recStartAudioTime !== null && downbeatAudioTime > 0) {
-									if (downbeatAudioTime >= recStartAudioTime) {
-										trimStartSec = clampTrimStart(
-											downbeatAudioTime - recStartAudioTime,
-											durationSec,
-										);
-									} else {
-										lateStartMs = Math.round(
-											(recStartAudioTime - downbeatAudioTime) * 1000,
-										);
+								let trimStartSec = 0;
+								let syncOffsetMs = 0;
+								if (syncLocked) {
+									let lateStartMs = 0;
+									if (recStartAudioTime !== null && downbeatAudioTime > 0) {
+										if (downbeatAudioTime >= recStartAudioTime) {
+											trimStartSec = clampTrimStart(
+												downbeatAudioTime - recStartAudioTime,
+												durationSec,
+											);
+										} else {
+											lateStartMs = Math.round(
+												(recStartAudioTime - downbeatAudioTime) * 1000,
+											);
+										}
 									}
+									const effectiveLatencyMs =
+										settingsRef.current.recordingLatencyMs > 0
+											? settingsRef.current.recordingLatencyMs
+											: getReportedAudioLatencyMs(audioCtx);
+									syncOffsetMs = clampSyncOffsetMs(
+										lateStartMs - effectiveLatencyMs,
+									);
 								}
-								const effectiveLatencyMs =
-									settingsRef.current.recordingLatencyMs > 0
-										? settingsRef.current.recordingLatencyMs
-										: getReportedAudioLatencyMs(audioCtx);
-								syncOffsetMs = clampSyncOffsetMs(
-									lateStartMs - effectiveLatencyMs,
-								);
-							}
 
-							const nextItem: TrackItem = {
-								id: slot,
-								blob,
-								mimeType: blobType,
-								durationSec,
-								trimStartSec,
-								trimEndSec: clampTrimEnd(
-									durationSec,
+								const nextItem: TrackItem = {
+									id: slot,
+									blob,
+									mimeType: blobType,
 									durationSec,
 									trimStartSec,
-								),
-								volume: 1,
-								muted: false,
-								syncOffsetMs,
-								mirrored: settingsRef.current.mirrorPreview,
-								effects: { ...DEFAULT_EFFECTS },
-								url: URL.createObjectURL(blob),
-							};
+									trimEndSec: clampTrimEnd(
+										durationSec,
+										durationSec,
+										trimStartSec,
+									),
+									volume: 1,
+									muted: false,
+									syncOffsetMs,
+									mirrored: settingsRef.current.mirrorPreview,
+									effects: { ...DEFAULT_EFFECTS },
+									url: URL.createObjectURL(blob),
+								};
 
-							setTracks((prev) => {
-								const next: TrackSlots = [...prev];
-								next[slot] = nextItem;
-								return next;
-							});
+								setTracks((prev) => {
+									const next: TrackSlots = [...prev];
+									next[slot] = nextItem;
+									return next;
+								});
 
-							masterTimeRef.current = 0;
-							setMasterTime(0);
-							setPlayheads((prev) => {
-								const next: PlayheadTuple = [...prev];
-								for (const idx of SLOT_INDICES) {
-									const item = idx === slot ? nextItem : tracksRef.current[idx];
-									next[idx] = item ? getInitialTrackTime(item) : 0;
-								}
-								return next;
+								masterTimeRef.current = 0;
+								setMasterTime(0);
+								setPlayheads((prev) => {
+									const next: PlayheadTuple = [...prev];
+									for (const idx of SLOT_INDICES) {
+										const item =
+											idx === slot ? nextItem : tracksRef.current[idx];
+										next[idx] = item ? getInitialTrackTime(item) : 0;
+									}
+									return next;
+								});
+								setCapture(IDLE_CAPTURE);
+							})
+							.catch((err) => {
+								failCapture(sessionId, err);
 							});
-							setCapture(IDLE_CAPTURE);
-						});
 					};
 
 					const beginRecorder = () => {
@@ -1692,14 +1651,7 @@ function App() {
 
 					recorderRef.current = recorder;
 
-					setCapture({
-						slot,
-						phase: "count-in",
-						countInRemaining: getBeatsPerBar(settingsRef.current.timeSignature),
-						elapsedSec: 0,
-					});
-
-					getMetronome().start({
+					const metronomeStarted = getMetronome().start({
 						bpm: settingsRef.current.bpm,
 						timeSignature: settingsRef.current.timeSignature,
 						audible: settingsRef.current.metronomeEnabled,
@@ -1796,6 +1748,16 @@ function App() {
 							overdubRaf = requestAnimationFrame(tickRecording);
 						},
 					});
+					if (!metronomeStarted) {
+						throw new Error("Web Audio API is unavailable for count-in.");
+					}
+
+					setCapture({
+						slot,
+						phase: "count-in",
+						countInRemaining: getBeatsPerBar(settingsRef.current.timeSignature),
+						elapsedSec: 0,
+					});
 				} catch (err) {
 					failCapture(sessionId, err);
 				}
@@ -1887,7 +1849,7 @@ function App() {
 
 	const handleSeek = useCallback(
 		(timeSec: number) => {
-			if (isStudioBusy) return;
+			if (isStudioBusy || !Number.isFinite(timeSec)) return;
 			const clamped = Math.min(masterDuration, Math.max(0, timeSec));
 			lastVideoSeekMsRef.current.clear();
 			masterTimeRef.current = clamped;

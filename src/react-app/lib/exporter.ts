@@ -528,6 +528,12 @@ export async function exportGridVideo(
 	if (typeof AudioContext === "undefined") {
 		throw new Error("Web Audio API is unavailable for export.");
 	}
+	if (typeof canvas.captureStream !== "function") {
+		throw new Error("Canvas video capture is not supported in this browser.");
+	}
+	if (typeof MediaRecorder === "undefined") {
+		throw new Error("MediaRecorder is not supported in this browser.");
+	}
 
 	let canvasStream: MediaStream | null = null;
 	let audioCtx: AudioContext | null = null;

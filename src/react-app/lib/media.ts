@@ -285,7 +285,17 @@ export async function runSyncCalibration(options: {
 		throw new Error("MediaRecorder is not supported in this browser.");
 	}
 	if (audioCtx.state === "suspended") {
-		await audioCtx.resume();
+		await raceWithTimeout(
+			audioCtx.resume().catch(() => undefined),
+			PLAYBACK_READY_TIMEOUT_MS,
+			undefined,
+			signal,
+		);
+	}
+	if (audioCtx.state !== "running") {
+		throw new Error(
+			"Audio engine could not start for sync calibration. Click Calibrate Sync again while this tab is active.",
+		);
 	}
 
 	const constraints = buildMediaConstraints({
@@ -297,6 +307,9 @@ export async function runSyncCalibration(options: {
 	});
 
 	try {
+		if (signal?.aborted) {
+			throw new DOMException("Calibration cancelled", "AbortError");
+		}
 		const mimeType = pickAudioRecorderMimeType();
 		const recorder = mimeType
 			? new MediaRecorder(stream, { mimeType })
@@ -404,6 +417,9 @@ export async function runSyncCalibration(options: {
 			throw new DOMException("Calibration cancelled", "AbortError");
 		}
 		const decoded = await audioCtx.decodeAudioData(bytes);
+		if (signal?.aborted) {
+			throw new DOMException("Calibration cancelled", "AbortError");
+		}
 		const latencyMs = detectCalibrationLatencyMs(decoded, pulseOffsetsSec);
 		if (latencyMs === null) {
 			throw new Error(

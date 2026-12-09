@@ -54,11 +54,13 @@ describe("audio exporter", () => {
 	const originalAudioCtx = globalThis.AudioContext;
 	const originalOfflineCtx = globalThis.OfflineAudioContext;
 	const originalDocument = globalThis.document;
+	const originalMediaRecorder = globalThis.MediaRecorder;
 
 	afterEach(() => {
 		globalThis.AudioContext = originalAudioCtx;
 		globalThis.OfflineAudioContext = originalOfflineCtx;
 		globalThis.document = originalDocument;
+		globalThis.MediaRecorder = originalMediaRecorder;
 	});
 
 	test("computeTrackAudioWindow handles sync offsets, trimStartSec, and master resume cursors", () => {
@@ -254,6 +256,8 @@ describe("audio exporter", () => {
 					return video;
 				},
 			} as unknown as Document;
+
+			globalThis.MediaRecorder = class {} as unknown as typeof MediaRecorder;
 
 			globalThis.AudioContext = class {
 				state: AudioContextState = "suspended";

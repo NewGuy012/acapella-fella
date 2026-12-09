@@ -1,14 +1,21 @@
 import {
 	DEFAULT_GRID_ZOOM,
+	DEFAULT_SETTINGS,
 	MAX_BPM,
 	MAX_GRID_ZOOM,
 	MAX_RECORDING_LATENCY_MS,
 	MIN_BPM,
 	MIN_GRID_ZOOM,
 	MIN_TRIM_SEC,
+	normalizeHexColor,
+	type StudioSettings,
 	SYNC_OFFSET_LIMIT_MS,
+	TIME_SIGNATURES,
 	type TimeSignature,
+	TRACK_OUTLINE_MODES,
 	type TrackRecord,
+	VIDEO_ASPECT_RATIOS,
+	VIDEO_RESOLUTIONS,
 } from "./types.ts";
 
 export type TimelineTrack = Pick<TrackRecord, "trimEndSec" | "syncOffsetMs"> & {
@@ -166,4 +173,62 @@ export function formatTime(seconds: number, withTenths = false): string {
 	const secs = wholeSeconds % 60;
 	const base = `${mins}:${String(secs).padStart(2, "0")}`;
 	return withTenths ? `${base}.${tenths}` : base;
+}
+
+/** Validates and clamps persisted StudioSettings, dropping unknown or corrupted fields. */
+export function sanitizeSettings(
+	raw?: Partial<StudioSettings> | null,
+	fallback: StudioSettings = DEFAULT_SETTINGS,
+): StudioSettings {
+	const src: Partial<Record<keyof StudioSettings, unknown>> =
+		raw && typeof raw === "object" ? raw : {};
+	const pickBool = (val: unknown, fb: boolean) =>
+		typeof val === "boolean" ? val : fb;
+	const pickStr = (val: unknown, fb: string) =>
+		typeof val === "string" ? val : fb;
+	const timeSig = TIME_SIGNATURES.find((sig) => sig === src.timeSignature);
+	const aspect = VIDEO_ASPECT_RATIOS.find(
+		(item) => item.value === src.videoAspectRatio,
+	);
+	const res = VIDEO_RESOLUTIONS.find((item) => item === src.videoResolution);
+	const outlineMode = TRACK_OUTLINE_MODES.find(
+		(mode) => mode.value === src.trackOutlineMode,
+	);
+	return {
+		bpm:
+			typeof src.bpm === "number" && Number.isFinite(src.bpm)
+				? clampBpm(src.bpm)
+				: fallback.bpm,
+		timeSignature: timeSig ?? fallback.timeSignature,
+		metronomeEnabled: pickBool(src.metronomeEnabled, fallback.metronomeEnabled),
+		metronomeSync: pickBool(src.metronomeSync, fallback.metronomeSync),
+		metronomeDuringPlayback: pickBool(
+			src.metronomeDuringPlayback,
+			fallback.metronomeDuringPlayback,
+		),
+		overdubEnabled: pickBool(src.overdubEnabled, fallback.overdubEnabled),
+		loopPlayback: pickBool(src.loopPlayback, fallback.loopPlayback),
+		mirrorPreview: pickBool(src.mirrorPreview, fallback.mirrorPreview),
+		rawVocalMode: pickBool(src.rawVocalMode, fallback.rawVocalMode),
+		recordingLatencyMs:
+			typeof src.recordingLatencyMs === "number" &&
+			Number.isFinite(src.recordingLatencyMs)
+				? clampRecordingLatencyMs(src.recordingLatencyMs)
+				: fallback.recordingLatencyMs,
+		gridZoom:
+			typeof src.gridZoom === "number" && Number.isFinite(src.gridZoom)
+				? clampGridZoom(src.gridZoom)
+				: fallback.gridZoom,
+		videoDeviceId: pickStr(src.videoDeviceId, fallback.videoDeviceId),
+		audioDeviceId: pickStr(src.audioDeviceId, fallback.audioDeviceId),
+		videoAspectRatio: aspect ? aspect.value : fallback.videoAspectRatio,
+		videoResolution: res ?? fallback.videoResolution,
+		trackOutlineMode: outlineMode
+			? outlineMode.value
+			: fallback.trackOutlineMode,
+		trackOutlineColor: normalizeHexColor(
+			src.trackOutlineColor,
+			fallback.trackOutlineColor,
+		),
+	};
 }
