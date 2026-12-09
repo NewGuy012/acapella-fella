@@ -23,7 +23,6 @@ export interface TrackRecord {
 	syncOffsetMs: number;
 	mirrored: boolean;
 	effects: TrackEffects;
-	createdAt: number;
 }
 
 export interface TrackItem extends TrackRecord {

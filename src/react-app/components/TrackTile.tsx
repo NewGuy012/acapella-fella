@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import {
 	FX_PRESETS,
 	hasActiveEffects,
@@ -97,6 +97,10 @@ export function TrackTile({
 	setLivePreviewRef,
 }: TrackTileProps) {
 	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
+	const trackUrl = track?.url ?? null;
+	useEffect(() => {
+		setActiveDrawer("none");
+	}, [trackUrl]);
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
 
@@ -147,7 +151,7 @@ export function TrackTile({
 
 	return (
 		<article
-			className={`track-tile ${track ? "has-track" : "is-empty"} ${isActiveCapture ? "is-capturing" : ""} ${isSoloPlaying ? "is-playing" : ""}`}
+			className={`track-tile ${track ? "has-track" : ""} ${isActiveCapture ? "is-capturing" : ""} ${isSoloPlaying ? "is-playing" : ""}`}
 			style={tileStyle}
 		>
 			<div className="tile-stage">
@@ -280,7 +284,7 @@ export function TrackTile({
 
 				<div className="tile-top-badge">
 					<span className="slot-dot" />
-					<span className="slot-name">{accent.label}</span>
+					<span>{accent.label}</span>
 					{track && !isActiveCapture && (
 						<span className="slot-duration">
 							{formatTime(track.trimEndSec, true)}
@@ -354,7 +358,11 @@ export function TrackTile({
 
 					{activeDrawer === "fx" && (
 						<div className="tile-editor-drawer">
-							<div className="fx-presets-row" aria-label="Sound effect presets">
+							<div
+								className="fx-presets-row"
+								role="group"
+								aria-label="Sound effect presets"
+							>
 								{FX_PRESETS.map((preset) => (
 									<button
 										key={preset.id}

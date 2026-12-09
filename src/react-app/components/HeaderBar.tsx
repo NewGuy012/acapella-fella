@@ -61,7 +61,7 @@ export function HeaderBar({
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") setSettingsOpen(false);
 		};
-		const onPointerDown = (event: MouseEvent) => {
+		const onPointerDown = (event: PointerEvent) => {
 			if (
 				popoverRef.current &&
 				!popoverRef.current.contains(event.target as Node)
@@ -70,10 +70,10 @@ export function HeaderBar({
 			}
 		};
 		document.addEventListener("keydown", onKeyDown);
-		document.addEventListener("mousedown", onPointerDown);
+		document.addEventListener("pointerdown", onPointerDown);
 		return () => {
 			document.removeEventListener("keydown", onKeyDown);
-			document.removeEventListener("mousedown", onPointerDown);
+			document.removeEventListener("pointerdown", onPointerDown);
 		};
 	}, [settingsOpen]);
 
@@ -127,8 +127,8 @@ export function HeaderBar({
 							src={logoUrl}
 							alt="Acapella Fella logo"
 							className="brand-logo"
-							width={36}
-							height={36}
+							width={32}
+							height={32}
 						/>
 						<div>
 							<h1 className="brand-title">Acapella Fella</h1>
@@ -255,7 +255,7 @@ export function HeaderBar({
 								className="accent-btn"
 								onClick={onExportGrid}
 								disabled={!hasTracks || isBusyRecording}
-								title="Render 2x2 grid video with volume, mute, trims, and sync offsets"
+								title="Render 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
 							>
 								<DownloadIcon />
 								<span>Export 2x2</span>
@@ -270,7 +270,7 @@ export function HeaderBar({
 					<section className="metronome-panel" aria-label="Metronome controls">
 						<button
 							type="button"
-							className={`pill-btn compact ${settings.metronomeEnabled ? "is-active" : ""}`}
+							className={`ghost-btn compact ${settings.metronomeEnabled ? "is-active" : ""}`}
 							onClick={() =>
 								onUpdateSettings({
 									metronomeEnabled: !settings.metronomeEnabled,
@@ -410,7 +410,7 @@ export function HeaderBar({
 
 					<button
 						type="button"
-						className={`pill-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
+						className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
 						onClick={() =>
 							onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
 						}

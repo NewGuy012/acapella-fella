@@ -869,7 +869,6 @@ function App() {
 								syncOffsetMs: 0,
 								mirrored: settingsRef.current.mirrorPreview,
 								effects: { ...DEFAULT_EFFECTS },
-								createdAt: Date.now(),
 							};
 
 							const nextItem: TrackItem = {
@@ -1044,8 +1043,7 @@ function App() {
 			masterTimeRef.current = clamped;
 			setMasterTime(clamped);
 			if (isPlayingAll) {
-				// Restart play loop cleanly from the new cursor by toggling state?
-				// Easier: pause Play All on scrub or keep paused at scrubbed frame so anchor stays exact.
+				// Pause Play All on scrub so the timeline stays at the scrubbed position.
 				setIsPlayingAll(false);
 			}
 			setSoloSlot(null);

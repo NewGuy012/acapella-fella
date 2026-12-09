@@ -210,7 +210,6 @@
 }
 
 /* Shared Buttons */
-.pill-btn,
 .ghost-btn,
 .accent-btn,
 .danger-btn {
@@ -228,33 +227,29 @@
 		transform 120ms ease;
 }
 
-.pill-btn,
 .ghost-btn {
 	background: rgba(255, 255, 255, 0.05);
 	color: #e2e8f0;
 }
 
-.pill-btn:hover:not(:disabled),
 .ghost-btn:hover:not(:disabled) {
 	background: rgba(255, 255, 255, 0.11);
 	border-color: var(--border-strong);
 }
 
-.ghost-btn.compact,
-.pill-btn.compact {
+.ghost-btn.compact {
 	min-height: 28px;
 	padding: 0.22rem 0.5rem;
 	font-size: 0.76rem;
 }
 
-.pill-btn.is-active,
 .ghost-btn.is-active {
 	background: rgba(34, 211, 238, 0.16);
 	border-color: rgba(34, 211, 238, 0.55);
 	color: #cffafe;
 }
 
-.pill-btn.is-overdub {
+.ghost-btn.is-overdub {
 	background: rgba(167, 139, 250, 0.18);
 	border-color: rgba(167, 139, 250, 0.55);
 	color: #ede9fe;
