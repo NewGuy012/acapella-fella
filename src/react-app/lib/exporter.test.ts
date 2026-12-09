@@ -208,6 +208,32 @@ describe("audio exporter", () => {
 		).rejects.toThrow(HIDDEN_TAB_EXPORT_ERROR);
 	});
 
+	test("exportGridVideo fails cleanly when MediaRecorder is unavailable", async () => {
+		let audioCtxConstructed = false;
+		globalThis.MediaRecorder = undefined as unknown as typeof MediaRecorder;
+		globalThis.document = {
+			hidden: false,
+			createElement: () => ({
+				width: 0,
+				height: 0,
+				getContext: () => ({}),
+				captureStream: () => ({ getTracks: () => [] }),
+			}),
+		} as unknown as Document;
+		globalThis.AudioContext = class {
+			constructor() {
+				audioCtxConstructed = true;
+			}
+		} as unknown as typeof AudioContext;
+
+		await expect(
+			exportGridVideo({
+				tracks: [makeTrack({ id: 0 }), null, null, null],
+			}),
+		).rejects.toThrow("MediaRecorder is not supported in this browser.");
+		expect(audioCtxConstructed).toBe(false);
+	});
+
 	test("exportGridVideo fails fast and cleans up if AudioContext stays suspended", async () => {
 		let closedCtx = false;
 		let revokedUrl = "";

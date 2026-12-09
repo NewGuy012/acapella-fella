@@ -9,6 +9,7 @@ import {
 	type PlaybackMediaTargetLike,
 	pickRecorderMimeType,
 	raceWithTimeout,
+	runSyncCalibration,
 	seekVideoSafely,
 	shouldSkipDriftSeek,
 	type SyncableVideoLike,
@@ -19,6 +20,7 @@ import { getVideoDimensions, normalizeHexColor } from "./types.ts";
 
 describe("media helpers", () => {
 	const originalNavigator = globalThis.navigator;
+	const originalMediaRecorder = globalThis.MediaRecorder;
 
 	afterEach(() => {
 		Object.defineProperty(globalThis, "navigator", {
@@ -26,6 +28,7 @@ describe("media helpers", () => {
 			configurable: true,
 			writable: true,
 		});
+		globalThis.MediaRecorder = originalMediaRecorder;
 	});
 	test("selects highest-priority supported recorder MIME type", () => {
 		const vp8Only = pickRecorderMimeType(
@@ -431,5 +434,56 @@ describe("media helpers", () => {
 		expect(seekVideoSafely(video, 0, 0.02)).toBe(false);
 		expect(seekVideoSafely(video, 0, 0.02, true)).toBe(true);
 		expect(current).toBe(0);
+	});
+
+	test("runSyncCalibration fails fast on suspended AudioContext and stops mic tracks when aborted", async () => {
+		let getUserMediaCalls = 0;
+		let trackStopped = false;
+		const controller = new AbortController();
+
+		Object.defineProperty(globalThis, "navigator", {
+			value: {
+				mediaDevices: {
+					getUserMedia: () => {
+						getUserMediaCalls++;
+						controller.abort();
+						return Promise.resolve({
+							getTracks: () => [
+								{
+									stop: () => {
+										trackStopped = true;
+									},
+								},
+							],
+						});
+					},
+				},
+			},
+			configurable: true,
+			writable: true,
+		});
+		globalThis.MediaRecorder = class {} as unknown as typeof MediaRecorder;
+
+		const suspendedCtx = {
+			state: "suspended",
+			resume: () => Promise.resolve(),
+		} as unknown as AudioContext;
+		await expect(
+			runSyncCalibration({
+				audioCtx: suspendedCtx,
+				rawVocalMode: true,
+			}),
+		).rejects.toThrow("Audio engine could not start for sync calibration");
+		expect(getUserMediaCalls).toBe(0);
+
+		const runningCtx = { state: "running" } as unknown as AudioContext;
+		await expect(
+			runSyncCalibration({
+				audioCtx: runningCtx,
+				rawVocalMode: true,
+				signal: controller.signal,
+			}),
+		).rejects.toThrow("Calibration cancelled");
+		expect(trackStopped).toBe(true);
 	});
 });

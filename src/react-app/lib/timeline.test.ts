@@ -15,7 +15,9 @@ import {
 	getTrackStartSec,
 	getTrackTimelineEnd,
 	getTrackVideoTime,
+	sanitizeSettings,
 } from "./timeline.ts";
+import { DEFAULT_SETTINGS, type StudioSettings } from "./types.ts";
 
 describe("timeline math", () => {
 	test("maps time signatures and clamps BPM", () => {
@@ -122,5 +124,38 @@ describe("timeline math", () => {
 		expect(formatTime(-2)).toBe("0:00");
 		expect(formatTime(65.4, true)).toBe("1:05.4");
 		expect(formatTime(125.05, false)).toBe("2:05");
+	});
+
+	test("sanitizeSettings validates persisted values, clamps bounds, and drops unknown keys", () => {
+		const fallback: StudioSettings = {
+			...DEFAULT_SETTINGS,
+			bpm: 120,
+			recordingLatencyMs: 90,
+			videoDeviceId: "cam-fallback",
+		};
+		const corrupted = {
+			bpm: 999,
+			timeSignature: "7/8",
+			metronomeEnabled: "yes",
+			metronomeSync: false,
+			recordingLatencyMs: Number.NaN,
+			gridZoom: 0.1,
+			videoDeviceId: 42,
+			videoAspectRatio: "21:9",
+			videoResolution: "4k",
+			trackOutlineMode: "neon",
+			trackOutlineColor: "#AABBCC",
+			legacyField: "should-not-survive",
+		} as unknown as Partial<StudioSettings>;
+
+		const sanitized = sanitizeSettings(corrupted, fallback);
+		expect(sanitized).toEqual({
+			...fallback,
+			bpm: 220,
+			metronomeSync: false,
+			gridZoom: 0.5,
+			trackOutlineColor: "#aabbcc",
+		});
+		expect("legacyField" in sanitized).toBe(false);
 	});
 });

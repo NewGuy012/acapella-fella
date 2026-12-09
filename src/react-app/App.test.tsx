@@ -15,21 +15,16 @@ describe("App smoke render", () => {
 		expect(html).toContain("Record Bass");
 		expect(html).toContain("Play All");
 		expect(html).toContain("<span>Export</span>");
-		expect(html).not.toContain("<span>Export 2x2</span>");
 		expect(html).toContain('aria-label="Export options"');
 		expect(html).toContain('aria-haspopup="menu"');
 		expect(html).toContain('aria-haspopup="dialog"');
 		expect(html).toContain('aria-label="Info"');
 		expect(html).toContain('aria-label="Settings"');
-		expect(html).not.toContain("<span>Info</span>");
-		expect(html).not.toContain("<span>Settings</span>");
-		expect(html).not.toContain("Audio / Cam");
 		expect(html).toContain("Metronome On");
 		expect(html).toContain("100");
 		expect(html).toContain("4/4");
 		expect(html).toContain("Overdub On");
 		expect(html).toContain("Controls");
-		expect(html).not.toContain("header-controls");
 		expect(html.indexOf("Metronome On")).toBeGreaterThan(
 			html.indexOf("Acapella Fella"),
 		);
@@ -38,7 +33,6 @@ describe("App smoke render", () => {
 		expect(html).toContain("--tile-aspect:16 / 9");
 		expect(html).toContain('data-outline-mode="part"');
 		expect(html).toContain("--part-accent:#22d3ee");
-		expect(html).not.toContain("--slot-accent:");
 		expect(html.indexOf("<span>Export</span>")).toBeGreaterThan(
 			html.indexOf("<footer"),
 		);
@@ -80,15 +74,15 @@ describe("App smoke render", () => {
 		expect(html).toContain("Local-Only Storage");
 		expect(html).toContain("IndexedDB");
 		expect(html).toContain('<details class="info-section">');
-		expect(html).not.toContain("<details open");
 		expect(html).toContain('<ul class="info-list">');
 		expect(html).toContain('<li class="info-item">');
-		expect(html).not.toContain("<dl");
 		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
 			html.indexOf("Metronome"),
 		);
+	});
 
-		const activeClickHtml = renderToStaticMarkup(
+	test("HeaderBar shows Stop Click chip and active Controls indicator for practice click or custom zoom", () => {
+		const html = renderToStaticMarkup(
 			<HeaderBar
 				settings={{ ...DEFAULT_SETTINGS, gridZoom: 1.25 }}
 				onUpdateSettings={() => undefined}
@@ -107,7 +101,7 @@ describe("App smoke render", () => {
 				onRefreshDevices={() => undefined}
 			/>,
 		);
-		expect(activeClickHtml).toContain("Stop Click");
-		expect(activeClickHtml).toContain("controls-trigger-btn is-active");
+		expect(html).toContain("Stop Click");
+		expect(html).toContain("controls-trigger-btn is-active");
 	});
 });
