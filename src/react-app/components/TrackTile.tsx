@@ -1,5 +1,14 @@
 import { type CSSProperties, useState } from "react";
 import {
+	FX_PRESETS,
+	hasActiveEffects,
+	MAX_ECHO_MS,
+	MIN_ECHO_MS,
+	TONE_PRESETS,
+	type TrackEffects,
+	type VocalTonePreset,
+} from "../lib/effects.ts";
+import {
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	formatTime,
@@ -20,6 +29,7 @@ import {
 	RecordIcon,
 	RefreshIcon,
 	ScissorsIcon,
+	SparklesIcon,
 	StopIcon,
 	TrashIcon,
 	VolumeIcon,
@@ -51,7 +61,19 @@ export interface TrackTileProps {
 	setLivePreviewRef: (element: HTMLVideoElement | null) => void;
 }
 
-/** Single stage slot in the 2x2 grid supporting recording, count-in, solo play, mix, trim, and sync. */
+type ActiveDrawer = "none" | "trim" | "fx";
+
+function effectsMatch(a: TrackEffects, b: TrackEffects): boolean {
+	return (
+		Math.abs(a.reverb - b.reverb) < 0.01 &&
+		Math.abs(a.echo - b.echo) < 0.01 &&
+		a.echoTimeMs === b.echoTimeMs &&
+		a.tone === b.tone &&
+		a.compressor === b.compressor
+	);
+}
+
+/** Single SATB stage slot in the 2x2 grid supporting recording, solo play, mix, trim, sync, and vocal FX. */
 export function TrackTile({
 	slot,
 	track,
@@ -74,14 +96,15 @@ export function TrackTile({
 	setRecordedVideoRef,
 	setLivePreviewRef,
 }: TrackTileProps) {
-	const [editorOpen, setEditorOpen] = useState(false);
+	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
 
 	const isTrimmed =
 		track !== null && track.trimEndSec < track.durationSec - 0.05;
-	const hasAdjustments =
+	const hasTrimOrSync =
 		track !== null && (isTrimmed || track.syncOffsetMs !== 0);
+	const hasFx = track !== null && hasActiveEffects(track.effects);
 
 	const trimFraction =
 		track && track.durationSec > 0
@@ -100,6 +123,20 @@ export function TrackTile({
 		"--slot-accent": accent.color,
 		"--slot-glow": accent.glow,
 	} as CSSProperties;
+
+	const toggleDrawer = (drawer: Exclude<ActiveDrawer, "none">) => {
+		setActiveDrawer((prev) => (prev === drawer ? "none" : drawer));
+	};
+
+	const updateEffects = (patch: Partial<TrackEffects>) => {
+		if (!track) return;
+		onPatchTrack(slot, {
+			effects: {
+				...track.effects,
+				...patch,
+			},
+		});
+	};
 
 	return (
 		<article
@@ -285,17 +322,139 @@ export function TrackTile({
 
 						<button
 							type="button"
-							className={`trim-toggle-btn ${editorOpen ? "is-open" : ""} ${hasAdjustments ? "has-edits" : ""}`}
-							onClick={() => setEditorOpen((open) => !open)}
-							aria-expanded={editorOpen}
+							className={`trim-toggle-btn ${activeDrawer === "fx" ? "is-open" : ""} ${hasFx ? "has-edits" : ""}`}
+							onClick={() => toggleDrawer("fx")}
+							aria-expanded={activeDrawer === "fx"}
+							title="Add vocal sound effects (Reverb, Echo, Tone, Leveler)"
+						>
+							<SparklesIcon />
+							<span>FX</span>
+						</button>
+
+						<button
+							type="button"
+							className={`trim-toggle-btn ${activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
+							onClick={() => toggleDrawer("trim")}
+							aria-expanded={activeDrawer === "trim"}
 							title="Trim end of clip & adjust latency sync"
 						>
 							<ScissorsIcon />
-							<span>Trim &amp; Sync</span>
+							<span>Trim</span>
 						</button>
 					</div>
 
-					{editorOpen && (
+					{activeDrawer === "fx" && (
+						<div className="tile-editor-drawer">
+							<div className="fx-presets-row" aria-label="Sound effect presets">
+								{FX_PRESETS.map((preset) => (
+									<button
+										key={preset.id}
+										type="button"
+										className={`mini-btn ${effectsMatch(track.effects, preset.effects) ? "is-selected" : ""}`}
+										onClick={() =>
+											onPatchTrack(slot, { effects: { ...preset.effects } })
+										}
+									>
+										{preset.label}
+									</button>
+								))}
+							</div>
+
+							<div className="editor-row">
+								<div className="editor-label">
+									<span>Reverb</span>
+									<strong>{Math.round(track.effects.reverb * 100)}%</strong>
+								</div>
+								<div className="editor-controls">
+									<input
+										type="range"
+										min={0}
+										max={1}
+										step={0.02}
+										value={track.effects.reverb}
+										aria-label={`${accent.label} reverb`}
+										onChange={(event) =>
+											updateEffects({ reverb: Number(event.target.value) })
+										}
+									/>
+								</div>
+							</div>
+
+							<div className="editor-row">
+								<div className="editor-label">
+									<span>Echo</span>
+									<strong>
+										{Math.round(track.effects.echo * 100)}% ·{" "}
+										{track.effects.echoTimeMs}ms
+									</strong>
+								</div>
+								<div className="editor-controls">
+									<input
+										type="range"
+										min={0}
+										max={1}
+										step={0.02}
+										value={track.effects.echo}
+										aria-label={`${accent.label} echo mix`}
+										onChange={(event) =>
+											updateEffects({ echo: Number(event.target.value) })
+										}
+									/>
+									<input
+										type="range"
+										min={MIN_ECHO_MS}
+										max={MAX_ECHO_MS}
+										step={10}
+										value={track.effects.echoTimeMs}
+										disabled={track.effects.echo <= 0.01}
+										aria-label={`${accent.label} echo delay time`}
+										title="Echo delay spacing (ms)"
+										onChange={(event) =>
+											updateEffects({
+												echoTimeMs: Number(event.target.value),
+											})
+										}
+									/>
+								</div>
+							</div>
+
+							<div className="fx-bottom-row">
+								<label className="fx-tone-label">
+									<span>Tone</span>
+									<select
+										className="fx-tone-select"
+										value={track.effects.tone}
+										aria-label={`${accent.label} vocal tone`}
+										onChange={(event) =>
+											updateEffects({
+												tone: event.target.value as VocalTonePreset,
+											})
+										}
+									>
+										{TONE_PRESETS.map((tone) => (
+											<option key={tone.value} value={tone.value}>
+												{tone.label}
+											</option>
+										))}
+									</select>
+								</label>
+
+								<button
+									type="button"
+									className={`mini-btn ${track.effects.compressor ? "is-selected" : ""}`}
+									onClick={() =>
+										updateEffects({ compressor: !track.effects.compressor })
+									}
+									aria-pressed={track.effects.compressor}
+									title="Gentle vocal compression to even out loud and quiet phrases"
+								>
+									Leveler {track.effects.compressor ? "On" : "Off"}
+								</button>
+							</div>
+						</div>
+					)}
+
+					{activeDrawer === "trim" && (
 						<div className="tile-editor-drawer">
 							<div className="editor-row">
 								<div className="editor-label">

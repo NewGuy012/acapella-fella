@@ -1,0 +1,319 @@
+export type VocalTonePreset = "natural" | "warm" | "bright" | "radio";
+
+export interface TrackEffects {
+	reverb: number;
+	echo: number;
+	echoTimeMs: number;
+	tone: VocalTonePreset;
+	compressor: boolean;
+}
+
+export interface FxPresetOption {
+	id: string;
+	label: string;
+	effects: TrackEffects;
+}
+
+export const MIN_ECHO_MS = 80;
+export const MAX_ECHO_MS = 600;
+
+export const DEFAULT_EFFECTS: TrackEffects = {
+	reverb: 0,
+	echo: 0,
+	echoTimeMs: 260,
+	tone: "natural",
+	compressor: false,
+};
+
+export const TONE_PRESETS: readonly {
+	value: VocalTonePreset;
+	label: string;
+}[] = [
+	{ value: "natural", label: "Natural" },
+	{ value: "warm", label: "Warm" },
+	{ value: "bright", label: "Bright" },
+	{ value: "radio", label: "Lo-Fi Radio" },
+];
+
+export const FX_PRESETS: readonly FxPresetOption[] = [
+	{ id: "dry", label: "Dry", effects: DEFAULT_EFFECTS },
+	{
+		id: "hall",
+		label: "Studio Hall",
+		effects: {
+			reverb: 0.38,
+			echo: 0,
+			echoTimeMs: 260,
+			tone: "bright",
+			compressor: true,
+		},
+	},
+	{
+		id: "slap",
+		label: "Slap Echo",
+		effects: {
+			reverb: 0.14,
+			echo: 0.34,
+			echoTimeMs: 160,
+			tone: "warm",
+			compressor: true,
+		},
+	},
+	{
+		id: "cathedral",
+		label: "Cathedral",
+		effects: {
+			reverb: 0.72,
+			echo: 0.25,
+			echoTimeMs: 360,
+			tone: "natural",
+			compressor: true,
+		},
+	},
+	{
+		id: "radio",
+		label: "Vintage",
+		effects: {
+			reverb: 0.12,
+			echo: 0.22,
+			echoTimeMs: 220,
+			tone: "radio",
+			compressor: true,
+		},
+	},
+];
+
+const VALID_TONES = new Set<VocalTonePreset>([
+	"natural",
+	"warm",
+	"bright",
+	"radio",
+]);
+
+/** Normalizes and clamps partial track effects to valid studio bounds. */
+export function clampEffects(raw?: Partial<TrackEffects> | null): TrackEffects {
+	const reverb =
+		typeof raw?.reverb === "number" && Number.isFinite(raw.reverb)
+			? Math.min(1, Math.max(0, raw.reverb))
+			: DEFAULT_EFFECTS.reverb;
+	const echo =
+		typeof raw?.echo === "number" && Number.isFinite(raw.echo)
+			? Math.min(1, Math.max(0, raw.echo))
+			: DEFAULT_EFFECTS.echo;
+	const echoTimeMs =
+		typeof raw?.echoTimeMs === "number" && Number.isFinite(raw.echoTimeMs)
+			? Math.round(Math.min(MAX_ECHO_MS, Math.max(MIN_ECHO_MS, raw.echoTimeMs)))
+			: DEFAULT_EFFECTS.echoTimeMs;
+	const tone =
+		raw?.tone && VALID_TONES.has(raw.tone) ? raw.tone : DEFAULT_EFFECTS.tone;
+
+	return {
+		reverb,
+		echo,
+		echoTimeMs,
+		tone,
+		compressor: Boolean(raw?.compressor),
+	};
+}
+
+/** Returns true when any sound effect or tone shaping is active on a track. */
+export function hasActiveEffects(effects: TrackEffects): boolean {
+	return (
+		effects.reverb > 0.01 ||
+		effects.echo > 0.01 ||
+		effects.tone !== "natural" ||
+		effects.compressor
+	);
+}
+
+const impulseCache = new WeakMap<AudioContext, AudioBuffer>();
+
+function getReverbImpulse(audioCtx: AudioContext): AudioBuffer {
+	const cached = impulseCache.get(audioCtx);
+	if (cached) return cached;
+
+	const durationSec = 2.1;
+	const decay = 2.6;
+	const length = Math.floor(audioCtx.sampleRate * durationSec);
+	const buffer = audioCtx.createBuffer(2, length, audioCtx.sampleRate);
+
+	for (let ch = 0; ch < 2; ch++) {
+		const channelData = buffer.getChannelData(ch);
+		for (let i = 0; i < length; i++) {
+			const progress = i / length;
+			// Smooth early onset + exponential tail so vocals never click on consonants.
+			const envelope =
+				Math.min(1, i / (audioCtx.sampleRate * 0.015)) *
+				(1 - progress) ** decay;
+			channelData[i] = (Math.random() * 2 - 1) * envelope;
+		}
+	}
+
+	impulseCache.set(audioCtx, buffer);
+	return buffer;
+}
+
+export interface TrackFxNodeGraph {
+	outputGain: GainNode;
+	updateEffects: (effects: TrackEffects) => void;
+	setLevel: (linearGain: number, rampSec?: number) => void;
+	dispose: () => void;
+}
+
+/** Attaches a live Web Audio vocal FX chain (tone EQ, compression, reverb, echo) to a source node. */
+export function createTrackFxChain(
+	audioCtx: AudioContext,
+	source: AudioNode,
+	destination: AudioNode,
+	initialEffects: TrackEffects,
+	initialLevel: number,
+): TrackFxNodeGraph {
+	const lowFilter = audioCtx.createBiquadFilter();
+	const highFilter = audioCtx.createBiquadFilter();
+	const compressor = audioCtx.createDynamicsCompressor();
+	const makeupGain = audioCtx.createGain();
+
+	const dryGain = audioCtx.createGain();
+
+	const convolver = audioCtx.createConvolver();
+	convolver.buffer = getReverbImpulse(audioCtx);
+	const reverbDamp = audioCtx.createBiquadFilter();
+	reverbDamp.type = "lowpass";
+	reverbDamp.frequency.value = 5200;
+	const reverbGain = audioCtx.createGain();
+
+	const delayNode = audioCtx.createDelay(1.0);
+	const echoFilter = audioCtx.createBiquadFilter();
+	echoFilter.type = "lowpass";
+	echoFilter.frequency.value = 3200;
+	const echoFeedback = audioCtx.createGain();
+	const echoGain = audioCtx.createGain();
+
+	const outputGain = audioCtx.createGain();
+
+	// Series tone + dynamics
+	source.connect(lowFilter);
+	lowFilter.connect(highFilter);
+	highFilter.connect(compressor);
+	compressor.connect(makeupGain);
+
+	// Parallel dry + reverb + echo buses
+	makeupGain.connect(dryGain);
+	dryGain.connect(outputGain);
+
+	makeupGain.connect(convolver);
+	convolver.connect(reverbDamp);
+	reverbDamp.connect(reverbGain);
+	reverbGain.connect(outputGain);
+
+	makeupGain.connect(delayNode);
+	delayNode.connect(echoFilter);
+	echoFilter.connect(echoFeedback);
+	echoFeedback.connect(delayNode);
+	echoFilter.connect(echoGain);
+	echoGain.connect(outputGain);
+
+	outputGain.connect(destination);
+
+	const applyTone = (tone: VocalTonePreset, now: number) => {
+		switch (tone) {
+			case "warm":
+				lowFilter.type = "lowshelf";
+				lowFilter.frequency.setValueAtTime(180, now);
+				lowFilter.gain.setValueAtTime(3.5, now);
+				highFilter.type = "highshelf";
+				highFilter.frequency.setValueAtTime(6000, now);
+				highFilter.gain.setValueAtTime(-2.5, now);
+				break;
+			case "bright":
+				lowFilter.type = "highpass";
+				lowFilter.frequency.setValueAtTime(95, now);
+				lowFilter.gain.setValueAtTime(0, now);
+				highFilter.type = "peaking";
+				highFilter.frequency.setValueAtTime(3500, now);
+				highFilter.Q.setValueAtTime(1.1, now);
+				highFilter.gain.setValueAtTime(4, now);
+				break;
+			case "radio":
+				lowFilter.type = "highpass";
+				lowFilter.frequency.setValueAtTime(340, now);
+				lowFilter.gain.setValueAtTime(0, now);
+				highFilter.type = "lowpass";
+				highFilter.frequency.setValueAtTime(2600, now);
+				highFilter.gain.setValueAtTime(0, now);
+				break;
+			case "natural":
+				lowFilter.type = "allpass";
+				lowFilter.frequency.setValueAtTime(1000, now);
+				lowFilter.gain.setValueAtTime(0, now);
+				highFilter.type = "allpass";
+				highFilter.frequency.setValueAtTime(1000, now);
+				highFilter.gain.setValueAtTime(0, now);
+				break;
+		}
+	};
+
+	const updateEffects = (rawEffects: TrackEffects) => {
+		const fx = clampEffects(rawEffects);
+		const now = audioCtx.currentTime;
+
+		applyTone(fx.tone, now);
+
+		compressor.threshold.setValueAtTime(fx.compressor ? -20 : 0, now);
+		compressor.knee.setValueAtTime(18, now);
+		compressor.ratio.setValueAtTime(fx.compressor ? 4 : 1, now);
+		compressor.attack.setValueAtTime(0.005, now);
+		compressor.release.setValueAtTime(0.15, now);
+		makeupGain.gain.setTargetAtTime(fx.compressor ? 1.25 : 1, now, 0.015);
+
+		dryGain.gain.setTargetAtTime(1 - fx.reverb * 0.25, now, 0.015);
+		reverbGain.gain.setTargetAtTime(fx.reverb * 0.85, now, 0.015);
+
+		delayNode.delayTime.setTargetAtTime(fx.echoTimeMs / 1000, now, 0.02);
+		const echoActive = fx.echo > 0.01;
+		echoFeedback.gain.setTargetAtTime(echoActive ? 0.34 : 0, now, 0.015);
+		echoGain.gain.setTargetAtTime(echoActive ? fx.echo * 0.65 : 0, now, 0.015);
+	};
+
+	const setLevel = (linearGain: number, rampSec = 0.01) => {
+		outputGain.gain.setTargetAtTime(
+			Math.max(0, linearGain),
+			audioCtx.currentTime,
+			rampSec,
+		);
+	};
+
+	outputGain.gain.setValueAtTime(
+		Math.max(0, initialLevel),
+		audioCtx.currentTime,
+	);
+	updateEffects(initialEffects);
+
+	const dispose = () => {
+		try {
+			source.disconnect(lowFilter);
+		} catch {
+			// Source may already be disconnected when element unmounts.
+		}
+		lowFilter.disconnect();
+		highFilter.disconnect();
+		compressor.disconnect();
+		makeupGain.disconnect();
+		dryGain.disconnect();
+		convolver.disconnect();
+		reverbDamp.disconnect();
+		reverbGain.disconnect();
+		delayNode.disconnect();
+		echoFilter.disconnect();
+		echoFeedback.disconnect();
+		echoGain.disconnect();
+		outputGain.disconnect();
+	};
+
+	return {
+		outputGain,
+		updateEffects,
+		setLevel,
+		dispose,
+	};
+}

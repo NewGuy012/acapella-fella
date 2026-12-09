@@ -1,3 +1,5 @@
+import type { TrackEffects } from "./effects.ts";
+
 export type SlotIndex = 0 | 1 | 2 | 3;
 
 export type TimeSignature = "4/4" | "3/4" | "6/8";
@@ -20,6 +22,7 @@ export interface TrackRecord {
 	muted: boolean;
 	syncOffsetMs: number;
 	mirrored: boolean;
+	effects: TrackEffects;
 	createdAt: number;
 }
 
@@ -36,6 +39,7 @@ export type TrackPatch = Partial<
 		| "muted"
 		| "syncOffsetMs"
 		| "mirrored"
+		| "effects"
 	>
 >;
 

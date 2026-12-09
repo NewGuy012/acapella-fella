@@ -745,6 +745,42 @@
 	color: #fff;
 }
 
+.mini-btn.is-selected {
+	background: color-mix(in srgb, var(--slot-accent) 24%, transparent);
+	border-color: var(--slot-accent);
+	color: #fff;
+}
+
+.fx-presets-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.fx-bottom-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.fx-tone-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.74rem;
+	color: var(--text-muted);
+}
+
+.fx-tone-select {
+	border-radius: 6px;
+	border: 1px solid var(--border-subtle);
+	background: rgba(0, 0, 0, 0.34);
+	padding: 0.18rem 0.4rem;
+	font-size: 0.72rem;
+	font-weight: 600;
+}
+
 /* Bottom Transport Bar */
 .transport-bar {
 	position: sticky;

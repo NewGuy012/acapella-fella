@@ -3,6 +3,12 @@ import "./App.css";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
+import {
+	clampEffects,
+	createTrackFxChain,
+	DEFAULT_EFFECTS,
+	type TrackFxNodeGraph,
+} from "./lib/effects.ts";
 import { exportGridVideo } from "./lib/exporter.ts";
 import {
 	buildMediaConstraints,
@@ -126,6 +132,14 @@ function App() {
 	const tracksRef = useRef<TrackSlots>(EMPTY_TRACKS);
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
+	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
+	const videoFxMapRef = useRef<
+		WeakMap<
+			HTMLVideoElement,
+			{ source: MediaElementAudioSourceNode; fx: TrackFxNodeGraph }
+		>
+	>(new WeakMap());
+	const slotFxMapRef = useRef<Map<SlotIndex, TrackFxNodeGraph>>(new Map());
 	const liveVideoElRef = useRef<HTMLVideoElement | null>(null);
 	const liveStreamRef = useRef<MediaStream | null>(null);
 	const recorderRef = useRef<MediaRecorder | null>(null);
@@ -162,6 +176,7 @@ function App() {
 							muted: Boolean(rec.muted),
 							syncOffsetMs: clampSyncOffsetMs(rec.syncOffsetMs ?? 0),
 							mirrored: Boolean(rec.mirrored),
+							effects: clampEffects(rec.effects),
 							url: URL.createObjectURL(rec.blob),
 						};
 						nextSlots[rec.id] = normalized;
@@ -194,12 +209,20 @@ function App() {
 		void saveSettings(settings).catch(() => undefined);
 	}, [hydrated, settings]);
 
-	// Keep mounted <video> audio volume and mute flags synchronized with track state.
+	// Keep mounted <video> audio volume, mute flags, and Web Audio FX synchronized with track state.
 	useEffect(() => {
 		for (const slot of SLOT_INDICES) {
 			const track = tracks[slot];
 			const video = videoRefs.current.get(slot);
-			if (track && video) {
+			const fx = slotFxMapRef.current.get(slot);
+			if (track && fx) {
+				fx.updateEffects(track.effects);
+				fx.setLevel(track.muted ? 0 : track.volume);
+				if (video) {
+					video.volume = 1;
+					video.muted = false;
+				}
+			} else if (track && video) {
 				video.volume = track.volume;
 				video.muted = track.muted;
 			}
@@ -228,6 +251,7 @@ function App() {
 	// Global cleanup on unmount.
 	useEffect(() => {
 		const sessionRef = captureSessionRef;
+		const slotFxMap = slotFxMapRef.current;
 		return () => {
 			sessionRef.current++;
 			exportAbortRef.current?.abort();
@@ -239,6 +263,14 @@ function App() {
 			}
 			stopMediaStream(liveStreamRef.current);
 			metronomeRef.current?.dispose();
+			for (const fx of slotFxMap.values()) {
+				fx.dispose();
+			}
+			slotFxMap.clear();
+			if (playbackAudioCtxRef.current) {
+				void playbackAudioCtxRef.current.close();
+				playbackAudioCtxRef.current = null;
+			}
 			revokeTrackUrls(tracksRef.current);
 		};
 	}, []);
@@ -604,20 +636,74 @@ function App() {
 		flashBeatLed,
 	]);
 
+	const ensurePlaybackAudioContext = useCallback((): AudioContext | null => {
+		if (typeof AudioContext === "undefined") return null;
+		if (
+			!playbackAudioCtxRef.current ||
+			playbackAudioCtxRef.current.state === "closed"
+		) {
+			playbackAudioCtxRef.current = new AudioContext();
+		}
+		return playbackAudioCtxRef.current;
+	}, []);
+
+	const resumePlaybackAudio = useCallback(() => {
+		const ctx = ensurePlaybackAudioContext();
+		if (ctx && ctx.state === "suspended") {
+			void ctx.resume().catch(() => undefined);
+		}
+	}, [ensurePlaybackAudioContext]);
+
 	const setRecordedVideoRef = useCallback(
 		(slot: SlotIndex, element: HTMLVideoElement | null) => {
 			if (element) {
 				videoRefs.current.set(slot, element);
 				const track = tracksRef.current[slot];
-				if (track) {
+				const ctx = ensurePlaybackAudioContext();
+				if (ctx) {
+					element.volume = 1;
+					element.muted = false;
+					const existing = videoFxMapRef.current.get(element);
+					const prevSlotFx = slotFxMapRef.current.get(slot);
+					if (prevSlotFx && prevSlotFx !== existing?.fx) {
+						prevSlotFx.dispose();
+					}
+					if (existing) {
+						slotFxMapRef.current.set(slot, existing.fx);
+						if (track) {
+							existing.fx.updateEffects(track.effects);
+							existing.fx.setLevel(track.muted ? 0 : track.volume);
+						}
+					} else {
+						const source = ctx.createMediaElementSource(element);
+						const fx = createTrackFxChain(
+							ctx,
+							source,
+							ctx.destination,
+							track?.effects ?? DEFAULT_EFFECTS,
+							track ? (track.muted ? 0 : track.volume) : 1,
+						);
+						videoFxMapRef.current.set(element, { source, fx });
+						slotFxMapRef.current.set(slot, fx);
+					}
+				} else if (track) {
 					element.volume = track.volume;
 					element.muted = track.muted;
 				}
 			} else {
+				const fx = slotFxMapRef.current.get(slot);
+				if (fx) {
+					fx.dispose();
+					slotFxMapRef.current.delete(slot);
+				}
+				const prevEl = videoRefs.current.get(slot);
+				if (prevEl) {
+					videoFxMapRef.current.delete(prevEl);
+				}
 				videoRefs.current.delete(slot);
 			}
 		},
-		[],
+		[ensurePlaybackAudioContext],
 	);
 
 	const setLivePreviewRef = useCallback((element: HTMLVideoElement | null) => {
@@ -653,6 +739,7 @@ function App() {
 			if (capture.phase !== "idle" || exportProgress !== null) return;
 			setErrorMessage(null);
 			stopAllTransport();
+			resumePlaybackAudio();
 
 			const sessionId = ++captureSessionRef.current;
 
@@ -732,6 +819,7 @@ function App() {
 								muted: false,
 								syncOffsetMs: 0,
 								mirrored: settingsRef.current.mirrorPreview,
+								effects: { ...DEFAULT_EFFECTS },
 								createdAt: Date.now(),
 							};
 
@@ -845,6 +933,7 @@ function App() {
 			getMetronome,
 			pauseAllVideos,
 			refreshDevices,
+			resumePlaybackAudio,
 			stopAllTransport,
 			syncVideosToMaster,
 		],
@@ -861,20 +950,27 @@ function App() {
 		(slot: SlotIndex) => {
 			if (capture.phase !== "idle" || exportProgress !== null) return;
 			if (!tracksRef.current[slot]) return;
+			resumePlaybackAudio();
 			setPracticeClickActive(false);
 			setIsPlayingAll(false);
 			setSoloSlot((prev) => (prev === slot ? null : slot));
 		},
-		[capture.phase, exportProgress],
+		[capture.phase, exportProgress, resumePlaybackAudio],
 	);
 
 	const handleTogglePlayAll = useCallback(() => {
 		if (capture.phase !== "idle" || exportProgress !== null) return;
 		if (recordedTracks.length === 0) return;
+		resumePlaybackAudio();
 		setPracticeClickActive(false);
 		setSoloSlot(null);
 		setIsPlayingAll((prev) => !prev);
-	}, [capture.phase, exportProgress, recordedTracks.length]);
+	}, [
+		capture.phase,
+		exportProgress,
+		recordedTracks.length,
+		resumePlaybackAudio,
+	]);
 
 	const handleRestart = useCallback(() => {
 		if (capture.phase !== "idle" || exportProgress !== null) return;
@@ -913,6 +1009,7 @@ function App() {
 			const updated: TrackItem = {
 				...existing,
 				...patch,
+				effects: patch.effects ? clampEffects(patch.effects) : existing.effects,
 			};
 			const next: TrackSlots = [...prev];
 			next[slot] = updated;

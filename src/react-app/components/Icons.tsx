@@ -182,3 +182,15 @@ export function MetronomeIcon(props: IconProps) {
 		</Svg>
 	);
 }
+
+export function SparklesIcon(props: IconProps) {
+	return (
+		<Svg {...props}>
+			<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+			<path
+				d="M5 19l.9 2.1L8 22l-2.1.9L5 25l-.9-2.1L2 22l2.1-.9L5 19z"
+				transform="translate(0 -3)"
+			/>
+		</Svg>
+	);
+}

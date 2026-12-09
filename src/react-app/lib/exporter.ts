@@ -1,3 +1,4 @@
+import { createTrackFxChain, type TrackFxNodeGraph } from "./effects.ts";
 import { pickRecorderMimeType } from "./media.ts";
 import { getMasterDuration, getTrackVideoTime } from "./timeline.ts";
 import { SLOT_ACCENTS, type SlotIndex, type TrackItem } from "./types.ts";
@@ -6,7 +7,7 @@ interface ExportChannel {
 	slot: SlotIndex;
 	track: TrackItem;
 	video: HTMLVideoElement;
-	gainNode: GainNode;
+	fx: TrackFxNodeGraph;
 	url: string;
 }
 
@@ -88,7 +89,7 @@ function drawStageBackground(ctx: CanvasRenderingContext2D): void {
 	ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
 }
 
-/** Renders the synchronized 2x2 grid (honoring volume, mute, sync offsets, and end-trims) into a downloadable video. */
+/** Renders the synchronized 2x2 grid (honoring volume, mute, FX, sync offsets, and end-trims) into a downloadable video. */
 export async function exportGridVideo(
 	options: ExportGridOptions,
 ): Promise<{ blob: Blob; extension: string }> {
@@ -133,15 +134,18 @@ export async function exportGridVideo(
 				video.currentTime = initialSeek;
 			}
 			const source = audioCtx.createMediaElementSource(video);
-			const gainNode = audioCtx.createGain();
-			gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
-			source.connect(gainNode);
-			gainNode.connect(audioDest);
+			const fx = createTrackFxChain(
+				audioCtx,
+				source,
+				audioDest,
+				track.effects,
+				0,
+			);
 			channels.set(track.id, {
 				slot: track.id,
 				track,
 				video,
-				gainNode,
+				fx,
 				url,
 			});
 		}
@@ -174,7 +178,7 @@ export async function exportGridVideo(
 				stopped = true;
 				cancelAnimationFrame(rafId);
 				for (const channel of channels.values()) {
-					channel.gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
+					channel.fx.setLevel(0, 0.01);
 					channel.video.pause();
 				}
 				if (recorder.state !== "inactive") {
@@ -232,20 +236,12 @@ export async function exportGridVideo(
 
 						if (localTime < 0) {
 							if (!channel.video.paused) channel.video.pause();
-							channel.gainNode.gain.setTargetAtTime(
-								0,
-								audioCtx.currentTime,
-								0.01,
-							);
+							channel.fx.setLevel(0, 0.01);
 							ctx.fillStyle = "#121629";
 							ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
 						} else if (localTime >= channel.track.trimEndSec) {
 							if (!channel.video.paused) channel.video.pause();
-							channel.gainNode.gain.setTargetAtTime(
-								0,
-								audioCtx.currentTime,
-								0.015,
-							);
+							channel.fx.setLevel(0, 0.015);
 							drawCoverVideo(
 								ctx,
 								channel.video,
@@ -267,11 +263,7 @@ export async function exportGridVideo(
 								channel.video.currentTime = localTime;
 							}
 							const targetGain = channel.track.muted ? 0 : channel.track.volume;
-							channel.gainNode.gain.setTargetAtTime(
-								targetGain,
-								audioCtx.currentTime,
-								0.01,
-							);
+							channel.fx.setLevel(targetGain, 0.01);
 							drawCoverVideo(
 								ctx,
 								channel.video,
@@ -326,6 +318,7 @@ export async function exportGridVideo(
 			track.stop();
 		}
 		for (const channel of channels.values()) {
+			channel.fx.dispose();
 			channel.video.pause();
 			channel.video.removeAttribute("src");
 			channel.video.load();
