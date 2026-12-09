@@ -2,6 +2,7 @@ import { createTrackFxChain, type TrackFxNodeGraph } from "./effects.ts";
 import { extensionForMimeType, pickRecorderMimeType } from "./media.ts";
 import {
 	getMasterDuration,
+	getTrackStartSec,
 	getTrackVideoTime,
 	type TimelineTrack,
 } from "./timeline.ts";
@@ -27,6 +28,8 @@ interface ExportChannel {
 	track: TrackItem;
 	video: HTMLVideoElement;
 	fx: TrackFxNodeGraph;
+	audioBuffer: AudioBuffer | null;
+	bufferSource: AudioBufferSourceNode | null;
 	url: string;
 }
 
@@ -68,23 +71,32 @@ function validateExportInputs(options: ExportGridOptions): {
 	return { activeTracks, masterDuration };
 }
 
-/** Computes OfflineAudioContext start time, source offset, and trimmed playback duration for a track. */
+/** Computes AudioBufferSourceNode start time, source offset, and playback duration relative to a timeline cursor. */
 export function computeTrackAudioWindow(
 	track: TimelineTrack,
 	bufferDurationSec: number,
+	startMasterSec = 0,
 ): TrackAudioWindow | null {
+	const trimStartSec = getTrackStartSec(track);
 	const effectiveEnd = Math.min(track.trimEndSec, bufferDurationSec);
-	if (!Number.isFinite(effectiveEnd) || effectiveEnd <= 0) return null;
-
-	const offsetSec = track.syncOffsetMs / 1000;
-	if (offsetSec >= 0) {
-		return { when: offsetSec, offset: 0, duration: effectiveEnd };
+	if (!Number.isFinite(effectiveEnd) || effectiveEnd <= trimStartSec) {
+		return null;
 	}
 
-	const bufferOffset = -offsetSec;
-	const duration = effectiveEnd - bufferOffset;
+	const offsetSec = track.syncOffsetMs / 1000;
+	if (startMasterSec <= offsetSec) {
+		return {
+			when: offsetSec - startMasterSec,
+			offset: trimStartSec,
+			duration: effectiveEnd - trimStartSec,
+		};
+	}
+
+	const bufferAdvance = startMasterSec - offsetSec;
+	const offset = trimStartSec + bufferAdvance;
+	const duration = effectiveEnd - offset;
 	if (duration <= 0) return null;
-	return { when: 0, offset: bufferOffset, duration };
+	return { when: 0, offset, duration };
 }
 
 function writeAscii(view: DataView, offset: number, text: string): void {
@@ -252,11 +264,12 @@ export async function exportGridVideo(
 
 	try {
 		canvasStream = canvas.captureStream(30);
-		audioCtx = new AudioContext();
-		audioDest = audioCtx.createMediaStreamDestination();
+		const exportCtx = new AudioContext();
+		audioCtx = exportCtx;
+		audioDest = exportCtx.createMediaStreamDestination();
 
-		if (audioCtx.state === "suspended") {
-			await audioCtx.resume();
+		if (exportCtx.state === "suspended") {
+			await exportCtx.resume();
 		}
 
 		for (const track of activeTracks) {
@@ -267,23 +280,60 @@ export async function exportGridVideo(
 			let video: HTMLVideoElement | null = null;
 			try {
 				video = await loadExportVideo(url, options.signal);
-				const initialSeek = getTrackVideoTime(0, track.syncOffsetMs);
+				const trimStartSec = getTrackStartSec(track);
+				const initialSeek = Math.max(
+					trimStartSec,
+					getTrackVideoTime(0, track.syncOffsetMs, trimStartSec),
+				);
 				if (initialSeek > 0 && initialSeek < track.trimEndSec) {
 					video.currentTime = initialSeek;
 				}
-				const source = audioCtx.createMediaElementSource(video);
-				const fx = createTrackFxChain(
-					audioCtx,
-					source,
-					audioDest,
-					track.effects,
-					0,
-				);
+
+				let audioBuffer: AudioBuffer | null = null;
+				try {
+					const rawBytes = await track.blob.arrayBuffer();
+					if (options.signal?.aborted) {
+						throw createExportCancelledError();
+					}
+					audioBuffer = await audioCtx.decodeAudioData(rawBytes);
+				} catch (err) {
+					if (err instanceof DOMException && err.name === "AbortError") {
+						throw err;
+					}
+					audioBuffer = null;
+				}
+
+				let fx: TrackFxNodeGraph;
+				let bufferSource: AudioBufferSourceNode | null = null;
+				if (audioBuffer) {
+					video.muted = true;
+					bufferSource = audioCtx.createBufferSource();
+					bufferSource.buffer = audioBuffer;
+					fx = createTrackFxChain(
+						audioCtx,
+						bufferSource,
+						audioDest,
+						track.effects,
+						0,
+					);
+				} else {
+					const source = audioCtx.createMediaElementSource(video);
+					fx = createTrackFxChain(
+						audioCtx,
+						source,
+						audioDest,
+						track.effects,
+						0,
+					);
+				}
+
 				channels.set(track.id, {
 					slot: track.id,
 					track,
 					video,
 					fx,
+					audioBuffer,
+					bufferSource,
 					url,
 				});
 			} catch (err) {
@@ -332,6 +382,13 @@ export async function exportGridVideo(
 				cancelAnimationFrame(rafId);
 				for (const channel of channels.values()) {
 					channel.fx.setLevel(0, 0.01);
+					if (channel.bufferSource) {
+						try {
+							channel.bufferSource.stop(0);
+						} catch {
+							// Ignore source already stopped or not yet started.
+						}
+					}
 					channel.video.pause();
 				}
 				if (recorder.state !== "inactive") {
@@ -392,11 +449,29 @@ export async function exportGridVideo(
 				);
 				return;
 			}
-			const startMs = performance.now();
+			const exportStartAudioTime = exportCtx.currentTime + 0.04;
+			for (const channel of channels.values()) {
+				if (!channel.bufferSource || !channel.audioBuffer) continue;
+				const window = computeTrackAudioWindow(
+					channel.track,
+					channel.audioBuffer.duration,
+				);
+				if (!window) continue;
+				const targetGain = channel.track.muted
+					? 0
+					: Math.min(1, Math.max(0, channel.track.volume));
+				const startAt = exportStartAudioTime + window.when;
+				channel.fx.setLevel(targetGain, 0, startAt);
+				channel.fx.setLevel(0, 0.015, startAt + window.duration);
+				channel.bufferSource.start(startAt, window.offset, window.duration);
+			}
 
 			const renderFrame = () => {
 				if (stopped) return;
-				const elapsedSec = (performance.now() - startMs) / 1000;
+				const elapsedSec = Math.max(
+					0,
+					exportCtx.currentTime - exportStartAudioTime,
+				);
 				const clampedMaster = Math.min(masterDuration, elapsedSec);
 
 				drawStageBackground(ctx);
@@ -414,19 +489,21 @@ export async function exportGridVideo(
 
 					const channel = channels.get(accent.index);
 					if (channel) {
+						const trimStartSec = getTrackStartSec(channel.track);
 						const localTime = getTrackVideoTime(
 							clampedMaster,
 							channel.track.syncOffsetMs,
+							trimStartSec,
 						);
 
-						if (localTime < 0) {
+						if (localTime < trimStartSec) {
 							if (!channel.video.paused) channel.video.pause();
-							channel.fx.setLevel(0, 0.01);
+							if (!channel.bufferSource) channel.fx.setLevel(0, 0.01);
 							ctx.fillStyle = "#121629";
 							ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
 						} else if (localTime >= channel.track.trimEndSec) {
 							if (!channel.video.paused) channel.video.pause();
-							channel.fx.setLevel(0, 0.015);
+							if (!channel.bufferSource) channel.fx.setLevel(0, 0.015);
 							drawCoverVideo(
 								ctx,
 								channel.video,
@@ -441,14 +518,29 @@ export async function exportGridVideo(
 								if (Math.abs(channel.video.currentTime - localTime) > 0.03) {
 									channel.video.currentTime = localTime;
 								}
+								channel.video.playbackRate = 1;
 								void channel.video.play().catch(() => undefined);
+							} else if (channel.bufferSource) {
+								const drift = localTime - channel.video.currentTime;
+								if (Math.abs(drift) > 0.14) {
+									channel.video.currentTime = localTime;
+									channel.video.playbackRate = 1;
+								} else if (Math.abs(drift) > 0.025) {
+									channel.video.playbackRate = drift > 0 ? 1.03 : 0.97;
+								} else if (channel.video.playbackRate !== 1) {
+									channel.video.playbackRate = 1;
+								}
 							} else if (
 								Math.abs(channel.video.currentTime - localTime) > 0.14
 							) {
 								channel.video.currentTime = localTime;
 							}
-							const targetGain = channel.track.muted ? 0 : channel.track.volume;
-							channel.fx.setLevel(targetGain, 0.01);
+							if (!channel.bufferSource) {
+								const targetGain = channel.track.muted
+									? 0
+									: channel.track.volume;
+								channel.fx.setLevel(targetGain, 0.01);
+							}
 							drawCoverVideo(
 								ctx,
 								channel.video,

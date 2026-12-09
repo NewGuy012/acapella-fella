@@ -32,7 +32,7 @@ describe("audio exporter", () => {
 		globalThis.OfflineAudioContext = originalOfflineCtx;
 	});
 
-	test("computeTrackAudioWindow handles sync offsets and trim limits", () => {
+	test("computeTrackAudioWindow handles sync offsets, trimStartSec, and master resume cursors", () => {
 		expect(
 			computeTrackAudioWindow({ trimEndSec: 2.5, syncOffsetMs: 250 }, 4),
 		).toEqual({ when: 0.25, offset: 0, duration: 2.5 });
@@ -44,6 +44,30 @@ describe("audio exporter", () => {
 		expect(
 			computeTrackAudioWindow({ trimEndSec: 0.3, syncOffsetMs: -400 }, 2),
 		).toBeNull();
+
+		// Pre-roll trimStartSec=0.5s skips lead-in while preserving negative and positive sync offsets
+		expect(
+			computeTrackAudioWindow(
+				{ trimStartSec: 0.5, trimEndSec: 3.5, syncOffsetMs: -200 },
+				4,
+			),
+		).toEqual({ when: 0, offset: 0.7, duration: 2.8 });
+
+		expect(
+			computeTrackAudioWindow(
+				{ trimStartSec: 0.5, trimEndSec: 3.5, syncOffsetMs: 250 },
+				4,
+				1.0,
+			),
+		).toEqual({ when: 0, offset: 1.25, duration: 2.25 });
+
+		expect(
+			computeTrackAudioWindow(
+				{ trimStartSec: 0.5, trimEndSec: 3.5, syncOffsetMs: 500 },
+				4,
+				0.2,
+			),
+		).toEqual({ when: 0.3, offset: 0.5, duration: 3 });
 	});
 
 	test("encodeAudioBufferToWav writes a valid 16-bit PCM WAV file", async () => {
