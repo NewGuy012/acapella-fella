@@ -176,14 +176,13 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 								height={14}
 							/>
 						</summary>
-						<dl className="info-list">
+						<ul className="info-list">
 							{section.items.map((item) => (
-								<div key={item.label} className="info-item">
-									<dt>{item.label}</dt>
-									<dd>{item.description}</dd>
-								</div>
+								<li key={item.label} className="info-item">
+									<strong>{item.label}:</strong> {item.description}
+								</li>
 							))}
-						</dl>
+						</ul>
 					</details>
 				))}
 			</div>

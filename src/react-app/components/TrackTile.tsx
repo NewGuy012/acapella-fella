@@ -135,8 +135,8 @@ export function TrackTile({
 			: 0;
 
 	const tileStyle = {
-		"--slot-accent": accent.color,
-		"--slot-glow": accent.glow,
+		"--part-accent": accent.color,
+		"--part-glow": accent.glow,
 	} as CSSProperties;
 
 	const toggleDrawer = (drawer: Exclude<ActiveDrawer, "none">) => {

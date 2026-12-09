@@ -29,9 +29,22 @@ describe("App smoke render", () => {
 		expect(html).toContain("4/4");
 		expect(html).toContain("Overdub On");
 		expect(html).toContain("Controls");
+		expect(html).not.toContain("header-controls");
+		expect(html.indexOf("Metronome On")).toBeGreaterThan(
+			html.indexOf("Acapella Fella"),
+		);
+		expect(html.indexOf("Controls")).toBeLessThan(html.indexOf("</header>"));
 		expect(html).toContain("--grid-zoom:1");
 		expect(html).toContain("--tile-aspect:16 / 9");
 		expect(html).toContain('data-outline-mode="part"');
+		expect(html).toContain("--part-accent:#22d3ee");
+		expect(html).not.toContain("--slot-accent:");
+		expect(html.indexOf("<span>Export</span>")).toBeGreaterThan(
+			html.indexOf("<footer"),
+		);
+		expect(html.indexOf("<span>Export</span>")).toBeLessThan(
+			html.indexOf("Clear All"),
+		);
 		expect(html).toContain("Clear All");
 		expect(html).toContain(
 			"The people whom I formed for myself that they might declare my praise.",
@@ -68,6 +81,9 @@ describe("App smoke render", () => {
 		expect(html).toContain("IndexedDB");
 		expect(html).toContain('<details class="info-section">');
 		expect(html).not.toContain("<details open");
+		expect(html).toContain('<ul class="info-list">');
+		expect(html).toContain('<li class="info-item">');
+		expect(html).not.toContain("<dl");
 		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
 			html.indexOf("Metronome"),
 		);
@@ -82,13 +98,10 @@ describe("App smoke render", () => {
 				onTogglePracticeClick={() => undefined}
 				hasTracks={false}
 				isBusyRecording={false}
-				exportProgress={null}
+				isExporting={false}
 				isCalibrating={false}
 				calibrationError={null}
 				onCalibrateSync={() => undefined}
-				onExportVideo={() => undefined}
-				onExportAudio={() => undefined}
-				onCancelExport={() => undefined}
 				cameras={[]}
 				microphones={[]}
 				onRefreshDevices={() => undefined}

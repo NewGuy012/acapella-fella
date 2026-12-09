@@ -60,6 +60,7 @@ import {
 } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
+	getVideoDimensions,
 	normalizeHexColor,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
@@ -2103,6 +2104,10 @@ function App() {
 		VIDEO_ASPECT_RATIOS.find(
 			(item) => item.value === settings.videoAspectRatio,
 		) ?? VIDEO_ASPECT_RATIOS[0];
+	const exportDimensions = getVideoDimensions(
+		settings.videoAspectRatio,
+		settings.videoResolution,
+	);
 
 	return (
 		<div className="studio-shell">
@@ -2115,13 +2120,10 @@ function App() {
 				onTogglePracticeClick={handleTogglePracticeClick}
 				hasTracks={recordedTracks.length > 0}
 				isBusyRecording={isBusyRecording}
-				exportProgress={exportProgress}
+				isExporting={exportProgress !== null}
 				isCalibrating={isCalibrating}
 				calibrationError={calibrationError}
 				onCalibrateSync={handleCalibrateSync}
-				onExportVideo={handleExportVideo}
-				onExportAudio={handleExportAudio}
-				onCancelExport={handleCancelExport}
 				cameras={cameras}
 				microphones={microphones}
 				onRefreshDevices={refreshDevices}
@@ -2178,6 +2180,8 @@ function App() {
 				recordedCount={recordedTracks.length}
 				isPlayingAll={isPlayingAll}
 				isBusy={isStudioBusy}
+				exportProgress={exportProgress}
+				exportDimensions={exportDimensions}
 				masterTime={masterTime}
 				masterDuration={masterDuration}
 				loopPlayback={settings.loopPlayback}
@@ -2190,6 +2194,9 @@ function App() {
 					handleUpdateSettings({ loopPlayback: !settings.loopPlayback })
 				}
 				onClearAll={handleClearAll}
+				onExportVideo={handleExportVideo}
+				onExportAudio={handleExportAudio}
+				onCancelExport={handleCancelExport}
 				onDismissError={() => setErrorMessage(null)}
 			/>
 		</div>

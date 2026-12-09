@@ -1,17 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatTime } from "../lib/timeline.ts";
 import {
+	ChevronDownIcon,
+	DownloadIcon,
 	LoopIcon,
+	MusicIcon,
 	PauseIcon,
 	PlayIcon,
 	RestartIcon,
 	TrashIcon,
+	VideoIcon,
 } from "./Icons.tsx";
 
 export interface TransportBarProps {
 	recordedCount: number;
 	isPlayingAll: boolean;
 	isBusy: boolean;
+	exportProgress: number | null;
+	exportDimensions: { width: number; height: number };
 	masterTime: number;
 	masterDuration: number;
 	loopPlayback: boolean;
@@ -22,14 +28,19 @@ export interface TransportBarProps {
 	onSeek: (timeSec: number) => void;
 	onToggleLoop: () => void;
 	onClearAll: () => void;
+	onExportVideo: () => void;
+	onExportAudio: () => void;
+	onCancelExport: () => void;
 	onDismissError: () => void;
 }
 
-/** Bottom transport deck for synchronized Play All, Restart, Looping, timeline scrubbing, and Clear All. */
+/** Bottom transport deck for synchronized Play All, Restart, Looping, timeline scrubbing, Export, and Clear All. */
 export function TransportBar({
 	recordedCount,
 	isPlayingAll,
 	isBusy,
+	exportProgress,
+	exportDimensions,
 	masterTime,
 	masterDuration,
 	loopPlayback,
@@ -40,9 +51,15 @@ export function TransportBar({
 	onSeek,
 	onToggleLoop,
 	onClearAll,
+	onExportVideo,
+	onExportAudio,
+	onCancelExport,
 	onDismissError,
 }: TransportBarProps) {
 	const [confirmClear, setConfirmClear] = useState(false);
+	const [exportMenuOpen, setExportMenuOpen] = useState(false);
+	const exportMenuRef = useRef<HTMLDivElement>(null);
+	const isExporting = exportProgress !== null;
 	const disabled = recordedCount === 0 || isBusy;
 
 	useEffect(() => {
@@ -54,6 +71,30 @@ export function TransportBar({
 		const timer = setTimeout(() => setConfirmClear(false), 3000);
 		return () => clearTimeout(timer);
 	}, [confirmClear, disabled]);
+
+	useEffect(() => {
+		if (exportMenuOpen && (disabled || isExporting)) {
+			setExportMenuOpen(false);
+		}
+	}, [exportMenuOpen, disabled, isExporting]);
+
+	useEffect(() => {
+		if (!exportMenuOpen) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setExportMenuOpen(false);
+		};
+		const onPointerDown = (event: PointerEvent) => {
+			if (!exportMenuRef.current?.contains(event.target as Node)) {
+				setExportMenuOpen(false);
+			}
+		};
+		document.addEventListener("keydown", onKeyDown);
+		document.addEventListener("pointerdown", onPointerDown);
+		return () => {
+			document.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("pointerdown", onPointerDown);
+		};
+	}, [exportMenuOpen]);
 
 	const handleClearClick = () => {
 		if (!confirmClear) {
@@ -135,6 +176,89 @@ export function TransportBar({
 
 				<div className="transport-actions">
 					<div className="status-pill">{statusText}</div>
+					{isExporting ? (
+						<button
+							type="button"
+							className="danger-btn"
+							onClick={onCancelExport}
+						>
+							<span>Cancel ({Math.round(exportProgress * 100)}%)</span>
+						</button>
+					) : (
+						<div className="split-btn-anchor" ref={exportMenuRef}>
+							<div
+								className={`split-btn-group ${disabled ? "is-disabled" : ""}`}
+							>
+								<button
+									type="button"
+									className="accent-btn split-main-btn"
+									onClick={() => {
+										setExportMenuOpen(false);
+										onExportVideo();
+									}}
+									disabled={disabled}
+									title="Export 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
+								>
+									<DownloadIcon />
+									<span>Export</span>
+								</button>
+								<button
+									type="button"
+									className={`accent-btn split-toggle-btn ${exportMenuOpen ? "is-open" : ""}`}
+									onClick={() => setExportMenuOpen((prev) => !prev)}
+									disabled={disabled}
+									aria-haspopup="menu"
+									aria-expanded={exportMenuOpen}
+									aria-label="Export options"
+									title="Choose export format (video or audio only)"
+								>
+									<ChevronDownIcon width={14} height={14} />
+								</button>
+							</div>
+
+							{exportMenuOpen && (
+								<div
+									className="export-menu"
+									role="menu"
+									aria-label="Export format options"
+								>
+									<button
+										type="button"
+										className="export-menu-item"
+										role="menuitem"
+										onClick={() => {
+											setExportMenuOpen(false);
+											onExportVideo();
+										}}
+									>
+										<VideoIcon />
+										<div>
+											<span>Export 2x2 Video</span>
+											<small>
+												{exportDimensions.width}×{exportDimensions.height} grid
+												video + audio
+											</small>
+										</div>
+									</button>
+									<button
+										type="button"
+										className="export-menu-item"
+										role="menuitem"
+										onClick={() => {
+											setExportMenuOpen(false);
+											onExportAudio();
+										}}
+									>
+										<MusicIcon />
+										<div>
+											<span>Export Audio Only</span>
+											<small>Mixed stereo WAV with FX &amp; sync</small>
+										</div>
+									</button>
+								</div>
+							)}
+						</div>
+					)}
 					<button
 						type="button"
 						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
