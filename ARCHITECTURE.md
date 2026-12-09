@@ -41,26 +41,26 @@ flowchart LR
 
 ## Repository Map
 
-| Path                                                                                     | Responsibility                                                                                                                   |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                                                            |
-| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing                                             |
-| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config                                     |
-| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                                              |
-| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                                          |
-| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, `AudioBuffer` scheduling, and debounced settings storage           |
-| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand lockup, live metronome/overdub/sync strip, metronome popover, Info guide trigger, and Settings popover (with Stage Zoom)   |
-| [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)       | Accessible reference modal explaining metronome, overdub, vocal FX, and local-only storage                                       |
-| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                               |
-| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All        |
-| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                                                          |
-| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB/export constants                                 |
-| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/zoom/trim/offset clamping, settings sanitization, initial playhead, master duration, tap tempo, and time |
-| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraints, device listing, MIME selection, acoustic calibration, readiness gating, and drift sync               |
-| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Shared-clock lookahead Web Audio click scheduler with count-in pre-roll, phase re-anchoring, and tab-lag catch-up                |
-| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching                |
-| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 grid video renderer (`MediaRecorder`, configurable aspect/resolution/outlines) and offline stereo WAV mixer      |
-| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`, v2) read/write wrappers for `settings` (retiring legacy `tracks` store on upgrade)               |
+| Path                                                                                     | Responsibility                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [`index.html`](index.html)                                                               | Browser entry HTML loaded by Bun's bundler (`src/react-app/main.tsx`)                                                                 |
+| [`wrangler.json`](wrangler.json)                                                         | Cloudflare Workers config, static asset directory (`./dist/client`), and SPA routing                                                  |
+| [`bunfig.toml`](bunfig.toml)                                                             | Bun linter (`typeAware`, React hook rules, `button-has-type`) and tab-based formatter config                                          |
+| [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                                                   |
+| [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                                               |
+| [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, `AudioBuffer` scheduling, and debounced settings storage                |
+| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand lockup, live metronome strip, metronome popover (click, sync & tempo), Overdub toggle, Info guide trigger, and Settings popover |
+| [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)       | Accessible reference modal explaining metronome, overdub, vocal FX, and local-only storage                                            |
+| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                                    |
+| [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All             |
+| [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)               | Inline SVG icons shared across controls                                                                                               |
+| [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                               | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`) and SATB/export constants                                      |
+| [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                         | Pure timeline math: BPM/zoom/trim/offset clamping, settings sanitization, initial playhead, master duration, tap tempo, and time      |
+| [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                               | `getUserMedia` constraints, device listing, MIME selection, acoustic calibration, readiness gating, and drift sync                    |
+| [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                       | Shared-clock lookahead Web Audio click scheduler with count-in pre-roll, phase re-anchoring, and tab-lag catch-up                     |
+| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                           | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching                     |
+| [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                         | Client-side 2x2 grid video renderer (`MediaRecorder`, configurable aspect/resolution/outlines) and offline stereo WAV mixer           |
+| [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                           | IndexedDB (`acapella-fella-db`, v2) read/write wrappers for `settings` (retiring legacy `tracks` store on upgrade)                    |
 
 ---
 

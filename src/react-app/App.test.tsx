@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import App from "./App.tsx";
-import { HeaderBar } from "./components/HeaderBar.tsx";
+import {
+	HeaderBar,
+	MetronomePopover,
+	SettingsPopover,
+} from "./components/HeaderBar.tsx";
 import { InfoModal } from "./components/InfoModal.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import { DEFAULT_SETTINGS } from "./lib/types.ts";
@@ -19,23 +23,32 @@ describe("App smoke render", () => {
 		expect(html).toContain('aria-label="Export options"');
 		expect(html).toContain('aria-haspopup="menu"');
 		expect(html).toContain('aria-haspopup="dialog"');
+		expect(DEFAULT_SETTINGS.metronomeEnabled).toBe(true);
 		expect(html).toContain('aria-label="Info"');
 		expect(html).toContain('aria-label="Settings"');
-		expect(html).toContain("Metronome On");
+		expect(html).toContain("Metronome:");
+		expect(html).toContain("Open metronome controls");
 		expect(html).toContain("100");
 		expect(html).toContain("4/4");
 		expect(html).toContain("Overdub On");
-		expect(html).toContain("Metronome Sync On");
+		expect(html).not.toContain(">Metronome On<");
+		expect(html).not.toContain(">Metronome Off<");
+		expect(html).not.toContain("Metronome Sync On");
+		expect(html).not.toContain("Metronome Sync Off");
 		expect(html).not.toContain(">Controls<");
-		expect(html.indexOf("Metronome On")).toBeGreaterThan(
+		expect(html.indexOf("Metronome:")).toBeGreaterThan(
 			html.indexOf("Acapella Fella"),
 		);
-		expect(html.indexOf("Metronome Sync On")).toBeGreaterThan(
-			html.indexOf("Overdub On"),
+		expect(html.indexOf("Open metronome controls")).toBeGreaterThan(
+			html.indexOf("Metronome:"),
 		);
-		expect(html.indexOf("Metronome Sync On")).toBeLessThan(
-			html.indexOf("</header>"),
+		expect(html.indexOf("Overdub On")).toBeGreaterThan(
+			html.indexOf('class="header-actions"'),
 		);
+		expect(html.indexOf("Overdub On")).toBeLessThan(
+			html.indexOf('aria-label="Info"'),
+		);
+		expect(html.indexOf("Overdub On")).toBeLessThan(html.indexOf("</header>"));
 		expect(html).toContain("--grid-zoom:1");
 		expect(html).toContain("--tile-aspect:16 / 9");
 		expect(html).toContain('data-outline-mode="part"');
@@ -80,7 +93,8 @@ describe("App smoke render", () => {
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain("Local-Only Storage");
 		expect(html).toContain("IndexedDB");
-		expect(html).toContain('<details class="info-section">');
+		expect(html).toContain('<details class="info-section" open="">');
+		expect(html).not.toContain('<details class="info-section">');
 		expect(html).toContain('<ul class="info-list">');
 		expect(html).toContain('<li class="info-item">');
 		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
@@ -88,8 +102,8 @@ describe("App smoke render", () => {
 		);
 	});
 
-	test("HeaderBar shows Stop Click chip and Metronome Sync status in live strip", () => {
-		const html = renderToStaticMarkup(
+	test("HeaderBar shows Stop Click chip in live strip and MetronomePopover contains Metronome and Sync toggles", () => {
+		const headerHtml = renderToStaticMarkup(
 			<HeaderBar
 				settings={{
 					...DEFAULT_SETTINGS,
@@ -112,9 +126,91 @@ describe("App smoke render", () => {
 				onRefreshDevices={() => undefined}
 			/>,
 		);
-		expect(html).toContain("Stop Click");
-		expect(html).toContain("Metronome Sync Off");
-		expect(html).not.toContain("controls-trigger-btn");
+		expect(headerHtml).toContain("Stop Click");
+		expect(headerHtml).not.toContain("Metronome Sync Off");
+		expect(headerHtml).not.toContain(">Metronome On<");
+		expect(headerHtml).not.toContain("controls-trigger-btn");
+
+		const defaultPopoverHtml = renderToStaticMarkup(
+			<MetronomePopover
+				settings={DEFAULT_SETTINGS}
+				hasTracks={false}
+				practiceClickActive={false}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				onUpdateSettings={() => undefined}
+				onTapTempo={() => undefined}
+				onTogglePracticeClick={() => undefined}
+			/>,
+		);
+		expect(defaultPopoverHtml).toContain('class="metronome-popover"');
+		expect(defaultPopoverHtml).toContain("Metronome On");
+		expect(defaultPopoverHtml).toContain("Metronome Sync On");
+		expect(defaultPopoverHtml).toContain(
+			'<h3 class="popover-section-title">Tempo</h3>',
+		);
+		expect(defaultPopoverHtml).not.toContain("Tempo &amp; Click");
+		expect(defaultPopoverHtml).toContain(
+			'<h3 class="popover-section-title">Click</h3>',
+		);
+		expect(defaultPopoverHtml).toContain("Play Click During Playback?");
+		expect(defaultPopoverHtml.indexOf(">Test<")).toBeGreaterThan(
+			defaultPopoverHtml.indexOf('class="popover-section-header"'),
+		);
+		expect(defaultPopoverHtml.indexOf(">Test<")).toBeLessThan(
+			defaultPopoverHtml.indexOf("Metronome On"),
+		);
+		expect(
+			defaultPopoverHtml.indexOf('aria-label="Time signature"'),
+		).toBeLessThan(defaultPopoverHtml.indexOf('aria-label="Tempo BPM"'));
+		expect(
+			defaultPopoverHtml.indexOf("Play Click During Playback?"),
+		).toBeGreaterThan(
+			defaultPopoverHtml.indexOf(
+				'<h3 class="popover-section-title">Click</h3>',
+			),
+		);
+
+		const offPopoverHtml = renderToStaticMarkup(
+			<MetronomePopover
+				settings={{
+					...DEFAULT_SETTINGS,
+					metronomeEnabled: false,
+					metronomeSync: false,
+				}}
+				hasTracks={false}
+				practiceClickActive={false}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				onUpdateSettings={() => undefined}
+				onTapTempo={() => undefined}
+				onTogglePracticeClick={() => undefined}
+			/>,
+		);
+		expect(offPopoverHtml).toContain("Metronome Off");
+		expect(offPopoverHtml).toContain("Metronome Sync Off");
+
+		const settingsHtml = renderToStaticMarkup(
+			<SettingsPopover
+				settings={{
+					...DEFAULT_SETTINGS,
+					trackOutlineMode: "custom",
+				}}
+				onUpdateSettings={() => undefined}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				calibrationError={null}
+				onCalibrateSync={() => undefined}
+				cameras={[]}
+				microphones={[]}
+			/>,
+		);
+		expect(settingsHtml).toContain("Track Color");
+		expect(settingsHtml).not.toContain("Track Box Outline");
+		expect(settingsHtml).toContain('aria-label="Custom track color"');
 	});
 
 	test("TransportBar renders compact status pill and export reminder banner above Export when tracks exist", () => {

@@ -200,7 +200,8 @@ export function sanitizeSettings(
 				? clampBpm(src.bpm)
 				: fallback.bpm,
 		timeSignature: timeSig ?? fallback.timeSignature,
-		metronomeEnabled: pickBool(src.metronomeEnabled, fallback.metronomeEnabled),
+		// Metronome always starts on by default across loads; in-session toggles remain temporary.
+		metronomeEnabled: fallback.metronomeEnabled,
 		metronomeSync: pickBool(src.metronomeSync, fallback.metronomeSync),
 		metronomeDuringPlayback: pickBool(
 			src.metronomeDuringPlayback,

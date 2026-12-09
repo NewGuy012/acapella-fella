@@ -157,5 +157,8 @@ describe("timeline math", () => {
 			trackOutlineColor: "#aabbcc",
 		});
 		expect("legacyField" in sanitized).toBe(false);
+		expect(sanitizeSettings({ metronomeEnabled: false }).metronomeEnabled).toBe(
+			true,
+		);
 	});
 });

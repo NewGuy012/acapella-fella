@@ -27,7 +27,7 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Metronome On / Off",
 				description:
-					"Clicks during count-in and recording; beat LEDs still run when Off.",
+					"Default On. Toggles count-in and recording click in the metronome dropdown; beat LEDs still run when Off.",
 			},
 			{
 				label: "Tap",
@@ -40,14 +40,14 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 					"Plays a standalone click in the metronome dropdown to check BPM and time signature.",
 			},
 			{
-				label: "Play Click",
+				label: "Play Click During Playback?",
 				description:
 					"Adds the click to Play All and Solo playback (excluded from exports).",
 			},
 			{
 				label: "Metronome Sync On / Off",
 				description:
-					"Default On. Locks tempo once tracks exist and aligns overdubs to one audio clock.",
+					"Default On. Locks tempo once tracks exist and aligns overdubs to one audio clock (in the metronome dropdown).",
 			},
 			{
 				label: "Calibrate Sync",
@@ -169,7 +169,7 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 				</div>
 
 				{STUDIO_GUIDE_SECTIONS.map((section) => (
-					<details key={section.title} className="info-section">
+					<details key={section.title} className="info-section" open>
 						<summary className="info-section-summary">
 							<span className="info-section-title">{section.title}</span>
 							<ChevronDownIcon

@@ -85,12 +85,19 @@
 	min-width: 0;
 }
 
-.live-strip-group .ghost-btn {
+.header-top .ghost-btn {
 	white-space: nowrap;
 }
 
 .strip-label-short {
 	display: none;
+}
+
+.strip-group-label {
+	font-size: 0.76rem;
+	font-weight: 600;
+	color: var(--text-muted);
+	white-space: nowrap;
 }
 
 .tempo-chip-btn {
@@ -275,23 +282,6 @@
 .beat-led.is-count-in.is-lit {
 	background: var(--brand-coral);
 	box-shadow: 0 0 12px var(--brand-coral);
-}
-
-.checkbox-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	min-height: 28px;
-	padding: 0.2rem 0.44rem;
-	border-radius: 8px;
-	font-size: 0.76rem;
-	color: var(--text-muted);
-	cursor: pointer;
-	user-select: none;
-}
-
-.checkbox-chip input {
-	accent-color: var(--brand-cyan);
 }
 
 /* Shared Buttons */
@@ -549,6 +539,7 @@
 /* Popovers */
 .metronome-popover,
 .settings-popover {
+	width: 320px;
 	max-height: calc(100vh - 5rem);
 	max-height: calc(100dvh - 5rem);
 	max-width: calc(100vw - 1.5rem);
@@ -562,11 +553,7 @@
 .metronome-popover {
 	left: 0;
 	right: auto;
-	width: 304px;
-}
-
-.settings-popover {
-	width: 320px;
+	width: 344px;
 }
 
 .popover-section {
@@ -578,6 +565,13 @@
 .popover-section + .popover-section {
 	padding-top: 0.7rem;
 	border-top: 1px solid var(--border-subtle);
+}
+
+.popover-section-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
 }
 
 .popover-section-title {
@@ -594,6 +588,12 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.4rem;
+}
+
+.metronome-toggle-row .ghost-btn {
+	flex: 1;
+	justify-content: center;
+	white-space: nowrap;
 }
 
 .popover-hint {
@@ -930,20 +930,19 @@
 	flex-direction: column;
 	border-radius: 16px;
 	background: var(--surface);
-	border: 1px solid var(--border-subtle);
+	border: 1px solid color-mix(in srgb, var(--slot-accent) 65%, transparent);
 	overflow: hidden;
 	transition:
 		border-color 180ms ease,
 		box-shadow 180ms ease;
 }
 
-.track-tile.has-track {
-	border-color: color-mix(in srgb, var(--slot-accent) 45%, transparent);
+.track-tile:is(.has-track, .is-playing, .is-capturing) {
+	border-color: var(--slot-accent);
 }
 
 .track-tile.is-playing,
 .track-tile.is-capturing {
-	border-color: var(--slot-accent);
 	box-shadow: 0 0 26px var(--slot-glow);
 }
 
@@ -954,22 +953,21 @@
 		var(--tile-outline, var(--part-accent)) 35%,
 		transparent
 	);
-	border-color: color-mix(in srgb, var(--slot-accent) 65%, transparent);
 }
 
-.video-grid[data-outline-mode="custom"]
-	.track-tile:is(.has-track, .is-playing, .is-capturing) {
-	border-color: var(--slot-accent);
-}
-
-.video-grid[data-outline-mode="none"] .track-tile,
-.video-grid[data-outline-mode="none"] .track-tile.has-track {
+.video-grid[data-outline-mode="none"] .track-tile {
+	--slot-accent: var(--text-muted);
+	--slot-glow: transparent;
 	border-color: var(--border-subtle);
 }
 
 .video-grid[data-outline-mode="none"] .track-tile.is-playing,
 .video-grid[data-outline-mode="none"] .track-tile.is-capturing {
 	border-color: var(--border-strong);
+	box-shadow: none;
+}
+
+.video-grid[data-outline-mode="none"] .slot-dot {
 	box-shadow: none;
 }
 
@@ -1708,15 +1706,19 @@
 		gap: 0.22rem;
 	}
 
-	.live-strip-group .ghost-btn.compact {
+	.header-top .ghost-btn.compact {
 		padding: 0.2rem 0.38rem;
 		font-size: 0.72rem;
 		gap: 0.24rem;
 	}
 
+	.strip-group-label,
+	.tempo-chip-btn {
+		font-size: 0.72rem;
+	}
+
 	.tempo-chip-btn {
 		padding: 0.2rem 0.38rem;
-		font-size: 0.72rem;
 		gap: 0.24rem;
 	}
 
