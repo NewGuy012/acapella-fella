@@ -54,8 +54,17 @@ describe("App smoke render", () => {
 		expect(html).toContain('data-outline-mode="part"');
 		expect(html).toContain("--part-accent:#22d3ee");
 		expect(html).toContain('class="stage-zoom"');
-		expect(html).toContain("Stage Zoom");
-		expect(html).toContain('aria-label="Grid zoom percentage"');
+		expect(html).not.toContain("Stage Zoom");
+		expect(html).not.toContain("zoom-slider");
+		expect(html).toContain('aria-label="Zoom out grid"');
+		expect(html).toContain('aria-label="Grid zoom 100%"');
+		expect(html).toContain('aria-label="Zoom in grid"');
+		expect(html.indexOf('aria-label="Grid zoom 100%"')).toBeGreaterThan(
+			html.indexOf('aria-label="Zoom out grid"'),
+		);
+		expect(html.indexOf('aria-label="Zoom in grid"')).toBeGreaterThan(
+			html.indexOf('aria-label="Grid zoom 100%"'),
+		);
 		expect(html.indexOf('class="stage-zoom"')).toBeGreaterThan(
 			html.indexOf("Record Bass"),
 		);
@@ -248,8 +257,34 @@ describe("App smoke render", () => {
 		expect(settingsHtml).not.toContain("Stage Zoom");
 		expect(settingsHtml).not.toContain("zoom-control");
 		expect(settingsHtml).toContain("Audio Sync");
-		expect(settingsHtml).toContain("Auto: Device");
+		expect(settingsHtml).not.toContain("Auto: Device");
+		expect(settingsHtml).toContain("Calibrate Sync");
+		expect(settingsHtml.indexOf("Calibrate Sync")).toBeGreaterThan(
+			settingsHtml.indexOf("Audio Sync"),
+		);
+		expect(settingsHtml.indexOf("Calibrate Sync")).toBeLessThan(
+			settingsHtml.indexOf("Plays 4 quick clicks"),
+		);
 		expect(settingsHtml).toContain('aria-label="Custom track color"');
+
+		const calibratedSettingsHtml = renderToStaticMarkup(
+			<SettingsPopover
+				settings={{
+					...DEFAULT_SETTINGS,
+					recordingLatencyMs: 90,
+				}}
+				onUpdateSettings={() => undefined}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				calibrationError={null}
+				onCalibrateSync={() => undefined}
+				cameras={[]}
+				microphones={[]}
+			/>,
+		);
+		expect(calibratedSettingsHtml).toContain("Calibrated: 90ms");
+		expect(calibratedSettingsHtml).toContain("Reset");
 	});
 
 	test("TransportBar renders compact status pill and export reminder banner above Export when tracks exist", () => {

@@ -463,15 +463,8 @@ export function SettingsPopover({
 				<h3 className="popover-section-title">Latency Calibration</h3>
 
 				<div className="popover-calibration">
-					<div className="popover-calibration-header">
+					<div className="popover-calibration-row">
 						<span>Audio Sync</span>
-						<strong>
-							{settings.recordingLatencyMs > 0
-								? `Calibrated: ${settings.recordingLatencyMs}ms`
-								: "Auto: Device"}
-						</strong>
-					</div>
-					<div className="popover-calibration-actions">
 						<button
 							type="button"
 							className="ghost-btn compact"
@@ -480,7 +473,10 @@ export function SettingsPopover({
 						>
 							{isCalibrating ? "Listening..." : "Calibrate Sync"}
 						</button>
-						{settings.recordingLatencyMs > 0 && (
+					</div>
+					{settings.recordingLatencyMs > 0 && (
+						<div className="popover-calibration-row">
+							<strong>Calibrated: {settings.recordingLatencyMs}ms</strong>
 							<button
 								type="button"
 								className="ghost-btn compact"
@@ -489,8 +485,8 @@ export function SettingsPopover({
 							>
 								Reset
 							</button>
-						)}
-					</div>
+						</div>
+					)}
 					<small>
 						Plays 4 quick clicks to measure speaker, mic, or Bluetooth delay for
 						future recordings.

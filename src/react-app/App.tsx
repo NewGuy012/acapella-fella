@@ -8,7 +8,6 @@ import {
 } from "react";
 import "./App.css";
 import { HeaderBar } from "./components/HeaderBar.tsx";
-import { ZoomIcon } from "./components/Icons.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
@@ -2145,8 +2144,6 @@ function App() {
 
 				<div className="stage-zoom">
 					<div className="zoom-control" role="group" aria-label="Grid zoom">
-						<ZoomIcon className="zoom-icon" width={14} height={14} />
-						<span className="zoom-label">Stage Zoom</span>
 						<button
 							type="button"
 							className="icon-step-btn"
@@ -2156,32 +2153,6 @@ function App() {
 							title="Zoom out grid"
 						>
 							-
-						</button>
-						<input
-							type="range"
-							className="zoom-slider"
-							min={MIN_GRID_ZOOM}
-							max={MAX_GRID_ZOOM}
-							step={0.05}
-							value={settings.gridZoom}
-							aria-label="Grid zoom percentage"
-							aria-valuetext={`${zoomPercent}%`}
-							title="Adjust 2x2 grid size to fit your screen"
-							onChange={(event) =>
-								handleUpdateSettings({
-									gridZoom: clampGridZoom(Number(event.target.value)),
-								})
-							}
-						/>
-						<button
-							type="button"
-							className="icon-step-btn"
-							onClick={() => stepZoom(0.1)}
-							disabled={settings.gridZoom >= MAX_GRID_ZOOM}
-							aria-label="Zoom in grid"
-							title="Zoom in grid"
-						>
-							+
 						</button>
 						<button
 							type="button"
@@ -2201,6 +2172,16 @@ function App() {
 							}
 						>
 							{zoomPercent}%
+						</button>
+						<button
+							type="button"
+							className="icon-step-btn"
+							onClick={() => stepZoom(0.1)}
+							disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+							aria-label="Zoom in grid"
+							title="Zoom in grid"
+						>
+							+
 						</button>
 					</div>
 				</div>
