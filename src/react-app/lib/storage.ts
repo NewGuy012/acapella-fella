@@ -1,8 +1,8 @@
 import type { StudioSettings } from "./types.ts";
 
 const DB_NAME = "acapella-fella-db";
-const DB_VERSION = 1;
-const TRACKS_STORE = "tracks";
+const DB_VERSION = 2;
+const LEGACY_TRACKS_STORE = "tracks";
 const SETTINGS_STORE = "settings";
 const SETTINGS_KEY = "studio";
 
@@ -16,8 +16,8 @@ function openDb(): Promise<IDBDatabase> {
 
 		request.onupgradeneeded = () => {
 			const db = request.result;
-			if (!db.objectStoreNames.contains(TRACKS_STORE)) {
-				db.createObjectStore(TRACKS_STORE, { keyPath: "id" });
+			if (db.objectStoreNames.contains(LEGACY_TRACKS_STORE)) {
+				db.deleteObjectStore(LEGACY_TRACKS_STORE);
 			}
 			if (!db.objectStoreNames.contains(SETTINGS_STORE)) {
 				db.createObjectStore(SETTINGS_STORE);
@@ -39,16 +39,16 @@ async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
 	}
 }
 
-function runWrite<T>(
-	storeName: string,
-	operation: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<void> {
+function runStoreTx<T>(
+	mode: IDBTransactionMode,
+	run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
 	return withDb(
 		(db) =>
 			new Promise((resolve, reject) => {
-				const tx = db.transaction(storeName, "readwrite");
-				operation(tx.objectStore(storeName));
-				tx.oncomplete = () => resolve();
+				const tx = db.transaction(SETTINGS_STORE, mode);
+				const req = run(tx.objectStore(SETTINGS_STORE));
+				tx.oncomplete = () => resolve(req.result);
 				tx.onerror = () =>
 					reject(tx.error ?? new Error("IndexedDB transaction failed"));
 				tx.onabort = () =>
@@ -58,30 +58,18 @@ function runWrite<T>(
 }
 
 /** Loads persisted studio settings from IndexedDB. */
-export function loadSettings(): Promise<Partial<StudioSettings>> {
-	return withDb(
-		(db) =>
-			new Promise((resolve, reject) => {
-				const tx = db.transaction(SETTINGS_STORE, "readonly");
-				const settingsReq = tx
-					.objectStore(SETTINGS_STORE)
-					.get(SETTINGS_KEY) as IDBRequest<Partial<StudioSettings> | undefined>;
-
-				tx.oncomplete = () => resolve(settingsReq.result ?? {});
-				tx.onerror = () =>
-					reject(tx.error ?? new Error("IndexedDB transaction failed"));
-				tx.onabort = () =>
-					reject(tx.error ?? new Error("IndexedDB transaction aborted"));
-			}),
+export async function loadSettings(): Promise<Partial<StudioSettings>> {
+	const result = await runStoreTx(
+		"readonly",
+		(store) =>
+			store.get(SETTINGS_KEY) as IDBRequest<
+				Partial<StudioSettings> | undefined
+			>,
 	);
-}
-
-/** Clears all recorded tracks from IndexedDB while keeping user settings. */
-export function clearTracks(): Promise<void> {
-	return runWrite(TRACKS_STORE, (store) => store.clear());
+	return result ?? {};
 }
 
 /** Persists studio settings in IndexedDB. */
-export function saveSettings(settings: StudioSettings): Promise<void> {
-	return runWrite(SETTINGS_STORE, (store) => store.put(settings, SETTINGS_KEY));
+export async function saveSettings(settings: StudioSettings): Promise<void> {
+	await runStoreTx("readwrite", (store) => store.put(settings, SETTINGS_KEY));
 }

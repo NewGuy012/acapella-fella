@@ -1,9 +1,14 @@
-import { createTrackFxChain, type TrackFxNodeGraph } from "./effects.ts";
+import {
+	clampUnit,
+	createTrackFxChain,
+	type TrackFxNodeGraph,
+} from "./effects.ts";
 import {
 	extensionForMimeType,
 	type PlaybackVideoTarget,
 	pickRecorderMimeType,
 	seekVideoSafely,
+	stopMediaStream,
 	syncVideoPlayback,
 	waitForPlaybackReady,
 } from "./media.ts";
@@ -33,7 +38,6 @@ interface TrackAudioWindow {
 }
 
 interface ExportChannel {
-	slot: SlotIndex;
 	track: TrackItem;
 	video: HTMLVideoElement;
 	fx: TrackFxNodeGraph;
@@ -463,7 +467,9 @@ function paintExportGrid(
 					if (channel.video.playbackRate !== 1) channel.video.playbackRate = 1;
 				}
 				if (!channel.bufferSource) {
-					const targetGain = channel.track.muted ? 0 : channel.track.volume;
+					const targetGain = channel.track.muted
+						? 0
+						: clampUnit(channel.track.volume, 1);
 					channel.fx.setLevel(targetGain, 0.01);
 				}
 				drawCoverVideo(
@@ -631,7 +637,6 @@ export async function exportGridVideo(
 				}
 
 				const channel: ExportChannel = {
-					slot: track.id,
 					track,
 					video,
 					fx,
@@ -845,7 +850,7 @@ export async function exportGridVideo(
 				if (!window) continue;
 				const targetGain = channel.track.muted
 					? 0
-					: Math.min(1, Math.max(0, channel.track.volume));
+					: clampUnit(channel.track.volume, 1);
 				const startAt = exportStartAudioTime + window.when;
 				channel.fx.setLevel(targetGain, 0, startAt);
 				channel.fx.setLevel(0, 0.015, startAt + window.duration);
@@ -916,12 +921,8 @@ export async function exportGridVideo(
 	} finally {
 		options.signal?.removeEventListener("abort", onExternalAbort);
 		document.removeEventListener("visibilitychange", onPrepVisibilityChange);
-		for (const track of canvasStream?.getTracks() ?? []) {
-			track.stop();
-		}
-		for (const track of audioDest?.stream.getTracks() ?? []) {
-			track.stop();
-		}
+		stopMediaStream(canvasStream);
+		stopMediaStream(audioDest?.stream);
 		for (const channel of channels.values()) {
 			channel.fx.dispose();
 			disposeExportVideo(channel.video);
@@ -981,7 +982,7 @@ export async function exportGridAudio(
 		if (window) {
 			const source = offlineCtx.createBufferSource();
 			source.buffer = decoded;
-			const targetGain = Math.min(1, Math.max(0, track.volume));
+			const targetGain = clampUnit(track.volume, 1);
 			const fx = createTrackFxChain(
 				offlineCtx,
 				source,

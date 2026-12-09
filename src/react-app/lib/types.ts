@@ -104,7 +104,7 @@ export const TRACK_OUTLINE_MODES: readonly {
 	{ value: "none", label: "None" },
 ];
 
-export const DEFAULT_TRACK_OUTLINE_COLOR = "#22d3ee";
+const DEFAULT_TRACK_OUTLINE_COLOR = "#22d3ee";
 
 const RESOLUTION_SHORT_SIDE: Record<VideoResolution, number> = {
 	"480p": 480,

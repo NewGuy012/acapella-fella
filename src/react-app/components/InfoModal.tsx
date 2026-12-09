@@ -93,7 +93,7 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 	},
 ];
 
-export interface InfoModalProps {
+interface InfoModalProps {
 	open: boolean;
 	onClose: () => void;
 	returnFocusRef?: RefObject<HTMLButtonElement | null>;

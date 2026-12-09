@@ -28,7 +28,7 @@ import {
 } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
 
-export interface HeaderBarProps {
+interface HeaderBarProps {
 	settings: StudioSettings;
 	onUpdateSettings: (patch: Partial<StudioSettings>) => void;
 	onTapTempo: () => void;

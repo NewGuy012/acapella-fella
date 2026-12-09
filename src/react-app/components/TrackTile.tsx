@@ -36,7 +36,7 @@ import {
 	VolumeIcon,
 } from "./Icons.tsx";
 
-export interface TrackTileProps {
+interface TrackTileProps {
 	slot: SlotIndex;
 	track: TrackItem | null;
 	recordingPhase: "idle" | "preparing" | "count-in" | "recording";

@@ -428,9 +428,15 @@ export async function runSyncCalibration(options: {
 		}
 		return latencyMs;
 	} finally {
-		for (const track of stream.getTracks()) {
-			track.stop();
-		}
+		stopMediaStream(stream);
+	}
+}
+
+/** Stops all tracks on a MediaStream when present. */
+export function stopMediaStream(stream: MediaStream | null | undefined): void {
+	if (!stream) return;
+	for (const track of stream.getTracks()) {
+		track.stop();
 	}
 }
 

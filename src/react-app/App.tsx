@@ -14,6 +14,7 @@ import {
 	type BoundMediaSource,
 	type BoundSlotFx,
 	clampEffects,
+	clampUnit,
 	createTrackFxChain,
 	DEFAULT_EFFECTS,
 	syncMediaElementFx,
@@ -39,11 +40,12 @@ import {
 	resolveBlobDuration,
 	runSyncCalibration,
 	seekVideoSafely,
+	stopMediaStream,
 	syncVideoPlayback,
 	waitForPlaybackReady,
 } from "./lib/media.ts";
 import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
-import { clearTracks, loadSettings, saveSettings } from "./lib/storage.ts";
+import { loadSettings, saveSettings } from "./lib/storage.ts";
 import {
 	calculateTapTempoBpm,
 	clampRecordingLatencyMs,
@@ -113,15 +115,17 @@ function revokeTrackUrls(slots: readonly (TrackItem | null)[]): void {
 	}
 }
 
-function stopMediaStream(stream: MediaStream | null): void {
-	if (!stream) return;
-	for (const mediaTrack of stream.getTracks()) {
-		mediaTrack.stop();
+function seekVideoToInitialTime(
+	video: HTMLVideoElement,
+	track: TrackItem,
+): void {
+	const initialLocal = getInitialTrackTime(track);
+	if (
+		Number.isFinite(initialLocal) &&
+		Math.abs(video.currentTime - initialLocal) > 0.02
+	) {
+		video.currentTime = initialLocal;
 	}
-}
-
-function clampVolume(volume: number): number {
-	return Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
 }
 
 function disposeBufferPlayback(active: ActiveBufferPlayback): void {
@@ -256,15 +260,7 @@ function App() {
 
 			if (track && prevUrl !== nextUrl) {
 				const video = videoRefs.current.get(slot);
-				if (video) {
-					const initialLocal = getInitialTrackTime(track);
-					if (
-						Number.isFinite(initialLocal) &&
-						Math.abs(video.currentTime - initialLocal) > 0.02
-					) {
-						video.currentTime = initialLocal;
-					}
-				}
+				if (video) seekVideoToInitialTime(video, track);
 			}
 		}
 	}, [tracks]);
@@ -384,7 +380,7 @@ function App() {
 
 			const source = audioCtx.createBufferSource();
 			source.buffer = buffer;
-			const targetLevel = track.muted ? 0 : clampVolume(track.volume);
+			const targetLevel = track.muted ? 0 : clampUnit(track.volume, 1);
 			const startAt = anchorAudioTime + startMasterSec + window.when;
 			const endAt = startAt + window.duration;
 			const fx = createTrackFxChain(
@@ -412,10 +408,9 @@ function App() {
 		[stopSlotBufferPlayback],
 	);
 
-	// Clear any legacy cached tracks on browser refresh and hydrate studio settings from IndexedDB.
+	// Hydrate studio settings from IndexedDB (recorded clips stay in memory only).
 	useEffect(() => {
 		let cancelled = false;
-		void clearTracks().catch(() => undefined);
 		void loadSettings()
 			.then((savedSettings) => {
 				if (cancelled) return;
@@ -509,14 +504,16 @@ function App() {
 				activeBuffer.fx.updateEffects(track.effects);
 				const activeCtx = playbackAudioCtxRef.current;
 				if (!activeCtx || activeCtx.currentTime < activeBuffer.endAt) {
-					activeBuffer.fx.setLevel(track.muted ? 0 : clampVolume(track.volume));
+					activeBuffer.fx.setLevel(
+						track.muted ? 0 : clampUnit(track.volume, 1),
+					);
 				}
 				if (video) {
 					video.muted = true;
 				}
 			} else if (slotFx) {
 				slotFx.fx.updateEffects(track.effects);
-				slotFx.fx.setLevel(track.muted ? 0 : track.volume);
+				slotFx.fx.setLevel(track.muted ? 0 : clampUnit(track.volume, 1));
 				if (video) {
 					video.volume = 1;
 					video.muted = false;
@@ -526,7 +523,7 @@ function App() {
 				if (isDecoded) {
 					video.muted = true;
 				} else {
-					video.volume = track.volume;
+					video.volume = clampUnit(track.volume, 1);
 					video.muted = track.muted;
 				}
 			}
@@ -1354,13 +1351,7 @@ function App() {
 				element.muted = true;
 				const track = tracksRef.current[slot];
 				if (track && element.getAttribute("src") === track.url) {
-					const initialLocal = getInitialTrackTime(track);
-					if (
-						Number.isFinite(initialLocal) &&
-						Math.abs(element.currentTime - initialLocal) > 0.02
-					) {
-						element.currentTime = initialLocal;
-					}
+					seekVideoToInitialTime(element, track);
 				}
 			} else {
 				videoRefs.current.delete(slot);
@@ -1909,7 +1900,7 @@ function App() {
 				...patch,
 				volume:
 					patch.volume !== undefined
-						? clampVolume(patch.volume)
+						? clampUnit(patch.volume, 1)
 						: existing.volume,
 				effects: patch.effects ? clampEffects(patch.effects) : existing.effects,
 			};
@@ -1995,16 +1986,6 @@ function App() {
 				});
 		},
 		[isStudioBusy, recordedTracks.length, stopAllTransport],
-	);
-
-	const handleExportVideo = useCallback(
-		() => startExport("video"),
-		[startExport],
-	);
-
-	const handleExportAudio = useCallback(
-		() => startExport("audio"),
-		[startExport],
 	);
 
 	const handleCancelExport = useCallback(() => {
@@ -2156,8 +2137,7 @@ function App() {
 					handleUpdateSettings({ loopPlayback: !settings.loopPlayback })
 				}
 				onClearAll={handleClearAll}
-				onExportVideo={handleExportVideo}
-				onExportAudio={handleExportAudio}
+				onExport={startExport}
 				onCancelExport={handleCancelExport}
 				onDismissError={() => setErrorMessage(null)}
 			/>

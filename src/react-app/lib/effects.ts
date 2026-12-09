@@ -89,14 +89,8 @@ const VALID_TONES = new Set<VocalTonePreset>(
 
 /** Normalizes and clamps partial track effects to valid studio bounds. */
 export function clampEffects(raw?: Partial<TrackEffects> | null): TrackEffects {
-	const reverb =
-		typeof raw?.reverb === "number" && Number.isFinite(raw.reverb)
-			? Math.min(1, Math.max(0, raw.reverb))
-			: DEFAULT_EFFECTS.reverb;
-	const echo =
-		typeof raw?.echo === "number" && Number.isFinite(raw.echo)
-			? Math.min(1, Math.max(0, raw.echo))
-			: DEFAULT_EFFECTS.echo;
+	const reverb = clampUnit(raw?.reverb, DEFAULT_EFFECTS.reverb);
+	const echo = clampUnit(raw?.echo, DEFAULT_EFFECTS.echo);
 	const echoTimeMs =
 		typeof raw?.echoTimeMs === "number" && Number.isFinite(raw.echoTimeMs)
 			? Math.round(Math.min(MAX_ECHO_MS, Math.max(MIN_ECHO_MS, raw.echoTimeMs)))
@@ -167,8 +161,11 @@ export interface BoundSlotFx {
 	fx: TrackFxNodeGraph;
 }
 
-function clampUnit(value: number, fallback: number): number {
-	return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+/** Clamps a numeric value to [0, 1], returning fallback when non-finite or non-numeric. */
+export function clampUnit(value: unknown, fallback: number): number {
+	return typeof value === "number" && Number.isFinite(value)
+		? Math.min(1, Math.max(0, value))
+		: fallback;
 }
 
 /** Binds or detaches a media element's Web Audio FX chain while never creating duplicate MediaElementAudioSourceNodes. */

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ExportKind } from "../lib/exporter.ts";
 import { formatTime } from "../lib/timeline.ts";
 import {
 	ChevronDownIcon,
@@ -12,7 +13,7 @@ import {
 	VideoIcon,
 } from "./Icons.tsx";
 
-export interface TransportBarProps {
+interface TransportBarProps {
 	recordedCount: number;
 	isPlayingAll: boolean;
 	isBusy: boolean;
@@ -28,8 +29,7 @@ export interface TransportBarProps {
 	onSeek: (timeSec: number) => void;
 	onToggleLoop: () => void;
 	onClearAll: () => void;
-	onExportVideo: () => void;
-	onExportAudio: () => void;
+	onExport: (kind: ExportKind) => void;
 	onCancelExport: () => void;
 	onDismissError: () => void;
 }
@@ -51,8 +51,7 @@ export function TransportBar({
 	onSeek,
 	onToggleLoop,
 	onClearAll,
-	onExportVideo,
-	onExportAudio,
+	onExport,
 	onCancelExport,
 	onDismissError,
 }: TransportBarProps) {
@@ -194,7 +193,7 @@ export function TransportBar({
 									className="accent-btn split-main-btn"
 									onClick={() => {
 										setExportMenuOpen(false);
-										onExportVideo();
+										onExport("video");
 									}}
 									disabled={disabled}
 									title="Export 2x2 grid video with volume, mute, vocal FX, trims, and sync offsets"
@@ -228,7 +227,7 @@ export function TransportBar({
 										role="menuitem"
 										onClick={() => {
 											setExportMenuOpen(false);
-											onExportVideo();
+											onExport("video");
 										}}
 									>
 										<VideoIcon />
@@ -246,7 +245,7 @@ export function TransportBar({
 										role="menuitem"
 										onClick={() => {
 											setExportMenuOpen(false);
-											onExportAudio();
+											onExport("audio");
 										}}
 									>
 										<MusicIcon />
