@@ -124,14 +124,6 @@
 	font-size: 0.68rem;
 }
 
-.controls-chevron {
-	transition: transform 150ms ease;
-}
-
-.controls-chevron.is-open {
-	transform: rotate(180deg);
-}
-
 .bpm-control,
 .zoom-control {
 	display: inline-flex;
@@ -423,7 +415,7 @@
 	transform: rotate(180deg);
 }
 
-.controls-popover,
+.metronome-popover,
 .settings-popover,
 .export-menu {
 	position: absolute;
@@ -435,7 +427,7 @@
 	flex-direction: column;
 }
 
-.controls-popover,
+.metronome-popover,
 .settings-popover {
 	top: calc(100% + 0.5rem);
 }
@@ -489,6 +481,65 @@
 	line-height: 1.25;
 }
 
+.export-reminder-banner {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 0.6rem);
+	transform: translateX(-50%);
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.34rem 0.48rem 0.34rem 0.68rem;
+	border-radius: 10px;
+	background-color: color-mix(in srgb, var(--brand-amber) 14%, rgb(19, 24, 46));
+	border: 1px solid rgba(251, 191, 36, 0.48);
+	box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+	color: #fde68a;
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+	max-width: calc(100vw - 1.5rem);
+	z-index: 40;
+	animation: export-reminder-in 180ms ease-out;
+}
+
+.export-reminder-banner::after {
+	content: "";
+	position: absolute;
+	top: 100%;
+	left: 50%;
+	width: 8px;
+	height: 8px;
+	margin-left: -4px;
+	margin-top: -4px;
+	background-color: inherit;
+	border-right: 1px solid rgba(251, 191, 36, 0.48);
+	border-bottom: 1px solid rgba(251, 191, 36, 0.48);
+	transform: rotate(45deg);
+}
+
+.export-reminder-banner .banner-close {
+	font-size: 1rem;
+	padding: 0 0.16rem;
+	opacity: 0.8;
+}
+
+.export-reminder-banner .banner-close:hover {
+	opacity: 1;
+}
+
+@keyframes export-reminder-in {
+	from {
+		opacity: 0;
+		margin-bottom: -4px;
+	}
+	to {
+		opacity: 1;
+		margin-bottom: 0;
+	}
+}
+
 .danger-btn {
 	background: rgba(244, 63, 94, 0.22);
 	border-color: rgba(244, 63, 94, 0.65);
@@ -496,10 +547,11 @@
 }
 
 /* Popovers */
-.controls-popover,
+.metronome-popover,
 .settings-popover {
 	max-height: calc(100vh - 5rem);
 	max-height: calc(100dvh - 5rem);
+	max-width: calc(100vw - 1.5rem);
 	overflow-y: auto;
 	padding: 0.85rem;
 	border-radius: 14px;
@@ -507,7 +559,9 @@
 	z-index: 40;
 }
 
-.controls-popover {
+.metronome-popover {
+	left: 0;
+	right: auto;
 	width: 304px;
 }
 
@@ -540,10 +594,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.4rem;
-}
-
-.controls-sync-btn {
-	align-self: flex-start;
 }
 
 .popover-hint {
@@ -589,7 +639,8 @@
 	border-radius: 5px;
 }
 
-.popover-field label {
+.popover-field label,
+.popover-field-label {
 	font-size: 0.74rem;
 	font-weight: 600;
 	color: var(--text-muted);
@@ -1420,7 +1471,7 @@
 
 .timeline-scrubber {
 	flex: 1;
-	min-width: 120px;
+	min-width: 170px;
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
@@ -1428,6 +1479,7 @@
 
 .master-range {
 	flex: 1;
+	min-width: 0;
 	accent-color: var(--brand-cyan);
 }
 
@@ -1480,7 +1532,7 @@
 		flex: 1 0 100%;
 	}
 
-	.controls-popover,
+	.metronome-popover,
 	.settings-popover {
 		max-height: calc(100vh - 6.75rem);
 		max-height: calc(100dvh - 6.75rem);
@@ -1488,6 +1540,26 @@
 
 	.video-grid {
 		--stage-viewport-offset: 286px;
+	}
+
+	.split-btn-anchor {
+		position: static;
+	}
+
+	.export-menu {
+		right: 0.75rem;
+		bottom: calc(100% + 0.35rem);
+	}
+
+	.export-reminder-banner {
+		left: auto;
+		right: 0.75rem;
+		bottom: calc(100% + 0.45rem);
+		transform: none;
+	}
+
+	.export-reminder-banner::after {
+		display: none;
 	}
 }
 
@@ -1590,12 +1662,11 @@
 		position: relative;
 	}
 
-	.popover-anchor,
-	.split-btn-anchor {
+	.popover-anchor {
 		position: static;
 	}
 
-	.controls-popover,
+	.metronome-popover,
 	.settings-popover {
 		left: 0.75rem;
 		right: 0.75rem;

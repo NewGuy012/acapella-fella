@@ -49,7 +49,7 @@ flowchart LR
 | [`tsconfig.json`](tsconfig.json)                                                         | Root project references separating browser app, worker, and test TypeScript configs                                              |
 | [`src/worker/index.ts`](src/worker/index.ts)                                             | Native `ExportedHandler<Env>` serving `GET /api/health`                                                                          |
 | [`src/react-app/App.tsx`](src/react-app/App.tsx)                                         | Studio state coordinator: capture lifecycle, transport loops, `AudioBuffer` scheduling, and debounced settings storage           |
-| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand lockup, live metronome/overdub strip, Controls popover, Info guide trigger, and Settings popover                           |
+| [`src/react-app/components/HeaderBar.tsx`](src/react-app/components/HeaderBar.tsx)       | Brand lockup, live metronome/overdub/sync strip, metronome popover, Info guide trigger, and Settings popover (with Stage Zoom)   |
 | [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)       | Accessible reference modal explaining metronome, overdub, vocal FX, and local-only storage                                       |
 | [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)       | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                               |
 | [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx) | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All        |
@@ -134,7 +134,7 @@ flowchart LR
 
 ### 4. In-Memory Clips & Local Settings (`storage.ts`)
 
-- **In-memory recordings:** Recorded `TrackItem` blobs and object URLs live strictly in React state (`App.tsx`) and reset on page refresh (guarded by a `beforeunload` prompt and transport status reminder while clips or active capture/export exist); object URLs are revoked when tracks are replaced, deleted, cleared, or unmounted.
+- **In-memory recordings:** Recorded `TrackItem` blobs and object URLs live strictly in React state (`App.tsx`) and reset on page refresh (guarded by a `beforeunload` prompt and an auto-dismissing export reminder banner above Export when tracks are recorded); object URLs are revoked when tracks are replaced, deleted, cleared, or unmounted.
 - **IndexedDB settings (`acapella-fella-db`, version 2):** Persists `StudioSettings` under key `"studio"` in the `settings` object store (`150ms` debounced writes after hydration, sanitized via `sanitizeSettings`), and deletes the legacy `tracks` object store on upgrade from v1.
 
 ---

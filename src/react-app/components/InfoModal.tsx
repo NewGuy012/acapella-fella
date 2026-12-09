@@ -32,12 +32,12 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Tap",
 				description:
-					"Sets BPM in Controls by averaging consecutive taps (gaps over 2s reset).",
+					"Sets BPM in the metronome dropdown by averaging consecutive taps (gaps over 2s reset).",
 			},
 			{
 				label: "Test / Stop Click",
 				description:
-					"Plays a standalone click in Controls to check BPM and time signature.",
+					"Plays a standalone click in the metronome dropdown to check BPM and time signature.",
 			},
 			{
 				label: "Play Click",

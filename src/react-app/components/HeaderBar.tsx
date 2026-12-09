@@ -18,14 +18,7 @@ import {
 	type VideoAspectRatio,
 	type VideoResolution,
 } from "../lib/types.ts";
-import {
-	ChevronDownIcon,
-	InfoIcon,
-	MetronomeIcon,
-	SettingsIcon,
-	SlidersIcon,
-	ZoomIcon,
-} from "./Icons.tsx";
+import { InfoIcon, MetronomeIcon, SettingsIcon, ZoomIcon } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
 
 interface HeaderBarProps {
@@ -46,7 +39,7 @@ interface HeaderBarProps {
 	onRefreshDevices: () => void;
 }
 
-type HeaderPanel = "none" | "controls" | "settings" | "info";
+type HeaderPanel = "none" | "metronome" | "settings" | "info";
 
 /** Sticky studio header bar with brand lockup, left-aligned live controls strip, and studio actions. */
 export function HeaderBar({
@@ -68,12 +61,11 @@ export function HeaderBar({
 }: HeaderBarProps) {
 	const [openPanel, setOpenPanel] = useState<HeaderPanel>("none");
 	const [bpmDraft, setBpmDraft] = useState<string | null>(null);
-	const controlsRef = useRef<HTMLDivElement>(null);
-	const tempoChipRef = useRef<HTMLButtonElement>(null);
+	const metronomeRef = useRef<HTMLDivElement>(null);
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const infoBtnRef = useRef<HTMLButtonElement>(null);
 
-	const controlsOpen = openPanel === "controls";
+	const metronomeOpen = openPanel === "metronome";
 	const settingsOpen = openPanel === "settings";
 	const infoOpen = openPanel === "info";
 
@@ -83,19 +75,14 @@ export function HeaderBar({
 	}, []);
 
 	useEffect(() => {
-		if (!settingsOpen && !controlsOpen) return;
+		if (!settingsOpen && !metronomeOpen) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") closePanel();
 		};
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
-			const isInsideActive = settingsOpen
-				? Boolean(popoverRef.current?.contains(target))
-				: Boolean(
-						controlsRef.current?.contains(target) ||
-						tempoChipRef.current?.contains(target),
-					);
-			if (!isInsideActive) closePanel();
+			const activeRef = settingsOpen ? popoverRef : metronomeRef;
+			if (!activeRef.current?.contains(target)) closePanel();
 		};
 		document.addEventListener("keydown", onKeyDown);
 		document.addEventListener("pointerdown", onPointerDown);
@@ -103,7 +90,7 @@ export function HeaderBar({
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("pointerdown", onPointerDown);
 		};
-	}, [settingsOpen, controlsOpen, closePanel]);
+	}, [settingsOpen, metronomeOpen, closePanel]);
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const tempoLocked =
@@ -115,11 +102,6 @@ export function HeaderBar({
 			: "Tempo locked to recorded tracks while Metronome Sync is On (toggle Off or clear tracks to edit)";
 	const zoomPercent = Math.round(settings.gridZoom * 100);
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
-	const controlsHighlighted =
-		controlsOpen ||
-		practiceClickActive ||
-		isCustomZoom ||
-		!settings.metronomeSync;
 
 	const togglePanel = (panel: Exclude<HeaderPanel, "none">) => {
 		const nextOpen = openPanel !== panel;
@@ -193,87 +175,38 @@ export function HeaderBar({
 								</span>
 							</button>
 
-							<button
-								ref={tempoChipRef}
-								type="button"
-								className={`tempo-chip-btn ${controlsOpen ? "is-active" : ""}`}
-								onClick={() => togglePanel("controls")}
-								aria-expanded={controlsOpen}
-								aria-label={`Tempo ${settings.bpm} BPM, ${settings.timeSignature}. Open controls`}
-								title="Open Controls to adjust tempo, time signature, and click"
-							>
-								<span className="tempo-chip-text">
-									{settings.bpm} <span className="tempo-chip-unit">BPM</span> ·{" "}
-									{settings.timeSignature}
-								</span>
-								<span className="beat-leds" aria-hidden="true">
-									{Array.from({ length: beatsPerBar }, (_, index) => {
-										const lit = activeBeat?.beatInBar === index;
-										const isDownbeat = index === 0;
-										return (
-											<span
-												key={index}
-												className={`beat-led ${isDownbeat ? "is-downbeat" : ""} ${lit ? "is-lit" : ""} ${lit && activeBeat?.isCountIn ? "is-count-in" : ""}`}
-											/>
-										);
-									})}
-								</span>
-							</button>
-
-							{practiceClickActive && (
+							<div className="popover-anchor" ref={metronomeRef}>
 								<button
 									type="button"
-									className="ghost-btn compact is-active"
-									onClick={onTogglePracticeClick}
-									disabled={isBusyRecording || isExporting || isCalibrating}
-									title="Stop standalone test click"
+									className={`tempo-chip-btn ${metronomeOpen ? "is-active" : ""}`}
+									onClick={() => togglePanel("metronome")}
+									aria-expanded={metronomeOpen}
+									aria-label={`Tempo ${settings.bpm} BPM, ${settings.timeSignature}. Open metronome controls`}
+									title="Open metronome controls to adjust tempo, time signature, and click"
 								>
-									Stop Click
-								</button>
-							)}
-						</section>
-
-						<div className="live-strip-group">
-							<button
-								type="button"
-								className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
-								onClick={() =>
-									onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
-								}
-								disabled={isBusyRecording}
-								aria-pressed={settings.overdubEnabled}
-								title="Play existing recorded tracks while recording a new slot"
-							>
-								<span className="strip-label-full">
-									Overdub {settings.overdubEnabled ? "On" : "Off"}
-								</span>
-								<span className="strip-label-short" aria-hidden="true">
-									Overdub
-								</span>
-							</button>
-
-							<div className="popover-anchor" ref={controlsRef}>
-								<button
-									type="button"
-									className={`ghost-btn compact controls-trigger-btn ${controlsHighlighted ? "is-active" : ""}`}
-									onClick={() => togglePanel("controls")}
-									aria-expanded={controlsOpen}
-									title="Tempo, click, sync, and stage zoom controls"
-								>
-									<SlidersIcon width={14} height={14} />
-									<span>Controls</span>
-									<ChevronDownIcon
-										className={`controls-chevron ${controlsOpen ? "is-open" : ""}`}
-										width={13}
-										height={13}
-									/>
+									<span className="tempo-chip-text">
+										{settings.bpm} <span className="tempo-chip-unit">BPM</span>{" "}
+										· {settings.timeSignature}
+									</span>
+									<span className="beat-leds" aria-hidden="true">
+										{Array.from({ length: beatsPerBar }, (_, index) => {
+											const lit = activeBeat?.beatInBar === index;
+											const isDownbeat = index === 0;
+											return (
+												<span
+													key={index}
+													className={`beat-led ${isDownbeat ? "is-downbeat" : ""} ${lit ? "is-lit" : ""} ${lit && activeBeat?.isCountIn ? "is-count-in" : ""}`}
+												/>
+											);
+										})}
+									</span>
 								</button>
 
-								{controlsOpen && (
+								{metronomeOpen && (
 									<div
-										className="controls-popover"
+										className="metronome-popover"
 										role="dialog"
-										aria-label="Studio controls"
+										aria-label="Metronome controls"
 									>
 										<div className="popover-section">
 											<h3 className="popover-section-title">
@@ -417,107 +350,68 @@ export function HeaderBar({
 													<span>Play Click</span>
 												</label>
 											</div>
-										</div>
 
-										<div className="popover-section">
-											<h3 className="popover-section-title">Sync</h3>
-											<button
-												type="button"
-												className={`ghost-btn compact controls-sync-btn ${settings.metronomeSync ? "is-sync" : ""}`}
-												onClick={() =>
-													onUpdateSettings({
-														metronomeSync: !settings.metronomeSync,
-													})
-												}
-												disabled={isBusyRecording}
-												aria-pressed={settings.metronomeSync}
-												title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
-											>
-												<span>
-													Metronome Sync {settings.metronomeSync ? "On" : "Off"}
-												</span>
-											</button>
-											<small className="popover-hint">
-												{tempoLocked
-													? tempoLockReason
-													: "Locks tempo and aligns overdubs to one audio clock."}
-											</small>
-										</div>
-
-										<div className="popover-section">
-											<h3 className="popover-section-title">Stage Zoom</h3>
-											<div
-												className="zoom-control"
-												role="group"
-												aria-label="Grid zoom"
-											>
-												<ZoomIcon
-													className="zoom-icon"
-													width={14}
-													height={14}
-												/>
-												<button
-													type="button"
-													className="icon-step-btn"
-													onClick={() => stepZoom(-0.1)}
-													disabled={settings.gridZoom <= MIN_GRID_ZOOM}
-													aria-label="Zoom out grid"
-													title="Zoom out grid"
-												>
-													-
-												</button>
-												<input
-													type="range"
-													className="zoom-slider"
-													min={MIN_GRID_ZOOM}
-													max={MAX_GRID_ZOOM}
-													step={0.05}
-													value={settings.gridZoom}
-													aria-label="Grid zoom percentage"
-													aria-valuetext={`${zoomPercent}%`}
-													title="Adjust 2x2 grid size to fit your screen"
-													onChange={(event) =>
-														onUpdateSettings({
-															gridZoom: clampGridZoom(
-																Number(event.target.value),
-															),
-														})
-													}
-												/>
-												<button
-													type="button"
-													className="icon-step-btn"
-													onClick={() => stepZoom(0.1)}
-													disabled={settings.gridZoom >= MAX_GRID_ZOOM}
-													aria-label="Zoom in grid"
-													title="Zoom in grid"
-												>
-													+
-												</button>
-												<button
-													type="button"
-													className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
-													onClick={() =>
-														onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
-													}
-													aria-label={
-														isCustomZoom
-															? `Reset grid zoom from ${zoomPercent}% to 100%`
-															: "Grid zoom 100%"
-													}
-													title={
-														isCustomZoom
-															? "Reset grid zoom to 100% (Fit)"
-															: "Default screen fit (100%)"
-													}
-												>
-													{zoomPercent}%
-												</button>
-											</div>
+											{tempoLocked && (
+												<small className="popover-hint">
+													{tempoLockReason}
+												</small>
+											)}
 										</div>
 									</div>
 								)}
 							</div>
+
+							{practiceClickActive && (
+								<button
+									type="button"
+									className="ghost-btn compact is-active"
+									onClick={onTogglePracticeClick}
+									disabled={isBusyRecording || isExporting || isCalibrating}
+									title="Stop standalone test click"
+								>
+									Stop Click
+								</button>
+							)}
+						</section>
+
+						<div className="live-strip-group">
+							<button
+								type="button"
+								className={`ghost-btn compact ${settings.overdubEnabled ? "is-overdub" : ""}`}
+								onClick={() =>
+									onUpdateSettings({ overdubEnabled: !settings.overdubEnabled })
+								}
+								disabled={isBusyRecording}
+								aria-pressed={settings.overdubEnabled}
+								title="Play existing recorded tracks while recording a new slot"
+							>
+								<span className="strip-label-full">
+									Overdub {settings.overdubEnabled ? "On" : "Off"}
+								</span>
+								<span className="strip-label-short" aria-hidden="true">
+									Overdub
+								</span>
+							</button>
+
+							<button
+								type="button"
+								className={`ghost-btn compact ${settings.metronomeSync ? "is-sync" : ""}`}
+								onClick={() =>
+									onUpdateSettings({
+										metronomeSync: !settings.metronomeSync,
+									})
+								}
+								disabled={isBusyRecording}
+								aria-pressed={settings.metronomeSync}
+								title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
+							>
+								<span className="strip-label-full">
+									Metronome Sync {settings.metronomeSync ? "On" : "Off"}
+								</span>
+								<span className="strip-label-short" aria-hidden="true">
+									Sync {settings.metronomeSync ? "On" : "Off"}
+								</span>
+							</button>
 						</div>
 					</div>
 
@@ -721,6 +615,78 @@ export function HeaderBar({
 														}
 													/>
 												)}
+											</div>
+										</div>
+
+										<div className="popover-field">
+											<span className="popover-field-label">Stage Zoom</span>
+											<div
+												className="zoom-control"
+												role="group"
+												aria-label="Grid zoom"
+											>
+												<ZoomIcon
+													className="zoom-icon"
+													width={14}
+													height={14}
+												/>
+												<button
+													type="button"
+													className="icon-step-btn"
+													onClick={() => stepZoom(-0.1)}
+													disabled={settings.gridZoom <= MIN_GRID_ZOOM}
+													aria-label="Zoom out grid"
+													title="Zoom out grid"
+												>
+													-
+												</button>
+												<input
+													type="range"
+													className="zoom-slider"
+													min={MIN_GRID_ZOOM}
+													max={MAX_GRID_ZOOM}
+													step={0.05}
+													value={settings.gridZoom}
+													aria-label="Grid zoom percentage"
+													aria-valuetext={`${zoomPercent}%`}
+													title="Adjust 2x2 grid size to fit your screen"
+													onChange={(event) =>
+														onUpdateSettings({
+															gridZoom: clampGridZoom(
+																Number(event.target.value),
+															),
+														})
+													}
+												/>
+												<button
+													type="button"
+													className="icon-step-btn"
+													onClick={() => stepZoom(0.1)}
+													disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+													aria-label="Zoom in grid"
+													title="Zoom in grid"
+												>
+													+
+												</button>
+												<button
+													type="button"
+													className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
+													onClick={() =>
+														onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
+													}
+													aria-label={
+														isCustomZoom
+															? `Reset grid zoom from ${zoomPercent}% to 100%`
+															: "Grid zoom 100%"
+													}
+													title={
+														isCustomZoom
+															? "Reset grid zoom to 100% (Fit)"
+															: "Default screen fit (100%)"
+													}
+												>
+													{zoomPercent}%
+												</button>
 											</div>
 										</div>
 									</div>

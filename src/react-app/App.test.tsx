@@ -25,11 +25,17 @@ describe("App smoke render", () => {
 		expect(html).toContain("100");
 		expect(html).toContain("4/4");
 		expect(html).toContain("Overdub On");
-		expect(html).toContain("Controls");
+		expect(html).toContain("Metronome Sync On");
+		expect(html).not.toContain(">Controls<");
 		expect(html.indexOf("Metronome On")).toBeGreaterThan(
 			html.indexOf("Acapella Fella"),
 		);
-		expect(html.indexOf("Controls")).toBeLessThan(html.indexOf("</header>"));
+		expect(html.indexOf("Metronome Sync On")).toBeGreaterThan(
+			html.indexOf("Overdub On"),
+		);
+		expect(html.indexOf("Metronome Sync On")).toBeLessThan(
+			html.indexOf("</header>"),
+		);
 		expect(html).toContain("--grid-zoom:1");
 		expect(html).toContain("--tile-aspect:16 / 9");
 		expect(html).toContain('data-outline-mode="part"');
@@ -82,10 +88,14 @@ describe("App smoke render", () => {
 		);
 	});
 
-	test("HeaderBar shows Stop Click chip and active Controls indicator for practice click or custom zoom", () => {
+	test("HeaderBar shows Stop Click chip and Metronome Sync status in live strip", () => {
 		const html = renderToStaticMarkup(
 			<HeaderBar
-				settings={{ ...DEFAULT_SETTINGS, gridZoom: 1.25 }}
+				settings={{
+					...DEFAULT_SETTINGS,
+					gridZoom: 1.25,
+					metronomeSync: false,
+				}}
 				onUpdateSettings={() => undefined}
 				onTapTempo={() => undefined}
 				activeBeat={null}
@@ -103,10 +113,11 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(html).toContain("Stop Click");
-		expect(html).toContain("controls-trigger-btn is-active");
+		expect(html).toContain("Metronome Sync Off");
+		expect(html).not.toContain("controls-trigger-btn");
 	});
 
-	test("TransportBar highlights export reminder only when recorded tracks exist", () => {
+	test("TransportBar renders compact status pill and export reminder banner above Export when tracks exist", () => {
 		const baseProps = {
 			isPlayingAll: false,
 			isBusy: false,
@@ -135,15 +146,44 @@ describe("App smoke render", () => {
 		);
 		expect(emptyHtml).toContain("0/4 tracks ready");
 		expect(emptyHtml).not.toContain("has-unsaved");
+		expect(emptyHtml).not.toContain("Export before refresh");
 
 		const recordedHtml = renderToStaticMarkup(
 			<TransportBar
 				{...baseProps}
 				recordedCount={2}
-				statusText="2/4 ready · Export before refresh"
+				statusText="2/4 tracks ready"
 			/>,
 		);
 		expect(recordedHtml).toContain("status-pill has-unsaved");
-		expect(recordedHtml).toContain("2/4 ready · Export before refresh");
+		expect(recordedHtml).toContain("2/4 tracks ready");
+		expect(recordedHtml).toContain('class="export-reminder-banner"');
+		expect(recordedHtml).toContain("Export before refresh");
+		expect(recordedHtml.indexOf("Export before refresh")).toBeGreaterThan(
+			recordedHtml.indexOf('class="split-btn-anchor"'),
+		);
+		expect(recordedHtml.indexOf("Export before refresh")).toBeLessThan(
+			recordedHtml.indexOf("<span>Export</span>"),
+		);
+
+		const busyHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={2}
+				isBusy
+				statusText="Recording Tenor"
+			/>,
+		);
+		expect(busyHtml).not.toContain("Export before refresh");
+
+		const errorHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={2}
+				errorMessage="Export failed."
+				statusText="2/4 tracks ready"
+			/>,
+		);
+		expect(errorHtml).not.toContain("Export before refresh");
 	});
 });

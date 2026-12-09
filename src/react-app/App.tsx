@@ -2042,10 +2042,7 @@ function App() {
 		if (soloSlot !== null) {
 			return `Solo: ${SLOT_ACCENTS[soloSlot].label}`;
 		}
-		if (recordedTracks.length > 0) {
-			return `${recordedTracks.length}/4 ready · Export before refresh`;
-		}
-		return "0/4 tracks ready";
+		return `${recordedTracks.length}/4 tracks ready`;
 	}, [
 		isCalibrating,
 		exportState,

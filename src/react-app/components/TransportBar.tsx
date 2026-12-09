@@ -57,9 +57,31 @@ export function TransportBar({
 }: TransportBarProps) {
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
+	const [showExportReminder, setShowExportReminder] = useState(
+		() => recordedCount > 0 && !isBusy && !errorMessage,
+	);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
+	const prevRecordedCountRef = useRef(recordedCount);
 	const isExporting = exportProgress !== null;
 	const disabled = recordedCount === 0 || isBusy;
+
+	useEffect(() => {
+		if (recordedCount === 0 || isBusy || errorMessage) {
+			if (recordedCount === 0) prevRecordedCountRef.current = 0;
+			setShowExportReminder(false);
+			return;
+		}
+		if (recordedCount > prevRecordedCountRef.current) {
+			setShowExportReminder(true);
+		}
+		prevRecordedCountRef.current = recordedCount;
+	}, [recordedCount, isBusy, errorMessage]);
+
+	useEffect(() => {
+		if (!showExportReminder) return;
+		const timer = setTimeout(() => setShowExportReminder(false), 5000);
+		return () => clearTimeout(timer);
+	}, [showExportReminder]);
 
 	useEffect(() => {
 		if (!confirmClear) return;
@@ -194,6 +216,27 @@ export function TransportBar({
 						</button>
 					) : (
 						<div className="split-btn-anchor" ref={exportMenuRef}>
+							{showExportReminder &&
+								!errorMessage &&
+								!exportMenuOpen &&
+								!disabled && (
+									<div
+										className="export-reminder-banner"
+										role="status"
+										aria-live="polite"
+										title="Recorded clips reset on browser refresh — download or Export to keep copies"
+									>
+										<span>Export before refresh</span>
+										<button
+											type="button"
+											className="banner-close"
+											onClick={() => setShowExportReminder(false)}
+											aria-label="Dismiss export reminder"
+										>
+											×
+										</button>
+									</div>
+								)}
 							<div
 								className={`split-btn-group ${disabled ? "is-disabled" : ""}`}
 							>
@@ -202,6 +245,7 @@ export function TransportBar({
 									className="accent-btn split-main-btn"
 									onClick={() => {
 										setExportMenuOpen(false);
+										setShowExportReminder(false);
 										onExport("video");
 									}}
 									disabled={disabled}
@@ -213,7 +257,10 @@ export function TransportBar({
 								<button
 									type="button"
 									className={`accent-btn split-toggle-btn ${exportMenuOpen ? "is-open" : ""}`}
-									onClick={() => setExportMenuOpen((prev) => !prev)}
+									onClick={() => {
+										setShowExportReminder(false);
+										setExportMenuOpen((prev) => !prev);
+									}}
 									disabled={disabled}
 									aria-haspopup="menu"
 									aria-expanded={exportMenuOpen}
