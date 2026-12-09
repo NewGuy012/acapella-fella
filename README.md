@@ -19,7 +19,7 @@
 ---
 
 > [!IMPORTANT]
-> **100% Local-Only Storage:** All recordings, mixes, vocal FX, and settings are stored strictly in your browser via IndexedDB (`acapella-fella-db`) and processed locally on your device—no accounts, no cloud sync, and no server uploads. Clearing browser site data deletes saved tracks, so use per-track download or **Export 2x2** to save permanent copies.
+> **100% Local-Only Storage:** Recordings, FX, and settings stay in your browser (IndexedDB)—no accounts, cloud sync, or server uploads. Clearing site data removes tracks, so download clips or **Export 2x2** to keep copies.
 
 ## Features
 
