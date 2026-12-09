@@ -35,8 +35,9 @@ describe("App smoke render", () => {
 		expect(html).toContain("<span>Export</span>");
 		expect(html).toContain("Clear All");
 		expect(html).toContain("Overdub On");
-		expect(html).toContain("Projects");
-		expect(html).toContain("Save");
+		expect(html).toContain("projects-sidebar is-collapsed");
+		expect(html).toContain("Expand projects sidebar");
+		expect(html).toContain("Save project");
 		expect(html).toContain("Open metronome controls");
 		expect(html).toContain('aria-label="Info"');
 		expect(html).toContain('aria-label="Settings"');
@@ -94,20 +95,15 @@ describe("App smoke render", () => {
 				cameras={[]}
 				microphones={[]}
 				onRefreshDevices={() => undefined}
-				projectsCount={2}
 				activeProjectName="Hymn 1"
 				isDirty
-				canSaveProject
-				isSavingProject={false}
 				sidebarOpen={false}
 				onToggleSidebar={() => undefined}
-				onSaveProject={() => undefined}
 			/>,
 		);
 		expect(headerHtml).toContain("Stop Click");
-		expect(headerHtml).toContain("Hymn 1");
-		expect(headerHtml).toContain("project-dirty-dot");
-		expect(headerHtml).toContain("Save");
+		expect(headerHtml).toContain("Hymn 1 • Unsaved");
+		expect(headerHtml).toContain("Toggle projects sidebar");
 
 		const scratchpadHeaderHtml = renderToStaticMarkup(
 			<HeaderBar
@@ -126,21 +122,13 @@ describe("App smoke render", () => {
 				cameras={[]}
 				microphones={[]}
 				onRefreshDevices={() => undefined}
-				projectsCount={3}
 				activeProjectName={null}
 				isDirty={false}
-				canSaveProject={false}
-				isSavingProject={false}
 				sidebarOpen={false}
 				onToggleSidebar={() => undefined}
-				onSaveProject={() => undefined}
 			/>,
 		);
-		expect(scratchpadHeaderHtml).toContain("Projects");
-		expect(scratchpadHeaderHtml).toContain("(3)");
-		expect(scratchpadHeaderHtml).toContain(
-			'title="Record at least 1 track before saving a project"',
-		);
+		expect(scratchpadHeaderHtml).toContain("4-Track SATB Vocal Studio");
 
 		const defaultPopoverHtml = renderToStaticMarkup(
 			<MetronomePopover
@@ -312,6 +300,34 @@ describe("App smoke render", () => {
 			],
 		};
 
+		const collapsedRailHtml = renderToStaticMarkup(
+			<ProjectsSidebar
+				open={false}
+				projects={[sampleProject]}
+				activeProjectId="proj-1"
+				activeProjectName="Sunday Quartet"
+				isDirty
+				recordedCount={1}
+				isBusy={false}
+				storageEstimate={null}
+				onToggleOpen={() => undefined}
+				onClose={() => undefined}
+				onNewProject={() => undefined}
+				onSaveProject={() => undefined}
+				onSaveAsProject={() => undefined}
+				onLoadProject={() => undefined}
+				onRenameProject={() => undefined}
+				onDuplicateProject={() => undefined}
+				onDeleteProject={() => undefined}
+				onExportProjectZip={() => undefined}
+				onImportProjectZip={() => undefined}
+			/>,
+		);
+		expect(collapsedRailHtml).toContain("projects-sidebar is-collapsed");
+		expect(collapsedRailHtml).toContain("Expand projects sidebar");
+		expect(collapsedRailHtml).toContain("projects-rail-badge");
+		expect(collapsedRailHtml).toContain("projects-rail-dirty-dot");
+
 		const emptySidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
 				open
@@ -322,6 +338,7 @@ describe("App smoke render", () => {
 				recordedCount={0}
 				isBusy={false}
 				storageEstimate={{ usageBytes: 0, quotaBytes: 1000, persisted: false }}
+				onToggleOpen={() => undefined}
 				onClose={() => undefined}
 				onNewProject={() => undefined}
 				onSaveProject={() => undefined}
@@ -351,6 +368,7 @@ describe("App smoke render", () => {
 					quotaBytes: 100 * 1024 * 1024,
 					persisted: true,
 				}}
+				onToggleOpen={() => undefined}
 				onClose={() => undefined}
 				onNewProject={() => undefined}
 				onSaveProject={() => undefined}

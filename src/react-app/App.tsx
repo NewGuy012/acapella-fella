@@ -259,7 +259,7 @@ function App() {
 	const activeProjectIdRef = useRef<string | null>(null);
 	const activeProjectNameRef = useRef("");
 	const isDirtyRef = useRef(false);
-	const projectsBtnRef = useRef<HTMLButtonElement | null>(null);
+	const sidebarToggleRef = useRef<HTMLButtonElement | null>(null);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
 	const lastVideoSeekMsRef = useRef<Map<SlotIndex, number>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
@@ -2572,149 +2572,7 @@ function App() {
 				: "";
 
 	return (
-		<div className="studio-shell">
-			<HeaderBar
-				settings={settings}
-				onUpdateSettings={handleUpdateSettings}
-				onTapTempo={handleTapTempo}
-				activeBeat={activeBeat}
-				practiceClickActive={practiceClickActive}
-				onTogglePracticeClick={handleTogglePracticeClick}
-				hasTracks={recordedTracks.length > 0}
-				isBusyRecording={isBusyRecording}
-				isExporting={exportProgress !== null}
-				isCalibrating={isCalibrating}
-				calibrationError={calibrationError}
-				onCalibrateSync={handleCalibrateSync}
-				cameras={cameras}
-				microphones={microphones}
-				onRefreshDevices={refreshDevices}
-				projectsCount={projects.length}
-				activeProjectName={activeProjectId ? activeProjectName : null}
-				isDirty={isDirty}
-				canSaveProject={recordedTracks.length > 0}
-				isSavingProject={isProjectBusy}
-				sidebarOpen={sidebarOpen}
-				projectsBtnRef={projectsBtnRef}
-				onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-				onSaveProject={handleSaveClick}
-			/>
-
-			<main className="stage-main">
-				<div
-					className="video-grid"
-					data-outline-mode={settings.trackOutlineMode}
-					style={
-						{
-							"--grid-zoom": settings.gridZoom,
-							"--tile-aspect": aspectEntry.cssAspect,
-							"--tile-aspect-ratio": aspectEntry.ratio,
-							...(settings.trackOutlineMode === "custom"
-								? { "--tile-outline": settings.trackOutlineColor }
-								: {}),
-						} as CSSProperties
-					}
-				>
-					{SLOT_INDICES.map((slot) => (
-						<TrackTile
-							key={slot}
-							slot={slot}
-							track={tracks[slot]}
-							recordingPhase={capture.slot === slot ? capture.phase : "idle"}
-							countInRemaining={
-								capture.slot === slot ? capture.countInRemaining : 0
-							}
-							recordingElapsedSec={
-								capture.slot === slot ? capture.elapsedSec : 0
-							}
-							referenceDurationSec={referenceDurationSec}
-							isSoloPlaying={soloSlot === slot}
-							isPlayAllActive={isPlayingAll}
-							currentTimeSec={playheads[slot]}
-							mirrorPreview={settings.mirrorPreview}
-							disableActions={isStudioBusy}
-							onStartRecord={handleStartRecord}
-							onStopRecord={handleStopRecord}
-							onCancelCountIn={abortCapture}
-							onToggleSolo={handleToggleSolo}
-							onDelete={handleDeleteSlot}
-							onDownload={handleDownloadSlot}
-							onPatchTrack={handlePatchTrack}
-							setRecordedVideoRef={setRecordedVideoRef}
-							setLivePreviewRef={setLivePreviewRef}
-						/>
-					))}
-				</div>
-
-				<div className="stage-zoom">
-					<div className="zoom-control" role="group" aria-label="Grid zoom">
-						<button
-							type="button"
-							className="icon-step-btn"
-							onClick={() => stepZoom(-0.1)}
-							disabled={settings.gridZoom <= MIN_GRID_ZOOM}
-							aria-label="Zoom out grid"
-							title="Zoom out grid"
-						>
-							-
-						</button>
-						<button
-							type="button"
-							className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
-							onClick={() =>
-								handleUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
-							}
-							aria-label={
-								isCustomZoom
-									? `Reset grid zoom from ${zoomPercent}% to 100%`
-									: "Grid zoom 100%"
-							}
-							title={
-								isCustomZoom
-									? "Reset grid zoom to 100% (Fit)"
-									: "Default screen fit (100%)"
-							}
-						>
-							{zoomPercent}%
-						</button>
-						<button
-							type="button"
-							className="icon-step-btn"
-							onClick={() => stepZoom(0.1)}
-							disabled={settings.gridZoom >= MAX_GRID_ZOOM}
-							aria-label="Zoom in grid"
-							title="Zoom in grid"
-						>
-							+
-						</button>
-					</div>
-				</div>
-			</main>
-
-			<TransportBar
-				recordedCount={recordedTracks.length}
-				hasUnsavedChanges={isDirty}
-				isPlayingAll={isPlayingAll}
-				isBusy={isStudioBusy}
-				exportProgress={exportProgress}
-				exportDimensions={exportDimensions}
-				masterTime={masterTime}
-				masterDuration={masterDuration}
-				loopPlayback={settings.loopPlayback}
-				statusText={statusText}
-				errorMessage={errorMessage}
-				onTogglePlayAll={handleTogglePlayAll}
-				onRestart={handleRestart}
-				onSeek={handleSeek}
-				onToggleLoop={() =>
-					handleUpdateSettings({ loopPlayback: !settings.loopPlayback })
-				}
-				onClearAll={handleClearAll}
-				onExport={startExport}
-				onCancelExport={handleCancelExport}
-				onDismissError={() => setErrorMessage(null)}
-			/>
-
+		<div className="studio-app-layout">
 			<ProjectsSidebar
 				open={sidebarOpen}
 				projects={projects}
@@ -2725,7 +2583,8 @@ function App() {
 				isBusy={isStudioBusy}
 				errorMessage={errorMessage}
 				storageEstimate={storageEstimate}
-				returnFocusRef={projectsBtnRef}
+				mobileReturnFocusRef={sidebarToggleRef}
+				onToggleOpen={() => setSidebarOpen((prev) => !prev)}
 				onClose={() => setSidebarOpen(false)}
 				onDismissError={() => setErrorMessage(null)}
 				onNewProject={handleRequestNewProject}
@@ -2738,6 +2597,146 @@ function App() {
 				onExportProjectZip={handleExportProjectZip}
 				onImportProjectZip={handleImportProjectZip}
 			/>
+
+			<div className="studio-shell">
+				<HeaderBar
+					settings={settings}
+					onUpdateSettings={handleUpdateSettings}
+					onTapTempo={handleTapTempo}
+					activeBeat={activeBeat}
+					practiceClickActive={practiceClickActive}
+					onTogglePracticeClick={handleTogglePracticeClick}
+					hasTracks={recordedTracks.length > 0}
+					isBusyRecording={isBusyRecording}
+					isExporting={exportProgress !== null}
+					isCalibrating={isCalibrating}
+					calibrationError={calibrationError}
+					onCalibrateSync={handleCalibrateSync}
+					cameras={cameras}
+					microphones={microphones}
+					onRefreshDevices={refreshDevices}
+					activeProjectName={activeProjectId ? activeProjectName : null}
+					isDirty={isDirty}
+					sidebarOpen={sidebarOpen}
+					sidebarToggleRef={sidebarToggleRef}
+					onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+				/>
+
+				<main className="stage-main">
+					<div
+						className="video-grid"
+						data-outline-mode={settings.trackOutlineMode}
+						style={
+							{
+								"--grid-zoom": settings.gridZoom,
+								"--tile-aspect": aspectEntry.cssAspect,
+								"--tile-aspect-ratio": aspectEntry.ratio,
+								...(settings.trackOutlineMode === "custom"
+									? { "--tile-outline": settings.trackOutlineColor }
+									: {}),
+							} as CSSProperties
+						}
+					>
+						{SLOT_INDICES.map((slot) => (
+							<TrackTile
+								key={slot}
+								slot={slot}
+								track={tracks[slot]}
+								recordingPhase={capture.slot === slot ? capture.phase : "idle"}
+								countInRemaining={
+									capture.slot === slot ? capture.countInRemaining : 0
+								}
+								recordingElapsedSec={
+									capture.slot === slot ? capture.elapsedSec : 0
+								}
+								referenceDurationSec={referenceDurationSec}
+								isSoloPlaying={soloSlot === slot}
+								isPlayAllActive={isPlayingAll}
+								currentTimeSec={playheads[slot]}
+								mirrorPreview={settings.mirrorPreview}
+								disableActions={isStudioBusy}
+								onStartRecord={handleStartRecord}
+								onStopRecord={handleStopRecord}
+								onCancelCountIn={abortCapture}
+								onToggleSolo={handleToggleSolo}
+								onDelete={handleDeleteSlot}
+								onDownload={handleDownloadSlot}
+								onPatchTrack={handlePatchTrack}
+								setRecordedVideoRef={setRecordedVideoRef}
+								setLivePreviewRef={setLivePreviewRef}
+							/>
+						))}
+					</div>
+
+					<div className="stage-zoom">
+						<div className="zoom-control" role="group" aria-label="Grid zoom">
+							<button
+								type="button"
+								className="icon-step-btn"
+								onClick={() => stepZoom(-0.1)}
+								disabled={settings.gridZoom <= MIN_GRID_ZOOM}
+								aria-label="Zoom out grid"
+								title="Zoom out grid"
+							>
+								-
+							</button>
+							<button
+								type="button"
+								className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
+								onClick={() =>
+									handleUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
+								}
+								aria-label={
+									isCustomZoom
+										? `Reset grid zoom from ${zoomPercent}% to 100%`
+										: "Grid zoom 100%"
+								}
+								title={
+									isCustomZoom
+										? "Reset grid zoom to 100% (Fit)"
+										: "Default screen fit (100%)"
+								}
+							>
+								{zoomPercent}%
+							</button>
+							<button
+								type="button"
+								className="icon-step-btn"
+								onClick={() => stepZoom(0.1)}
+								disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+								aria-label="Zoom in grid"
+								title="Zoom in grid"
+							>
+								+
+							</button>
+						</div>
+					</div>
+				</main>
+
+				<TransportBar
+					recordedCount={recordedTracks.length}
+					hasUnsavedChanges={isDirty}
+					isPlayingAll={isPlayingAll}
+					isBusy={isStudioBusy}
+					exportProgress={exportProgress}
+					exportDimensions={exportDimensions}
+					masterTime={masterTime}
+					masterDuration={masterDuration}
+					loopPlayback={settings.loopPlayback}
+					statusText={statusText}
+					errorMessage={errorMessage}
+					onTogglePlayAll={handleTogglePlayAll}
+					onRestart={handleRestart}
+					onSeek={handleSeek}
+					onToggleLoop={() =>
+						handleUpdateSettings({ loopPlayback: !settings.loopPlayback })
+					}
+					onClearAll={handleClearAll}
+					onExport={startExport}
+					onCancelExport={handleCancelExport}
+					onDismissError={() => setErrorMessage(null)}
+				/>
+			</div>
 
 			<SaveProjectModal
 				mode={saveModalMode}
