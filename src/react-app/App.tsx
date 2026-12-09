@@ -43,13 +43,7 @@ import {
 	waitForPlaybackReady,
 } from "./lib/media.ts";
 import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
-import {
-	clearTracks,
-	deleteTrack,
-	loadStudio,
-	saveSettings,
-	saveTrack,
-} from "./lib/storage.ts";
+import { clearTracks, loadSettings, saveSettings } from "./lib/storage.ts";
 import {
 	calculateTapTempoBpm,
 	clampBpm,
@@ -75,7 +69,6 @@ import {
 	type StudioSettings,
 	type TrackItem,
 	type TrackPatch,
-	type TrackRecord,
 	VIDEO_ASPECT_RATIOS,
 	VIDEO_RESOLUTIONS,
 } from "./lib/types.ts";
@@ -249,30 +242,6 @@ function App() {
 	const exportAbortRef = useRef<AbortController | null>(null);
 	const calibrationAbortRef = useRef<AbortController | null>(null);
 	const prevUrlsRef = useRef<(string | null)[]>([null, null, null, null]);
-	const pendingSaveSlotsRef = useRef<Set<SlotIndex>>(new Set());
-	const pendingSaveRecordsRef = useRef<Map<SlotIndex, TrackRecord>>(new Map());
-	const saveTimersRef = useRef<Map<SlotIndex, ReturnType<typeof setTimeout>>>(
-		new Map(),
-	);
-
-	const cancelPendingSave = useCallback((slot?: SlotIndex) => {
-		if (slot === undefined) {
-			pendingSaveSlotsRef.current.clear();
-			pendingSaveRecordsRef.current.clear();
-			for (const timer of saveTimersRef.current.values()) {
-				clearTimeout(timer);
-			}
-			saveTimersRef.current.clear();
-			return;
-		}
-		pendingSaveSlotsRef.current.delete(slot);
-		pendingSaveRecordsRef.current.delete(slot);
-		const timer = saveTimersRef.current.get(slot);
-		if (timer !== undefined) {
-			clearTimeout(timer);
-			saveTimersRef.current.delete(slot);
-		}
-	}, []);
 
 	useEffect(() => {
 		tracksRef.current = tracks;
@@ -299,23 +268,6 @@ function App() {
 					) {
 						video.currentTime = initialLocal;
 					}
-				}
-			}
-
-			if (pendingSaveSlotsRef.current.has(slot)) {
-				pendingSaveSlotsRef.current.delete(slot);
-				if (track) {
-					const { url: _unusedUrl, ...recordOnly } = track;
-					pendingSaveRecordsRef.current.set(slot, recordOnly);
-					const existingTimer = saveTimersRef.current.get(slot);
-					if (existingTimer !== undefined) clearTimeout(existingTimer);
-					const timer = setTimeout(() => {
-						saveTimersRef.current.delete(slot);
-						const record = pendingSaveRecordsRef.current.get(slot);
-						pendingSaveRecordsRef.current.delete(slot);
-						if (record) void saveTrack(record).catch(() => undefined);
-					}, 250);
-					saveTimersRef.current.set(slot, timer);
 				}
 			}
 		}
@@ -468,52 +420,13 @@ function App() {
 		[stopSlotBufferPlayback],
 	);
 
-	// Hydrate persisted recordings & studio settings from IndexedDB.
+	// Clear any legacy cached tracks on browser refresh and hydrate studio settings from IndexedDB.
 	useEffect(() => {
 		let cancelled = false;
-		void loadStudio()
-			.then(({ tracks: savedTracks, settings: savedSettings }) => {
+		void clearTracks().catch(() => undefined);
+		void loadSettings()
+			.then((savedSettings) => {
 				if (cancelled) return;
-				const nextSlots: TrackSlots = [null, null, null, null];
-				const initialPlayheads: PlayheadTuple = [...ZERO_PLAYHEADS];
-				for (const rec of savedTracks) {
-					if (
-						Number.isInteger(rec.id) &&
-						rec.id >= 0 &&
-						rec.id <= 3 &&
-						rec.blob instanceof Blob
-					) {
-						const safeDuration =
-							Number.isFinite(rec.durationSec) && rec.durationSec > 0
-								? Math.max(0.1, rec.durationSec)
-								: 0.1;
-						const trimStartSec = clampTrimStart(
-							rec.trimStartSec ?? 0,
-							safeDuration,
-						);
-						const normalized: TrackItem = {
-							...rec,
-							durationSec: safeDuration,
-							trimStartSec,
-							trimEndSec: clampTrimEnd(
-								rec.trimEndSec,
-								safeDuration,
-								trimStartSec,
-							),
-							volume: clampVolume(rec.volume ?? 1),
-							muted: Boolean(rec.muted),
-							syncOffsetMs: clampSyncOffsetMs(rec.syncOffsetMs ?? 0),
-							mirrored: Boolean(rec.mirrored),
-							effects: clampEffects(rec.effects),
-							url: URL.createObjectURL(rec.blob),
-						};
-						nextSlots[rec.id] = normalized;
-						initialPlayheads[rec.id] = getInitialTrackTime(normalized);
-						void decodeTrackBlob(normalized.blob);
-					}
-				}
-				setTracks(nextSlots);
-				setPlayheads(initialPlayheads);
 				setSettings((prev) => ({
 					...prev,
 					...savedSettings,
@@ -571,7 +484,7 @@ function App() {
 		return () => {
 			cancelled = true;
 		};
-	}, [decodeTrackBlob]);
+	}, []);
 
 	// Persist studio settings after initial hydration (debounced for smooth slider drags).
 	useEffect(() => {
@@ -696,8 +609,6 @@ function App() {
 		const sessionRef = captureSessionRef;
 		const slotFxMap = slotFxMapRef.current;
 		const activeBuffers = activeBufferPlaybacksRef.current;
-		const saveTimers = saveTimersRef.current;
-		const pendingRecords = pendingSaveRecordsRef.current;
 		return () => {
 			sessionRef.current++;
 			exportAbortRef.current?.abort();
@@ -705,14 +616,6 @@ function App() {
 			if (beatFlashTimerRef.current !== null) {
 				clearTimeout(beatFlashTimerRef.current);
 			}
-			for (const timer of saveTimers.values()) {
-				clearTimeout(timer);
-			}
-			saveTimers.clear();
-			for (const record of pendingRecords.values()) {
-				void saveTrack(record).catch(() => undefined);
-			}
-			pendingRecords.clear();
 			stopRecorderQuietly(recorderRef.current);
 			recorderRef.current = null;
 			stopMediaStream(liveStreamRef.current);
@@ -1723,7 +1626,7 @@ function App() {
 								);
 							}
 
-							const record: TrackRecord = {
+							const nextItem: TrackItem = {
 								id: slot,
 								blob,
 								mimeType: blobType,
@@ -1739,14 +1642,9 @@ function App() {
 								syncOffsetMs,
 								mirrored: settingsRef.current.mirrorPreview,
 								effects: { ...DEFAULT_EFFECTS },
-							};
-
-							const nextItem: TrackItem = {
-								...record,
 								url: URL.createObjectURL(blob),
 							};
 
-							cancelPendingSave(slot);
 							setTracks((prev) => {
 								const next: TrackSlots = [...prev];
 								next[slot] = nextItem;
@@ -1764,12 +1662,6 @@ function App() {
 								return next;
 							});
 							setCapture(IDLE_CAPTURE);
-
-							void saveTrack(record).catch(() => {
-								setErrorMessage(
-									"Recorded video could not be saved to browser storage (quota may be full).",
-								);
-							});
 						});
 					};
 
@@ -1909,7 +1801,6 @@ function App() {
 			})();
 		},
 		[
-			cancelPendingSave,
 			decodeTrackBlob,
 			ensurePlaybackAudioContext,
 			ensureTracksDecoded,
@@ -2046,7 +1937,6 @@ function App() {
 	}, [ensurePlaybackAudioContext, isStudioBusy, stopAllTransport]);
 
 	const handlePatchTrack = useCallback((slot: SlotIndex, patch: TrackPatch) => {
-		pendingSaveSlotsRef.current.add(slot);
 		setTracks((prev) => {
 			const existing = prev[slot];
 			if (!existing) return prev;
@@ -2069,7 +1959,6 @@ function App() {
 			if (isStudioBusy) return;
 			if (soloSlot === slot) setSoloSlot(null);
 			stopSlotBufferPlayback(slot);
-			cancelPendingSave(slot);
 			setTracks((prev) => {
 				if (!prev[slot]) return prev;
 				const next: TrackSlots = [...prev];
@@ -2081,9 +1970,8 @@ function App() {
 				next[slot] = 0;
 				return next;
 			});
-			void deleteTrack(slot).catch(() => undefined);
 		},
-		[cancelPendingSave, isStudioBusy, soloSlot, stopSlotBufferPlayback],
+		[isStudioBusy, soloSlot, stopSlotBufferPlayback],
 	);
 
 	const handleDownloadSlot = useCallback((slot: SlotIndex) => {
@@ -2097,13 +1985,11 @@ function App() {
 	const handleClearAll = useCallback(() => {
 		if (isStudioBusy) return;
 		stopAllTransport();
-		cancelPendingSave();
 		setTracks(EMPTY_TRACKS);
 		masterTimeRef.current = 0;
 		setMasterTime(0);
 		setPlayheads(ZERO_PLAYHEADS);
-		void clearTracks().catch(() => undefined);
-	}, [cancelPendingSave, isStudioBusy, stopAllTransport]);
+	}, [isStudioBusy, stopAllTransport]);
 
 	const startExport = useCallback(
 		(kind: ExportKind) => {

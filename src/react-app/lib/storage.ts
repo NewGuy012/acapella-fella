@@ -1,4 +1,4 @@
-import type { SlotIndex, StudioSettings, TrackRecord } from "./types.ts";
+import type { StudioSettings } from "./types.ts";
 
 const DB_NAME = "acapella-fella-db";
 const DB_VERSION = 1;
@@ -57,27 +57,17 @@ function runWrite<T>(
 	);
 }
 
-/** Loads persisted tracks and settings from IndexedDB. */
-export function loadStudio(): Promise<{
-	tracks: TrackRecord[];
-	settings: Partial<StudioSettings>;
-}> {
+/** Loads persisted studio settings from IndexedDB. */
+export function loadSettings(): Promise<Partial<StudioSettings>> {
 	return withDb(
 		(db) =>
 			new Promise((resolve, reject) => {
-				const tx = db.transaction([TRACKS_STORE, SETTINGS_STORE], "readonly");
-				const tracksReq = tx.objectStore(TRACKS_STORE).getAll() as IDBRequest<
-					TrackRecord[]
-				>;
+				const tx = db.transaction(SETTINGS_STORE, "readonly");
 				const settingsReq = tx
 					.objectStore(SETTINGS_STORE)
 					.get(SETTINGS_KEY) as IDBRequest<Partial<StudioSettings> | undefined>;
 
-				tx.oncomplete = () =>
-					resolve({
-						tracks: Array.isArray(tracksReq.result) ? tracksReq.result : [],
-						settings: settingsReq.result ?? {},
-					});
+				tx.oncomplete = () => resolve(settingsReq.result ?? {});
 				tx.onerror = () =>
 					reject(tx.error ?? new Error("IndexedDB transaction failed"));
 				tx.onabort = () =>
@@ -86,17 +76,7 @@ export function loadStudio(): Promise<{
 	);
 }
 
-/** Saves or updates a recorded track in IndexedDB. */
-export function saveTrack(track: TrackRecord): Promise<void> {
-	return runWrite(TRACKS_STORE, (store) => store.put(track));
-}
-
-/** Deletes a single track slot from IndexedDB. */
-export function deleteTrack(id: SlotIndex): Promise<void> {
-	return runWrite(TRACKS_STORE, (store) => store.delete(id));
-}
-
-/** Clears all recorded tracks while keeping user settings. */
+/** Clears all recorded tracks from IndexedDB while keeping user settings. */
 export function clearTracks(): Promise<void> {
 	return runWrite(TRACKS_STORE, (store) => store.clear());
 }
