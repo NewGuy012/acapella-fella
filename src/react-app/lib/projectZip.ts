@@ -26,6 +26,7 @@ const MAX_ZIP_ENTRIES = 16;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_TRACK_BYTES = 512 * 1024 * 1024;
 const MAX_ZIP_FILE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_TOTAL_EXTRACTED_BYTES = MAX_ZIP_FILE_BYTES;
 
 interface ManifestTrackEntry {
 	id: SlotIndex;
@@ -316,7 +317,10 @@ async function inflateWithLimit(
 function findEocdOffset(view: DataView, byteLength: number): number {
 	const minOffset = Math.max(0, byteLength - 22 - 0xffff);
 	for (let pos = byteLength - 22; pos >= minOffset; pos--) {
-		if (view.getUint32(pos, true) === EOCD_SIG) {
+		if (
+			view.getUint32(pos, true) === EOCD_SIG &&
+			pos + 22 + view.getUint16(pos + 20, true) === byteLength
+		) {
 			return pos;
 		}
 	}
@@ -362,6 +366,8 @@ export async function importProjectZip(
 
 	const decoder = new TextDecoder("utf-8", { fatal: true });
 	const extracted = new Map<string, Uint8Array<ArrayBuffer>>();
+	let totalDeclaredBytes = 0;
+	let totalExtractedBytes = 0;
 	let cursor = cdOffset;
 
 	for (let i = 0; i < entryCount; i++) {
@@ -413,7 +419,14 @@ export async function importProjectZip(
 		const isManifest =
 			safeName === "manifest.json" || safeName.endsWith("/manifest.json");
 		const maxSize = isManifest ? MAX_MANIFEST_BYTES : MAX_TRACK_BYTES;
-		if (uncompressedSize > maxSize || compressedSize > maxSize) {
+		const remainingBudget = MAX_TOTAL_EXTRACTED_BYTES - totalExtractedBytes;
+		const entryBudget = Math.min(maxSize, remainingBudget);
+		totalDeclaredBytes += uncompressedSize;
+		if (
+			uncompressedSize > entryBudget ||
+			compressedSize > maxSize ||
+			totalDeclaredBytes > MAX_TOTAL_EXTRACTED_BYTES
+		) {
 			throw new Error(
 				`Archive entry "${safeName}" exceeds the maximum allowed size.`,
 			);
@@ -433,7 +446,7 @@ export async function importProjectZip(
 			throw new Error("Truncated ZIP file payload.");
 		}
 
-		const compressedSlice = bytes.slice(dataStart, dataEnd);
+		const compressedSlice = bytes.subarray(dataStart, dataEnd);
 		let payload: Uint8Array<ArrayBuffer>;
 		if (method === METHOD_STORE) {
 			if (compressedSize !== uncompressedSize) {
@@ -441,7 +454,7 @@ export async function importProjectZip(
 			}
 			payload = compressedSlice;
 		} else {
-			payload = await inflateWithLimit(compressedSlice, maxSize);
+			payload = await inflateWithLimit(compressedSlice, entryBudget);
 			if (payload.byteLength !== uncompressedSize) {
 				throw new Error(`Corrupt DEFLATE entry size for "${safeName}".`);
 			}
@@ -450,6 +463,7 @@ export async function importProjectZip(
 		if (crc32(payload) !== expectedCrc) {
 			throw new Error(`Checksum mismatch for "${safeName}".`);
 		}
+		totalExtractedBytes += payload.byteLength;
 		extracted.set(safeName, payload);
 	}
 

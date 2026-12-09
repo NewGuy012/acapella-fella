@@ -66,6 +66,17 @@ function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
 	return next;
 }
 
+function isSafeStorageKey(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		value.length > 0 &&
+		value.length <= 128 &&
+		value !== "." &&
+		value !== ".." &&
+		!/[/\\\0]/.test(value)
+	);
+}
+
 function generateId(): string {
 	if (
 		typeof crypto !== "undefined" &&
@@ -248,6 +259,7 @@ async function writeOpfsBlob(
 			create: true,
 		});
 		if (typeof fileHandle.createWritable !== "function") {
+			await projectDir.removeEntry(blobKey).catch(() => undefined);
 			return false;
 		}
 		const writable = await fileHandle.createWritable();
@@ -402,7 +414,7 @@ async function getProjectRecord(id: string): Promise<ProjectRecord | null> {
 function normalizeProjectRecord(raw: unknown): ProjectRecord | null {
 	if (!raw || typeof raw !== "object") return null;
 	const src = raw as Partial<ProjectRecord>;
-	if (typeof src.id !== "string" || !src.id) return null;
+	if (!isSafeStorageKey(src.id)) return null;
 	const tracks: SavedTrackSlots = [null, null, null, null];
 	let computedSize = 0;
 	for (const slot of SLOT_INDICES) {
@@ -410,7 +422,7 @@ function normalizeProjectRecord(raw: unknown): ProjectRecord | null {
 		if (!rawTrack || typeof rawTrack !== "object") continue;
 		const meta = rawTrack as Partial<SavedTrackMeta>;
 		const sanitized = sanitizeTrackMetadata(slot, meta);
-		if (!sanitized || typeof meta.blobKey !== "string" || !meta.blobKey) {
+		if (!sanitized || !isSafeStorageKey(meta.blobKey)) {
 			continue;
 		}
 		const sizeBytes =
@@ -484,48 +496,53 @@ export async function listProjects(): Promise<ProjectRecord[]> {
 }
 
 /** Loads a saved project record and hydrates all populated track blobs from OPFS or IndexedDB fallback. */
-export async function loadProject(
+export function loadProject(
 	id: string,
 ): Promise<{ project: ProjectRecord; tracks: LoadedTrackSlots }> {
-	const raw = await getProjectRecord(id);
-	const project = normalizeProjectRecord(raw);
-	if (!project) {
-		throw new Error("Saved project was not found.");
-	}
+	return withStorageLock(async () => {
+		if (!isSafeStorageKey(id)) {
+			throw new Error("Saved project was not found.");
+		}
+		const raw = await getProjectRecord(id);
+		const project = normalizeProjectRecord(raw);
+		if (!project) {
+			throw new Error("Saved project was not found.");
+		}
 
-	const tracks: LoadedTrackSlots = [null, null, null, null];
-	await Promise.all(
-		SLOT_INDICES.map(async (slot) => {
-			const meta = project.tracks[slot];
-			if (!meta) return;
-			const blob = await readBlob(project.id, meta.blobKey);
-			if (!blob) {
-				throw new Error(
-					`Media clip for ${SLOT_ACCENTS[slot].label} is missing or unreadable in local storage.`,
-				);
-			}
-			const typedBlob =
-				blob.type === meta.mimeType
-					? blob
-					: blob.slice(0, blob.size, meta.mimeType);
-			tracks[slot] = {
-				id: slot,
-				blob: typedBlob,
-				mimeType: meta.mimeType,
-				durationSec: meta.durationSec,
-				trimStartSec: meta.trimStartSec,
-				trimEndSec: meta.trimEndSec,
-				volume: meta.volume,
-				muted: meta.muted,
-				syncOffsetMs: meta.syncOffsetMs,
-				mirrored: meta.mirrored,
-				effects: clampEffects(meta.effects),
-				persistedBlobKey: meta.blobKey,
-			};
-		}),
-	);
+		const tracks: LoadedTrackSlots = [null, null, null, null];
+		await Promise.all(
+			SLOT_INDICES.map(async (slot) => {
+				const meta = project.tracks[slot];
+				if (!meta) return;
+				const blob = await readBlob(project.id, meta.blobKey);
+				if (!blob) {
+					throw new Error(
+						`Media clip for ${SLOT_ACCENTS[slot].label} is missing or unreadable in local storage.`,
+					);
+				}
+				const typedBlob =
+					blob.type === meta.mimeType
+						? blob
+						: blob.slice(0, blob.size, meta.mimeType);
+				tracks[slot] = {
+					id: slot,
+					blob: typedBlob,
+					mimeType: meta.mimeType,
+					durationSec: meta.durationSec,
+					trimStartSec: meta.trimStartSec,
+					trimEndSec: meta.trimEndSec,
+					volume: meta.volume,
+					muted: meta.muted,
+					syncOffsetMs: meta.syncOffsetMs,
+					mirrored: meta.mirrored,
+					effects: clampEffects(meta.effects),
+					persistedBlobKey: meta.blobKey,
+				};
+			}),
+		);
 
-	return { project, tracks };
+		return { project, tracks };
+	});
 }
 
 /** Saves a new or existing local project using crash-safe OPFS/IDB writes and blob key reuse. */
@@ -537,10 +554,14 @@ export function saveProject(
 			throw new Error("Record at least one track before saving a project.");
 		}
 
-		const projectId = input.id?.trim() || generateId();
+		const rawId = input.id?.trim();
+		if (rawId && !isSafeStorageKey(rawId)) {
+			throw new Error("Invalid project identifier.");
+		}
+		const projectId = rawId || generateId();
 		const name = sanitizeProjectName(input.name);
 		const settings = sanitizeProjectSettings(input.settings);
-		const existing = input.id ? await getProjectRecord(projectId) : null;
+		const existing = rawId ? await getProjectRecord(projectId) : null;
 		const now = Date.now();
 		const createdAt =
 			existing &&
@@ -559,16 +580,28 @@ export function saveProject(
 				const track = input.tracks[slot];
 				if (!track) continue;
 
+				if (!(track.blob instanceof Blob) || track.blob.size <= 0) {
+					throw new Error(
+						`Media clip for ${SLOT_ACCENTS[slot].label} is empty and cannot be saved.`,
+					);
+				}
+				const sanitized = sanitizeTrackMetadata(slot, track);
+				if (!sanitized) {
+					throw new Error(
+						`Media metadata for ${SLOT_ACCENTS[slot].label} is invalid.`,
+					);
+				}
+
 				const persistedKey =
 					"persistedBlobKey" in track ? track.persistedBlobKey : undefined;
 				const existingMeta = existing?.tracks?.[slot];
-				const canReuse =
-					Boolean(persistedKey) &&
+				const blobKey =
+					isSafeStorageKey(persistedKey) &&
 					existingMeta?.blobKey === persistedKey &&
-					(await blobExists(projectId, persistedKey as string));
-
-				const blobKey = canReuse ? (persistedKey as string) : generateId();
-				if (!canReuse) {
+					(await blobExists(projectId, persistedKey))
+						? persistedKey
+						: generateId();
+				if (blobKey !== persistedKey) {
 					await writeBlob(projectId, blobKey, track.blob);
 					newlyWrittenKeys.push(blobKey);
 				}
@@ -577,16 +610,7 @@ export function saveProject(
 				totalSizeBytes += sizeBytes;
 				blobKeys[slot] = blobKey;
 				savedTracks[slot] = {
-					id: slot,
-					mimeType: track.mimeType,
-					durationSec: track.durationSec,
-					trimStartSec: track.trimStartSec,
-					trimEndSec: track.trimEndSec,
-					volume: track.volume,
-					muted: track.muted,
-					syncOffsetMs: track.syncOffsetMs,
-					mirrored: track.mirrored,
-					effects: clampEffects(track.effects),
+					...sanitized,
 					blobKey,
 					sizeBytes,
 				};
@@ -638,6 +662,9 @@ export function renameProject(
 	name: string,
 ): Promise<ProjectRecord> {
 	return withStorageLock(async () => {
+		if (!isSafeStorageKey(id)) {
+			throw new Error("Saved project was not found.");
+		}
 		const trimmed = sanitizeProjectName(name, "");
 		if (!trimmed) {
 			throw new Error("Project name cannot be empty.");
@@ -678,6 +705,9 @@ export async function duplicateProject(
 /** Deletes a project record from IndexedDB and cleans up its OPFS/fallback media blobs. */
 export function deleteProject(id: string): Promise<void> {
 	return withStorageLock(async () => {
+		if (!isSafeStorageKey(id)) {
+			throw new Error("Invalid project identifier.");
+		}
 		await runStoreTx(PROJECTS_STORE, "readwrite", (store) => store.delete(id));
 		await deleteProjectBlobs(id);
 	});

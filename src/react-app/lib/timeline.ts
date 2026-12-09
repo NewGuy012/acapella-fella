@@ -6,6 +6,7 @@ import {
 	MAX_GRID_ZOOM,
 	MAX_PROJECT_NAME_LENGTH,
 	MAX_RECORDING_LATENCY_MS,
+	MAX_TRACK_DURATION_SEC,
 	MIN_BPM,
 	MIN_GRID_ZOOM,
 	MIN_TRIM_SEC,
@@ -313,7 +314,8 @@ export function sanitizeTrackMetadata(
 	if (
 		typeof src.durationSec !== "number" ||
 		!Number.isFinite(src.durationSec) ||
-		src.durationSec <= 0
+		src.durationSec <= 0 ||
+		src.durationSec > MAX_TRACK_DURATION_SEC
 	) {
 		return null;
 	}

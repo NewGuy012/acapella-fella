@@ -225,6 +225,7 @@ export const SLOT_ACCENTS: readonly TrackAccent[] = [
 export const MIN_BPM = 40;
 export const MAX_BPM = 220;
 export const MIN_TRIM_SEC = 0.5;
+export const MAX_TRACK_DURATION_SEC = 1800;
 export const SYNC_OFFSET_LIMIT_MS = 1000;
 export const MAX_RECORDING_LATENCY_MS = 800;
 export const MIN_GRID_ZOOM = 0.5;

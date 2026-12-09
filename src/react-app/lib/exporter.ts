@@ -20,8 +20,10 @@ import {
 } from "./timeline.ts";
 import {
 	getVideoDimensions,
+	MAX_TRACK_DURATION_SEC,
 	normalizeHexColor,
 	SLOT_ACCENTS,
+	SYNC_OFFSET_LIMIT_MS,
 	type SlotIndex,
 	type TrackItem,
 	type TrackOutlineMode,
@@ -71,6 +73,8 @@ interface ExportLayout {
 }
 
 const AUDIO_EXPORT_SAMPLE_RATE = 48_000;
+const MAX_EXPORT_DURATION_SEC =
+	MAX_TRACK_DURATION_SEC + SYNC_OFFSET_LIMIT_MS / 1000;
 const RENDER_FALLBACK_MS = 45;
 const PRIME_FRAME_TIMEOUT_MS = 350;
 
@@ -176,6 +180,9 @@ export function encodeAudioBufferToWav(
 	const sampleRate = Math.max(1, Math.round(buffer.sampleRate));
 	const bytesPerSample = 2;
 	const dataSize = numFrames * numChannels * bytesPerSample;
+	if (dataSize > 0xffffffff - 36) {
+		throw new Error("Audio mix exceeds the 4 GB WAV file size limit.");
+	}
 	const arrayBuffer = new ArrayBuffer(44 + dataSize);
 	const view = new DataView(arrayBuffer);
 
@@ -953,6 +960,11 @@ export async function exportGridAudio(
 	options: ExportGridOptions,
 ): Promise<{ blob: Blob; extension: string }> {
 	const { activeTracks, masterDuration } = validateExportInputs(options);
+	if (masterDuration > MAX_EXPORT_DURATION_SEC) {
+		throw new Error(
+			`Recording exceeds the ${Math.round(MAX_TRACK_DURATION_SEC / 60)}-minute audio export limit.`,
+		);
+	}
 
 	if (typeof OfflineAudioContext === "undefined") {
 		throw new Error("Offline Web Audio API is unavailable for audio export.");
