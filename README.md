@@ -1,90 +1,43 @@
-# React + Vite + Hono + Cloudflare Workers
+<div align="center">
+  <img src="./public/logo.svg" alt="Acapella Fella logo" width="96" height="96" />
+  <h1>Acapella Fella</h1>
+  <p>A 4-track browser a cappella video studio with count-in, overdubbing, metronome, end-trimming, sync nudge, and 2x2 export.</p>
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/templates/tree/main/vite-react-template)
+  <p>
+    <img src="https://img.shields.io/badge/Bun-1.4+-f9f1e1?style=for-the-badge&logo=bun&logoColor=14151a" alt="Bun" />
+    <img src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-Strict-0f172a?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Vite-7-1e1b4b?style=for-the-badge&logo=vite&logoColor=ffd62e" alt="Vite" />
+    <img src="https://img.shields.io/badge/Cloudflare_Workers-Edge-18181b?style=for-the-badge&logo=cloudflareworkers&logoColor=f38020" alt="Cloudflare Workers" />
+    <img src="https://img.shields.io/badge/Web_Audio-Metronome-091122?style=for-the-badge&color=22d3ee" alt="Web Audio API" />
+  </p>
+</div>
 
-This template provides a minimal setup for building a React application with TypeScript and Vite, designed to run on Cloudflare Workers. It features hot module replacement, ESLint integration, and the flexibility of Workers deployments.
+---
 
-![React + TypeScript + Vite + Cloudflare Workers](https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/fc7b4b62-442b-4769-641b-ad4422d74300/public)
+## Features
 
-<!-- dash-content-start -->
+- **2x2 Vocal Grid**: Record up to 4 video/audio parts with distinct stage accents (Lead, Harmony, Bass, Percussion).
+- **Count-In & Toggleable Overdub**: 1-bar visual/audio count-in before recording, plus an option to hear existing tracks while recording new layers.
+- **Web Audio Metronome**: Configurable BPM (`40–220`), Tap Tempo, `4/4` / `3/4` / `6/8` signatures, visual beat LEDs, and optional click during playback.
+- **Trim & Sync**: Non-destructively trim the end of any clip and nudge latency (`-500ms` to `+500ms`) across solo playback, Play All, looping, and export.
+- **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, local IndexedDB persistence, individual downloads, and client-side 2x2 grid video export.
+- **Headphones / Raw Vocal Mode**: Choose camera & mic devices, mirror preview, and toggle browser echo cancellation/noise suppression off for clean headphone vocals.
 
-🚀 Supercharge your web development with this powerful stack:
-
-- [**React**](https://react.dev/) - A modern UI library for building interactive interfaces
-- [**Vite**](https://vite.dev/) - Lightning-fast build tooling and development server
-- [**Hono**](https://hono.dev/) - Ultralight, modern backend framework
-- [**Cloudflare Workers**](https://developers.cloudflare.com/workers/) - Edge computing platform for global deployment
-
-### ✨ Key Features
-
-- 🔥 Hot Module Replacement (HMR) for rapid development
-- 📦 TypeScript support out of the box
-- 🛠️ ESLint configuration included
-- ⚡ Zero-config deployment to Cloudflare's global network
-- 🎯 API routes with Hono's elegant routing
-- 🔄 Full-stack development setup
-- 🔎 Built-in Observability to monitor your Worker
-
-Get started in minutes with local development or deploy directly via the Cloudflare dashboard. Perfect for building modern, performant web applications at the edge.
-
-<!-- dash-content-end -->
-
-## Getting Started
-
-To start a new project with this template, run:
+## Quick Start
 
 ```bash
-npm create cloudflare@latest -- --template=cloudflare/templates/vite-react-template
+bun install
+bun run dev
 ```
 
-A live deployment of this template is available at:
-[https://react-vite-template.templates.workers.dev](https://react-vite-template.templates.workers.dev)
-
-## Development
-
-Install dependencies:
+## Bun Toolchain
 
 ```bash
-npm install
+bun run fmt       # Format code with Bun
+bun run lint      # Lint with Bun (type-aware + React hooks)
+bun run check     # Type-check all tsconfig references
+bun test          # Run unit tests with bun:test
+bun run verify    # Format check + lint + type-check + tests + build
+bun run deploy    # Deploy to Cloudflare Workers via Wrangler
 ```
-
-Start the development server with:
-
-```bash
-npm run dev
-```
-
-Your application will be available at [http://localhost:5173](http://localhost:5173).
-
-## Production
-
-Build your project for production:
-
-```bash
-npm run build
-```
-
-Preview your build locally:
-
-```bash
-npm run preview
-```
-
-Deploy your project to Cloudflare Workers:
-
-```bash
-npm run build && npm run deploy
-```
-
-Monitor your workers:
-
-```bash
-npx wrangler tail
-```
-
-## Additional Resources
-
-- [Cloudflare Workers Documentation](https://developers.cloudflare.com/workers/)
-- [Vite Documentation](https://vitejs.dev/guide/)
-- [React Documentation](https://reactjs.org/)
-- [Hono Documentation](https://hono.dev/)
