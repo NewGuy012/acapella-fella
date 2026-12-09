@@ -53,6 +53,18 @@ describe("App smoke render", () => {
 		expect(html).toContain("--tile-aspect:16 / 9");
 		expect(html).toContain('data-outline-mode="part"');
 		expect(html).toContain("--part-accent:#22d3ee");
+		expect(html).toContain('class="stage-zoom"');
+		expect(html).toContain("Stage Zoom");
+		expect(html).toContain('aria-label="Grid zoom percentage"');
+		expect(html.indexOf('class="stage-zoom"')).toBeGreaterThan(
+			html.indexOf("Record Bass"),
+		);
+		expect(html.indexOf('class="stage-zoom"')).toBeLessThan(
+			html.indexOf("</main>"),
+		);
+		expect(html.indexOf('class="stage-zoom"')).toBeLessThan(
+			html.indexOf("<footer"),
+		);
 		expect(html.indexOf("<span>Export</span>")).toBeGreaterThan(
 			html.indexOf("<footer"),
 		);
@@ -150,20 +162,43 @@ describe("App smoke render", () => {
 		expect(defaultPopoverHtml).toContain(
 			'<h3 class="popover-section-title">Tempo</h3>',
 		);
+		expect(defaultPopoverHtml).toContain(
+			'<h3 class="popover-section-title">Toggle</h3>',
+		);
+		expect(defaultPopoverHtml).not.toContain(
+			'<h3 class="popover-section-title">Metronome</h3>',
+		);
 		expect(defaultPopoverHtml).not.toContain("Tempo &amp; Click");
 		expect(defaultPopoverHtml).toContain(
 			'<h3 class="popover-section-title">Click</h3>',
 		);
 		expect(defaultPopoverHtml).toContain("Play Click During Playback?");
 		expect(defaultPopoverHtml.indexOf(">Test<")).toBeGreaterThan(
-			defaultPopoverHtml.indexOf('class="popover-section-header"'),
+			defaultPopoverHtml.indexOf(
+				'<h3 class="popover-section-title">Tempo</h3>',
+			),
 		);
 		expect(defaultPopoverHtml.indexOf(">Test<")).toBeLessThan(
-			defaultPopoverHtml.indexOf("Metronome On"),
+			defaultPopoverHtml.indexOf('aria-label="Time signature"'),
 		);
 		expect(
 			defaultPopoverHtml.indexOf('aria-label="Time signature"'),
 		).toBeLessThan(defaultPopoverHtml.indexOf('aria-label="Tempo BPM"'));
+		expect(defaultPopoverHtml.indexOf('aria-label="Tempo BPM"')).toBeLessThan(
+			defaultPopoverHtml.indexOf(
+				'<h3 class="popover-section-title">Toggle</h3>',
+			),
+		);
+		expect(
+			defaultPopoverHtml.indexOf(
+				'<h3 class="popover-section-title">Toggle</h3>',
+			),
+		).toBeLessThan(defaultPopoverHtml.indexOf("Metronome On"));
+		expect(defaultPopoverHtml.indexOf("Metronome On")).toBeLessThan(
+			defaultPopoverHtml.indexOf(
+				'<h3 class="popover-section-title">Click</h3>',
+			),
+		);
 		expect(
 			defaultPopoverHtml.indexOf("Play Click During Playback?"),
 		).toBeGreaterThan(
@@ -210,6 +245,10 @@ describe("App smoke render", () => {
 		);
 		expect(settingsHtml).toContain("Track Color");
 		expect(settingsHtml).not.toContain("Track Box Outline");
+		expect(settingsHtml).not.toContain("Stage Zoom");
+		expect(settingsHtml).not.toContain("zoom-control");
+		expect(settingsHtml).toContain("Audio Sync");
+		expect(settingsHtml).toContain("Auto: Device");
 		expect(settingsHtml).toContain('aria-label="Custom track color"');
 	});
 

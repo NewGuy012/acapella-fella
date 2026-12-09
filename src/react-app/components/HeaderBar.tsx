@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
-import { clampBpm, clampGridZoom, getBeatsPerBar } from "../lib/timeline.ts";
+import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
 import {
-	DEFAULT_GRID_ZOOM,
 	getVideoDimensions,
 	MAX_BPM,
-	MAX_GRID_ZOOM,
 	MIN_BPM,
-	MIN_GRID_ZOOM,
 	type StudioSettings,
 	TIME_SIGNATURES,
 	type TimeSignature,
@@ -18,7 +15,7 @@ import {
 	type VideoAspectRatio,
 	type VideoResolution,
 } from "../lib/types.ts";
-import { InfoIcon, MetronomeIcon, SettingsIcon, ZoomIcon } from "./Icons.tsx";
+import { InfoIcon, MetronomeIcon, SettingsIcon } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
 
 interface HeaderBarProps {
@@ -99,7 +96,7 @@ export function MetronomePopover({
 		>
 			<div className="popover-section">
 				<div className="popover-section-header">
-					<h3 className="popover-section-title">Metronome</h3>
+					<h3 className="popover-section-title">Tempo</h3>
 					<button
 						type="button"
 						className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
@@ -111,42 +108,6 @@ export function MetronomePopover({
 						{practiceClickActive ? "Stop Click" : "Test"}
 					</button>
 				</div>
-
-				<div className="controls-row metronome-toggle-row">
-					<button
-						type="button"
-						className={`ghost-btn compact ${settings.metronomeEnabled ? "is-active" : ""}`}
-						onClick={() =>
-							onUpdateSettings({
-								metronomeEnabled: !settings.metronomeEnabled,
-							})
-						}
-						aria-pressed={settings.metronomeEnabled}
-						title="Enable metronome click during count-in and recording"
-					>
-						<MetronomeIcon />
-						<span>Metronome {settings.metronomeEnabled ? "On" : "Off"}</span>
-					</button>
-
-					<button
-						type="button"
-						className={`ghost-btn compact ${settings.metronomeSync ? "is-sync" : ""}`}
-						onClick={() =>
-							onUpdateSettings({
-								metronomeSync: !settings.metronomeSync,
-							})
-						}
-						disabled={isBusyRecording}
-						aria-pressed={settings.metronomeSync}
-						title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
-					>
-						<span>Metronome Sync {settings.metronomeSync ? "On" : "Off"}</span>
-					</button>
-				</div>
-			</div>
-
-			<div className="popover-section">
-				<h3 className="popover-section-title">Tempo</h3>
 
 				<div className="controls-row">
 					<select
@@ -254,6 +215,42 @@ export function MetronomePopover({
 			</div>
 
 			<div className="popover-section">
+				<h3 className="popover-section-title">Toggle</h3>
+
+				<div className="controls-row metronome-toggle-row">
+					<button
+						type="button"
+						className={`ghost-btn compact ${settings.metronomeEnabled ? "is-active" : ""}`}
+						onClick={() =>
+							onUpdateSettings({
+								metronomeEnabled: !settings.metronomeEnabled,
+							})
+						}
+						aria-pressed={settings.metronomeEnabled}
+						title="Enable metronome click during count-in and recording"
+					>
+						<MetronomeIcon />
+						<span>Metronome {settings.metronomeEnabled ? "On" : "Off"}</span>
+					</button>
+
+					<button
+						type="button"
+						className={`ghost-btn compact ${settings.metronomeSync ? "is-sync" : ""}`}
+						onClick={() =>
+							onUpdateSettings({
+								metronomeSync: !settings.metronomeSync,
+							})
+						}
+						disabled={isBusyRecording}
+						aria-pressed={settings.metronomeSync}
+						title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
+					>
+						<span>Metronome Sync {settings.metronomeSync ? "On" : "Off"}</span>
+					</button>
+				</div>
+			</div>
+
+			<div className="popover-section">
 				<h3 className="popover-section-title">Click</h3>
 
 				<label
@@ -288,7 +285,7 @@ interface SettingsPopoverProps {
 	microphones: readonly MediaDeviceInfo[];
 }
 
-/** Studio settings dropdown for devices, grid appearance, Track Color, zoom, and latency calibration. */
+/** Studio settings dropdown for devices, grid appearance, Track Color, and latency calibration. */
 export function SettingsPopover({
 	settings,
 	onUpdateSettings,
@@ -300,13 +297,6 @@ export function SettingsPopover({
 	cameras,
 	microphones,
 }: SettingsPopoverProps) {
-	const zoomPercent = Math.round(settings.gridZoom * 100);
-	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
-
-	const stepZoom = (delta: number) => {
-		onUpdateSettings({ gridZoom: clampGridZoom(settings.gridZoom + delta) });
-	};
-
 	return (
 		<div
 			className="settings-popover"
@@ -467,66 +457,6 @@ export function SettingsPopover({
 						)}
 					</div>
 				</div>
-
-				<div className="popover-field">
-					<span className="popover-field-label">Stage Zoom</span>
-					<div className="zoom-control" role="group" aria-label="Grid zoom">
-						<ZoomIcon className="zoom-icon" width={14} height={14} />
-						<button
-							type="button"
-							className="icon-step-btn"
-							onClick={() => stepZoom(-0.1)}
-							disabled={settings.gridZoom <= MIN_GRID_ZOOM}
-							aria-label="Zoom out grid"
-							title="Zoom out grid"
-						>
-							-
-						</button>
-						<input
-							type="range"
-							className="zoom-slider"
-							min={MIN_GRID_ZOOM}
-							max={MAX_GRID_ZOOM}
-							step={0.05}
-							value={settings.gridZoom}
-							aria-label="Grid zoom percentage"
-							aria-valuetext={`${zoomPercent}%`}
-							title="Adjust 2x2 grid size to fit your screen"
-							onChange={(event) =>
-								onUpdateSettings({
-									gridZoom: clampGridZoom(Number(event.target.value)),
-								})
-							}
-						/>
-						<button
-							type="button"
-							className="icon-step-btn"
-							onClick={() => stepZoom(0.1)}
-							disabled={settings.gridZoom >= MAX_GRID_ZOOM}
-							aria-label="Zoom in grid"
-							title="Zoom in grid"
-						>
-							+
-						</button>
-						<button
-							type="button"
-							className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
-							onClick={() => onUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })}
-							aria-label={
-								isCustomZoom
-									? `Reset grid zoom from ${zoomPercent}% to 100%`
-									: "Grid zoom 100%"
-							}
-							title={
-								isCustomZoom
-									? "Reset grid zoom to 100% (Fit)"
-									: "Default screen fit (100%)"
-							}
-						>
-							{zoomPercent}%
-						</button>
-					</div>
-				</div>
 			</div>
 
 			<div className="popover-section">
@@ -534,11 +464,11 @@ export function SettingsPopover({
 
 				<div className="popover-calibration">
 					<div className="popover-calibration-header">
-						<span>Audio Latency Sync</span>
+						<span>Audio Sync</span>
 						<strong>
 							{settings.recordingLatencyMs > 0
 								? `Calibrated: ${settings.recordingLatencyMs}ms`
-								: "Auto (device latency)"}
+								: "Auto: Device"}
 						</strong>
 					</div>
 					<div className="popover-calibration-actions">

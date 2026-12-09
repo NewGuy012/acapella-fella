@@ -8,6 +8,7 @@ import {
 } from "react";
 import "./App.css";
 import { HeaderBar } from "./components/HeaderBar.tsx";
+import { ZoomIcon } from "./components/Icons.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
@@ -48,6 +49,7 @@ import { type BeatEvent, MetronomeEngine } from "./lib/metronome.ts";
 import { loadSettings, saveSettings } from "./lib/storage.ts";
 import {
 	calculateTapTempoBpm,
+	clampGridZoom,
 	clampRecordingLatencyMs,
 	clampSyncOffsetMs,
 	clampTrimEnd,
@@ -60,8 +62,11 @@ import {
 	sanitizeSettings,
 } from "./lib/timeline.ts";
 import {
+	DEFAULT_GRID_ZOOM,
 	DEFAULT_SETTINGS,
 	getVideoDimensions,
+	MAX_GRID_ZOOM,
+	MIN_GRID_ZOOM,
 	SLOT_ACCENTS,
 	SLOT_INDICES,
 	type SlotIndex,
@@ -2064,6 +2069,13 @@ function App() {
 		settings.videoAspectRatio,
 		settings.videoResolution,
 	);
+	const zoomPercent = Math.round(settings.gridZoom * 100);
+	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
+	const stepZoom = (delta: number) => {
+		handleUpdateSettings({
+			gridZoom: clampGridZoom(settings.gridZoom + delta),
+		});
+	};
 
 	return (
 		<div className="studio-shell">
@@ -2129,6 +2141,68 @@ function App() {
 							setLivePreviewRef={setLivePreviewRef}
 						/>
 					))}
+				</div>
+
+				<div className="stage-zoom">
+					<div className="zoom-control" role="group" aria-label="Grid zoom">
+						<ZoomIcon className="zoom-icon" width={14} height={14} />
+						<span className="zoom-label">Stage Zoom</span>
+						<button
+							type="button"
+							className="icon-step-btn"
+							onClick={() => stepZoom(-0.1)}
+							disabled={settings.gridZoom <= MIN_GRID_ZOOM}
+							aria-label="Zoom out grid"
+							title="Zoom out grid"
+						>
+							-
+						</button>
+						<input
+							type="range"
+							className="zoom-slider"
+							min={MIN_GRID_ZOOM}
+							max={MAX_GRID_ZOOM}
+							step={0.05}
+							value={settings.gridZoom}
+							aria-label="Grid zoom percentage"
+							aria-valuetext={`${zoomPercent}%`}
+							title="Adjust 2x2 grid size to fit your screen"
+							onChange={(event) =>
+								handleUpdateSettings({
+									gridZoom: clampGridZoom(Number(event.target.value)),
+								})
+							}
+						/>
+						<button
+							type="button"
+							className="icon-step-btn"
+							onClick={() => stepZoom(0.1)}
+							disabled={settings.gridZoom >= MAX_GRID_ZOOM}
+							aria-label="Zoom in grid"
+							title="Zoom in grid"
+						>
+							+
+						</button>
+						<button
+							type="button"
+							className={`zoom-reset-btn ${isCustomZoom ? "is-custom" : ""}`}
+							onClick={() =>
+								handleUpdateSettings({ gridZoom: DEFAULT_GRID_ZOOM })
+							}
+							aria-label={
+								isCustomZoom
+									? `Reset grid zoom from ${zoomPercent}% to 100%`
+									: "Grid zoom 100%"
+							}
+							title={
+								isCustomZoom
+									? "Reset grid zoom to 100% (Fit)"
+									: "Default screen fit (100%)"
+							}
+						>
+							{zoomPercent}%
+						</button>
+					</div>
 				</div>
 			</main>
 
