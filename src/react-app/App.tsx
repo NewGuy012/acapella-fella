@@ -34,6 +34,7 @@ function App() {
 			<h1>Vite + React + Hono + Cloudflare</h1>
 			<div className="card">
 				<button
+					type="button"
 					onClick={() => setCount((count) => count + 1)}
 					aria-label="increment"
 				>
@@ -45,8 +46,9 @@ function App() {
 			</div>
 			<div className="card">
 				<button
+					type="button"
 					onClick={() => {
-						fetch("/api/")
+						void fetch("/api/")
 							.then((res) => res.json() as Promise<{ name: string }>)
 							.then((data) => setName(data.name));
 					}}

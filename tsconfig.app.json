@@ -22,5 +22,6 @@
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedSideEffectImports": true
 	},
-	"include": ["src/react-app"]
+	"include": ["src/react-app"],
+	"exclude": ["src/react-app/**/*.test.ts", "src/react-app/**/*.test.tsx"]
 }

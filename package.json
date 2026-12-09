@@ -1,6 +1,6 @@
 {
 	"name": "acapella-fella",
-	"description": "A template for building a React application with Vite, Hono, and Cloudflare Workers",
+	"description": "4-track browser a cappella video studio built with React, Vite, Bun, and Cloudflare Workers",
 	"cloudflare": {
 		"label": "Vite React Template",
 		"products": [
@@ -18,29 +18,27 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.52.1",
-		"@eslint/js": "9.39.1",
+		"@types/bun": "^1.4.5",
 		"@types/node": "24.10.1",
 		"@types/react": "19.2.7",
 		"@types/react-dom": "19.2.3",
 		"@vitejs/plugin-react": "5.1.1",
-		"eslint": "9.39.2",
-		"eslint-plugin-react-hooks": "7.0.1",
-		"eslint-plugin-react-refresh": "0.4.24",
-		"globals": "16.5.0",
-		"typescript": "5.9.3",
-		"typescript-eslint": "8.48.0",
 		"vite": "^7.0.0",
 		"wrangler": "4.136.1"
 	},
 	"private": true,
 	"scripts": {
-		"build": "tsc -b && vite build",
-		"cf-typegen": "wrangler types",
-		"check": "tsc && vite build && wrangler deploy --dry-run",
-		"deploy": "wrangler deploy",
-		"dev": "vite",
-		"lint": "eslint .",
-		"preview": "npm run build && vite preview"
+		"dev": "bun --bun vite",
+		"build": "bun check --no-script && bun --bun vite build",
+		"preview": "bun run build && bun --bun vite preview",
+		"lint": "bun lint --no-script --ignore-pattern worker-configuration.d.ts --max-warnings 0",
+		"fmt": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts",
+		"fmt:check": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts --check",
+		"check": "bun check --no-script",
+		"test": "bun test",
+		"verify": "bun run fmt:check && bun run lint && bun run check && bun test && bun --bun vite build",
+		"cf-typegen": "bunx wrangler types",
+		"deploy": "bunx wrangler deploy"
 	},
 	"type": "module"
 }
