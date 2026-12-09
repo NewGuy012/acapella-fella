@@ -515,7 +515,7 @@ export function SettingsPopover({
 	);
 }
 
-/** Sticky studio header bar with brand lockup, left-aligned live controls strip, and studio actions. */
+/** Sticky studio header bar with brand lockup, centered metronome strip, and studio actions. */
 export function HeaderBar({
 	settings,
 	onUpdateSettings,
