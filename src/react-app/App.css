@@ -27,10 +27,9 @@
 }
 
 .header-top {
-	max-width: 1120px;
-	margin: 0 auto;
+	width: 100%;
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	align-items: center;
 	gap: 0.45rem 0.85rem;
 	padding: 0.42rem 1.1rem;
@@ -963,7 +962,7 @@
 }
 
 .projects-sidebar.is-expanded {
-	width: 216px;
+	width: 16.5rem;
 	background: var(--surface-strong);
 	border-right-color: var(--border-strong);
 	box-shadow: 12px 0 32px rgba(0, 0, 0, 0.35);
@@ -1957,8 +1956,7 @@
 }
 
 .transport-inner {
-	max-width: 1120px;
-	margin: 0 auto;
+	width: 100%;
 	padding: 0.45rem 1.1rem 0.3rem;
 	display: flex;
 	flex-wrap: wrap;
@@ -2008,15 +2006,17 @@
 }
 
 .timeline-scrubber {
-	flex: 1;
+	flex: 1 1 170px;
 	min-width: 170px;
+	margin-inline: 1rem;
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
 }
 
 .master-range {
-	flex: 1;
+	flex: 1 1 0%;
+	width: 100%;
 	min-width: 0;
 	accent-color: var(--brand-cyan);
 }
@@ -2071,7 +2071,7 @@
 		top: 0;
 		bottom: 0;
 		left: 0;
-		width: min(224px, 100%);
+		width: min(16.5rem, 100%);
 		z-index: 26;
 		box-shadow: 20px 0 50px rgba(0, 0, 0, 0.6);
 	}
@@ -2091,6 +2091,10 @@
 	.header-live-strip {
 		order: 3;
 		flex: 1 0 100%;
+	}
+
+	.timeline-scrubber {
+		margin-inline: 0;
 	}
 
 	.metronome-popover,
