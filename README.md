@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/React-19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-0f172a?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Cloudflare_Workers-Edge-18181b?style=for-the-badge&logo=cloudflareworkers&logoColor=f38020" alt="Cloudflare Workers" />
-    <img src="https://img.shields.io/badge/Web_Audio-Metronome-091122?style=for-the-badge&color=22d3ee" alt="Web Audio API" />
+    <img src="https://img.shields.io/badge/Web_Audio-Metronome_%26_FX-091122?style=for-the-badge&color=22d3ee" alt="Web Audio API" />
   </p>
 </div>
 
