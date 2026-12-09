@@ -12,6 +12,7 @@ import {
 	clampSyncOffsetMs,
 	clampTrimEnd,
 	formatTime,
+	getTrackStartSec,
 } from "../lib/timeline.ts";
 import {
 	MIN_TRIM_SEC,
@@ -104,6 +105,13 @@ export function TrackTile({
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
 
+	const trimStartSec = track ? getTrackStartSec(track) : 0;
+	const playableMaxSec = track
+		? Math.max(0.1, track.durationSec - trimStartSec)
+		: 0;
+	const playableTrimSec = track
+		? Math.max(0, track.trimEndSec - trimStartSec)
+		: 0;
 	const isTrimmed =
 		track !== null && track.trimEndSec < track.durationSec - 0.05;
 	const hasTrimOrSync =
@@ -111,12 +119,15 @@ export function TrackTile({
 	const hasFx = track !== null && hasActiveEffects(track.effects);
 
 	const trimFraction =
-		track && track.durationSec > 0
-			? Math.min(1, track.trimEndSec / track.durationSec)
+		track && playableMaxSec > 0
+			? Math.min(1, playableTrimSec / playableMaxSec)
 			: 1;
 	const playFraction =
-		track && track.durationSec > 0
-			? Math.min(1, Math.max(0, currentTimeSec / track.durationSec))
+		track && playableMaxSec > 0
+			? Math.min(
+					1,
+					Math.max(0, (currentTimeSec - trimStartSec) / playableMaxSec),
+				)
 			: 0;
 	const recRefFraction =
 		referenceDurationSec > 0
@@ -287,8 +298,8 @@ export function TrackTile({
 					<span>{accent.label}</span>
 					{track && !isActiveCapture && (
 						<span className="slot-duration">
-							{formatTime(track.trimEndSec, true)}
-							{isTrimmed ? ` / ${formatTime(track.durationSec, true)}` : ""}
+							{formatTime(playableTrimSec, true)}
+							{isTrimmed ? ` / ${formatTime(playableMaxSec, true)}` : ""}
 						</span>
 					)}
 				</div>
@@ -477,14 +488,17 @@ export function TrackTile({
 								<div className="editor-label">
 									<span>Trim End</span>
 									<strong>
-										{formatTime(track.trimEndSec, true)} /{" "}
-										{formatTime(track.durationSec, true)}
+										{formatTime(playableTrimSec, true)} /{" "}
+										{formatTime(playableMaxSec, true)}
 									</strong>
 								</div>
 								<div className="editor-controls">
 									<input
 										type="range"
-										min={Math.min(MIN_TRIM_SEC, track.durationSec)}
+										min={Math.min(
+											track.durationSec,
+											trimStartSec + MIN_TRIM_SEC,
+										)}
 										max={track.durationSec}
 										step={0.05}
 										value={track.trimEndSec}
@@ -494,6 +508,7 @@ export function TrackTile({
 												trimEndSec: clampTrimEnd(
 													Number(event.target.value),
 													track.durationSec,
+													trimStartSec,
 												),
 											})
 										}
@@ -506,10 +521,11 @@ export function TrackTile({
 												trimEndSec: clampTrimEnd(
 													currentTimeSec,
 													track.durationSec,
+													trimStartSec,
 												),
 											})
 										}
-										disabled={currentTimeSec < MIN_TRIM_SEC}
+										disabled={currentTimeSec < trimStartSec + MIN_TRIM_SEC}
 										title="Set end trim to this track's current playback position"
 									>
 										Here

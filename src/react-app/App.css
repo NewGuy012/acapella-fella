@@ -145,6 +145,19 @@
 	background: rgba(34, 211, 238, 0.24);
 }
 
+.bpm-control.is-locked,
+.sig-select:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.icon-step-btn:disabled,
+.bpm-input:disabled,
+.ghost-btn:disabled {
+	opacity: 0.52;
+	cursor: not-allowed;
+}
+
 .icon-step-btn {
 	border: none;
 	background: transparent;
@@ -298,6 +311,12 @@
 	background: rgba(167, 139, 250, 0.18);
 	border-color: rgba(167, 139, 250, 0.55);
 	color: #ede9fe;
+}
+
+.ghost-btn.is-sync {
+	background: rgba(52, 211, 153, 0.16);
+	border-color: rgba(52, 211, 153, 0.55);
+	color: #d1fae5;
 }
 
 .ghost-btn.is-danger {
@@ -498,6 +517,47 @@
 	font-size: 0.72rem;
 	color: var(--text-muted);
 	margin-top: 0.15rem;
+	line-height: 1.3;
+}
+
+.popover-calibration {
+	padding-top: 0.65rem;
+	border-top: 1px solid var(--border-subtle);
+	display: flex;
+	flex-direction: column;
+	gap: 0.42rem;
+}
+
+.popover-calibration-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	font-size: 0.78rem;
+}
+
+.popover-calibration-header strong {
+	font-size: 0.72rem;
+	color: var(--brand-cyan);
+	font-variant-numeric: tabular-nums;
+}
+
+.popover-calibration-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.popover-calibration small {
+	font-size: 0.71rem;
+	color: var(--text-muted);
+	line-height: 1.3;
+}
+
+.popover-calibration-error {
+	margin: 0;
+	font-size: 0.72rem;
+	color: #fda4af;
 	line-height: 1.3;
 }
 

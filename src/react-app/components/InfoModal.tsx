@@ -38,6 +38,16 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 				description:
 					"Plays the metronome click alongside tracks during Play All and Solo playback (never included in 2x2 exports).",
 			},
+			{
+				label: "Metronome Sync On / Off",
+				description:
+					"Default On. Locks BPM and time signature once tracks exist, syncs overdubs and Play Click to one sample-accurate audio clock, pre-rolls recording start, and pre-fills device latency compensation.",
+			},
+			{
+				label: "Calibrate Sync (Audio / Cam)",
+				description:
+					"Plays 4 short clicks into your mic to measure speaker, headphone, or Bluetooth round-trip latency and auto-compensate new recordings.",
+			},
 		],
 	},
 	{

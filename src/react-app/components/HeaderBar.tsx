@@ -33,6 +33,9 @@ export interface HeaderBarProps {
 	hasTracks: boolean;
 	isBusyRecording: boolean;
 	exportProgress: number | null;
+	isCalibrating?: boolean;
+	calibrationError?: string | null;
+	onCalibrateSync?: () => void;
 	onExportVideo: () => void;
 	onExportAudio: () => void;
 	onCancelExport: () => void;
@@ -52,6 +55,9 @@ export function HeaderBar({
 	hasTracks,
 	isBusyRecording,
 	exportProgress,
+	isCalibrating = false,
+	calibrationError = null,
+	onCalibrateSync,
 	onExportVideo,
 	onExportAudio,
 	onCancelExport,
@@ -95,6 +101,9 @@ export function HeaderBar({
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 	const isExporting = exportProgress !== null;
 	const exportDisabled = !hasTracks || isBusyRecording;
+	const tempoLocked = settings.metronomeSync && hasTracks;
+	const tempoLockReason =
+		"Tempo locked to recorded tracks while Metronome Sync is On (toggle Off or clear tracks to edit)";
 	const zoomPercent = Math.round(settings.gridZoom * 100);
 	const isCustomZoom = Math.abs(settings.gridZoom - DEFAULT_GRID_ZOOM) > 0.005;
 
@@ -276,6 +285,53 @@ export function HeaderBar({
 											</small>
 										</div>
 									</label>
+
+									<div className="popover-calibration">
+										<div className="popover-calibration-header">
+											<span>Audio Latency Sync</span>
+											<strong>
+												{settings.recordingLatencyMs > 0
+													? `Calibrated: ${settings.recordingLatencyMs}ms`
+													: "Auto (device latency)"}
+											</strong>
+										</div>
+										<div className="popover-calibration-actions">
+											<button
+												type="button"
+												className="ghost-btn compact"
+												onClick={onCalibrateSync}
+												disabled={
+													isBusyRecording ||
+													isExporting ||
+													isCalibrating ||
+													!onCalibrateSync
+												}
+											>
+												{isCalibrating ? "Listening..." : "Calibrate Sync"}
+											</button>
+											{settings.recordingLatencyMs > 0 && (
+												<button
+													type="button"
+													className="ghost-btn compact"
+													onClick={() =>
+														onUpdateSettings({ recordingLatencyMs: 0 })
+													}
+													disabled={isCalibrating}
+												>
+													Reset
+												</button>
+											)}
+										</div>
+										<small>
+											Plays 4 quick clicks to measure speaker, mic, or Bluetooth
+											delay for future recordings.
+										</small>
+										{calibrationError && (
+											<p className="popover-calibration-error" role="alert">
+												{calibrationError}
+											</p>
+										)}
+									</div>
 								</div>
 							)}
 						</div>
@@ -393,11 +449,15 @@ export function HeaderBar({
 							{practiceClickActive ? "Stop Click" : "Test"}
 						</button>
 
-						<div className="bpm-control">
+						<div
+							className={`bpm-control ${tempoLocked ? "is-locked" : ""}`}
+							title={tempoLocked ? tempoLockReason : undefined}
+						>
 							<button
 								type="button"
 								className="icon-step-btn"
 								onClick={() => stepBpm(-1)}
+								disabled={tempoLocked}
 								aria-label="Decrease BPM"
 							>
 								-
@@ -409,6 +469,7 @@ export function HeaderBar({
 									min={MIN_BPM}
 									max={MAX_BPM}
 									value={bpmDraft ?? String(settings.bpm)}
+									disabled={tempoLocked}
 									aria-label="Tempo BPM"
 									onChange={(event) => {
 										const raw = event.target.value;
@@ -442,6 +503,7 @@ export function HeaderBar({
 								type="button"
 								className="icon-step-btn"
 								onClick={() => stepBpm(1)}
+								disabled={tempoLocked}
 								aria-label="Increase BPM"
 							>
 								+
@@ -455,7 +517,10 @@ export function HeaderBar({
 								setBpmDraft(null);
 								onTapTempo();
 							}}
-							title="Tap repeatedly to set BPM"
+							disabled={tempoLocked}
+							title={
+								tempoLocked ? tempoLockReason : "Tap repeatedly to set BPM"
+							}
 						>
 							Tap
 						</button>
@@ -463,7 +528,9 @@ export function HeaderBar({
 						<select
 							className="sig-select"
 							value={settings.timeSignature}
+							disabled={tempoLocked}
 							aria-label="Time signature"
+							title={tempoLocked ? tempoLockReason : "Time signature"}
 							onChange={(event) =>
 								onUpdateSettings({
 									timeSignature: event.target.value as TimeSignature,
@@ -566,6 +633,20 @@ export function HeaderBar({
 								{zoomPercent}%
 							</button>
 						</div>
+
+						<button
+							type="button"
+							className={`ghost-btn compact ${settings.metronomeSync ? "is-sync" : ""}`}
+							onClick={() =>
+								onUpdateSettings({ metronomeSync: !settings.metronomeSync })
+							}
+							aria-pressed={settings.metronomeSync}
+							title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
+						>
+							<span>
+								Metronome Sync {settings.metronomeSync ? "On" : "Off"}
+							</span>
+						</button>
 
 						<button
 							type="button"
