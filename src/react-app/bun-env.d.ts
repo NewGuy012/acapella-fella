@@ -1,5 +1,3 @@
-/// <reference types="bun" />
-
 declare module "*.css" {}
 
 declare module "*.svg" {
