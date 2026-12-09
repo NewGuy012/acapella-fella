@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import App from "./App.tsx";
+import { HeaderBar } from "./components/HeaderBar.tsx";
 import { InfoModal } from "./components/InfoModal.tsx";
+import { DEFAULT_SETTINGS } from "./lib/types.ts";
 
 describe("App smoke render", () => {
 	test("renders studio header, 4 track tiles, and transport bar", () => {
@@ -68,5 +70,30 @@ describe("App smoke render", () => {
 		expect(html.indexOf("Local-Only Storage")).toBeLessThan(
 			html.indexOf("Metronome"),
 		);
+
+		const activeClickHtml = renderToStaticMarkup(
+			<HeaderBar
+				settings={{ ...DEFAULT_SETTINGS, gridZoom: 1.25 }}
+				onUpdateSettings={() => undefined}
+				onTapTempo={() => undefined}
+				activeBeat={null}
+				practiceClickActive
+				onTogglePracticeClick={() => undefined}
+				hasTracks={false}
+				isBusyRecording={false}
+				exportProgress={null}
+				isCalibrating={false}
+				calibrationError={null}
+				onCalibrateSync={() => undefined}
+				onExportVideo={() => undefined}
+				onExportAudio={() => undefined}
+				onCancelExport={() => undefined}
+				cameras={[]}
+				microphones={[]}
+				onRefreshDevices={() => undefined}
+			/>,
+		);
+		expect(activeClickHtml).toContain("Stop Click");
+		expect(activeClickHtml).toContain("controls-trigger-btn is-active");
 	});
 });
