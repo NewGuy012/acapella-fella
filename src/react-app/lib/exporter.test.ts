@@ -212,7 +212,7 @@ describe("audio exporter", () => {
 					null,
 				],
 			}),
-		).rejects.toThrow("30-minute audio export limit");
+		).rejects.toThrow("15-minute audio export limit");
 	});
 
 	test("exportGridVideo refuses to export when browser tab is hidden", async () => {
