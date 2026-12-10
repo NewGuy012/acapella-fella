@@ -406,44 +406,70 @@ describe("App smoke render", () => {
 			populatedSidebarHtml.match(/class="projects-nav-row"/g)?.length,
 		).toBe(4);
 
+		const baseTime = 1_700_000_000_000;
+		const newestFirstProjects = Array.from({ length: 5 }, (_, index) => {
+			const songNumber = 5 - index;
+			return {
+				...sampleProject,
+				id: `proj-${songNumber}`,
+				name: `Song ${songNumber}`,
+				createdAt: baseTime + songNumber * 1000,
+				updatedAt: baseTime + songNumber * 1000,
+			};
+		});
+		const extractTitleColors = (html: string) =>
+			Array.from(
+				html.matchAll(/<span class="project-card-name" style="color:([^"]+)"/g),
+				(match) => match[1],
+			);
+		const sidebarProps = {
+			open: true,
+			activeProjectId: null,
+			activeProjectName: "",
+			isDirty: false,
+			recordedCount: 0,
+			isBusy: false,
+			storageEstimate: null,
+			onToggleOpen: () => undefined,
+			onClose: () => undefined,
+			onNewProject: () => undefined,
+			onSaveProject: () => undefined,
+			onSaveAsProject: () => undefined,
+			onLoadProject: () => undefined,
+			onRenameProject: () => undefined,
+			onDuplicateProject: () => undefined,
+			onDeleteProject: () => undefined,
+			onExportProjectZip: () => undefined,
+			onImportProjectZip: () => undefined,
+		};
+
 		const cycledSidebarHtml = renderToStaticMarkup(
+			<ProjectsSidebar {...sidebarProps} projects={newestFirstProjects} />,
+		);
+		expect(extractTitleColors(cycledSidebarHtml)).toEqual([
+			SLOT_ACCENTS[0].color,
+			SLOT_ACCENTS[3].color,
+			SLOT_ACCENTS[2].color,
+			SLOT_ACCENTS[1].color,
+			SLOT_ACCENTS[0].color,
+		]);
+
+		const reorderedAfterEditProjects = [
+			{ ...newestFirstProjects[3], updatedAt: baseTime + 10_000 },
+			...newestFirstProjects.slice(0, 3),
+			newestFirstProjects[4],
+		];
+		const reorderedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
-				open
-				projects={Array.from({ length: 5 }, (_, index) => ({
-					...sampleProject,
-					id: `proj-${index}`,
-					name: `Song ${index + 1}`,
-				}))}
-				activeProjectId={null}
-				activeProjectName=""
-				isDirty={false}
-				recordedCount={0}
-				isBusy={false}
-				storageEstimate={null}
-				onToggleOpen={() => undefined}
-				onClose={() => undefined}
-				onNewProject={() => undefined}
-				onSaveProject={() => undefined}
-				onSaveAsProject={() => undefined}
-				onLoadProject={() => undefined}
-				onRenameProject={() => undefined}
-				onDuplicateProject={() => undefined}
-				onDeleteProject={() => undefined}
-				onExportProjectZip={() => undefined}
-				onImportProjectZip={() => undefined}
+				{...sidebarProps}
+				projects={reorderedAfterEditProjects}
 			/>,
 		);
-		const titleColors = Array.from(
-			cycledSidebarHtml.matchAll(
-				/<span class="project-card-name" style="color:([^"]+)"/g,
-			),
-			(match) => match[1],
-		);
-		expect(titleColors).toEqual([
-			SLOT_ACCENTS[0].color,
+		expect(extractTitleColors(reorderedSidebarHtml)).toEqual([
 			SLOT_ACCENTS[1].color,
-			SLOT_ACCENTS[2].color,
+			SLOT_ACCENTS[0].color,
 			SLOT_ACCENTS[3].color,
+			SLOT_ACCENTS[2].color,
 			SLOT_ACCENTS[0].color,
 		]);
 

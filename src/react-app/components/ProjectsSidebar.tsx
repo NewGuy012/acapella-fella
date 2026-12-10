@@ -148,6 +148,20 @@ export function ProjectsSidebar({
 			: activeProjectId
 				? `Save changes to "${activeProjectName}"`
 				: "Save current recording locally";
+	const titleColorById = open
+		? new Map(
+				projects
+					.map((project, index) => ({ project, index }))
+					.sort(
+						(a, b) =>
+							a.project.createdAt - b.project.createdAt || b.index - a.index,
+					)
+					.map(({ project }, order) => [
+						project.id,
+						SLOT_ACCENTS[order % SLOT_ACCENTS.length].color,
+					]),
+			)
+		: null;
 
 	return (
 		<>
@@ -358,12 +372,12 @@ export function ProjectsSidebar({
 							role="list"
 							aria-labelledby={savedTitleId}
 						>
-							{projects.map((project, index) => {
+							{projects.map((project) => {
 								const isActive = project.id === activeProjectId;
 								const isRenaming = renamingId === project.id;
 								const isConfirmDelete = confirmDeleteId === project.id;
 								const titleColor =
-									SLOT_ACCENTS[index % SLOT_ACCENTS.length].color;
+									titleColorById?.get(project.id) ?? SLOT_ACCENTS[0].color;
 
 								return (
 									<div
