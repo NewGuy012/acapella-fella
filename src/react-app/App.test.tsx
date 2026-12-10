@@ -395,6 +395,10 @@ describe("App smoke render", () => {
 		);
 		expect(populatedSidebarHtml).toContain("Saved Recordings");
 		expect(populatedSidebarHtml).toContain(
+			'aria-label="Sort recordings oldest to newest"',
+		);
+		expect(populatedSidebarHtml).toContain('aria-pressed="false"');
+		expect(populatedSidebarHtml).toContain(
 			'class="projects-section-badge">1</span>',
 		);
 		expect(populatedSidebarHtml).toContain("Sunday Quartet");

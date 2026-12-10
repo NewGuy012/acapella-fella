@@ -8,6 +8,7 @@ import {
 	SLOT_INDICES,
 } from "../lib/types.ts";
 import {
+	ArrowUpDownIcon,
 	CopyIcon,
 	DownloadIcon,
 	EditIcon,
@@ -91,6 +92,7 @@ export function ProjectsSidebar({
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [renameDraft, setRenameDraft] = useState("");
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+	const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
 
 	useEffect(() => {
 		onCloseRef.current = onClose;
@@ -162,6 +164,8 @@ export function ProjectsSidebar({
 					]),
 			)
 		: null;
+	const displayedProjects =
+		sortOrder === "oldest" ? [...projects].reverse() : projects;
 
 	return (
 		<>
@@ -364,7 +368,33 @@ export function ProjectsSidebar({
 							<h3 id={savedTitleId} className="projects-section-title">
 								Saved Recordings
 							</h3>
-							<span className="projects-section-badge">{projects.length}</span>
+							<div className="projects-section-controls">
+								<button
+									type="button"
+									className={`projects-sort-btn ${sortOrder === "oldest" ? "is-active" : ""}`}
+									aria-pressed={sortOrder === "oldest"}
+									aria-label={
+										sortOrder === "newest"
+											? "Sort recordings oldest to newest"
+											: "Sort recordings newest to oldest"
+									}
+									title={
+										sortOrder === "newest"
+											? "Newest to oldest (click to reverse)"
+											: "Oldest to newest (click to reverse)"
+									}
+									onClick={() =>
+										setSortOrder((prev) =>
+											prev === "newest" ? "oldest" : "newest",
+										)
+									}
+								>
+									<ArrowUpDownIcon width={12} height={12} />
+								</button>
+								<span className="projects-section-badge">
+									{projects.length}
+								</span>
+							</div>
 						</div>
 
 						<div
@@ -372,7 +402,7 @@ export function ProjectsSidebar({
 							role="list"
 							aria-labelledby={savedTitleId}
 						>
-							{projects.map((project) => {
+							{displayedProjects.map((project) => {
 								const isActive = project.id === activeProjectId;
 								const isRenaming = renamingId === project.id;
 								const isConfirmDelete = confirmDeleteId === project.id;
