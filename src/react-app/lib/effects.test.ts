@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+	areEffectsEqual,
 	type BoundMediaSource,
 	type BoundSlotFx,
 	clampEffects,
 	createTrackFxChain,
 	DEFAULT_EFFECTS,
+	findFxPresetId,
 	FX_PRESETS,
 	hasActiveEffects,
 	syncMediaElementFx,
@@ -58,9 +60,26 @@ describe("vocal effects helpers", () => {
 		if (dryPreset) {
 			expect(hasActiveEffects(dryPreset.effects)).toBe(false);
 		}
+		const labels = FX_PRESETS.map((preset) => preset.label);
+		expect(labels).toContain("Studio");
+		expect(labels).toContain("Concert Hall");
+		expect(labels).not.toContain("Slap Echo");
+		expect(labels).not.toContain("Vintage");
+		expect(new Set(FX_PRESETS.map((preset) => preset.id)).size).toBe(
+			FX_PRESETS.length,
+		);
 		for (const preset of FX_PRESETS) {
 			expect(clampEffects(preset.effects)).toEqual(preset.effects);
+			expect(findFxPresetId(preset.effects)).toBe(preset.id);
 		}
+		expect(findFxPresetId({ ...DEFAULT_EFFECTS, echoTimeMs: 420 })).toBe("dry");
+		expect(findFxPresetId({ ...DEFAULT_EFFECTS, reverb: 0.43 })).toBeNull();
+		expect(
+			areEffectsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, echoTimeMs: 420 }),
+		).toBe(true);
+		expect(
+			areEffectsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, reverb: 0.2 }),
+		).toBe(false);
 	});
 
 	test("syncMediaElementFx never binds createMediaElementSource twice on detach/reattach", () => {

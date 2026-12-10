@@ -375,6 +375,20 @@
 	color: #fecdd3;
 }
 
+.ghost-btn.is-danger:hover:not(:disabled) {
+	background: rgba(244, 63, 94, 0.28);
+	border-color: rgba(244, 63, 94, 0.85);
+	color: #ffe4e6;
+}
+
+.ghost-btn.is-danger.is-confirming,
+.ghost-btn.is-danger.is-confirming:hover:not(:disabled) {
+	background: rgba(244, 63, 94, 0.34);
+	border-color: var(--danger);
+	color: #fff;
+	box-shadow: 0 0 14px rgba(244, 63, 94, 0.28);
+}
+
 .accent-btn {
 	border: none;
 	color: #070b14;
@@ -1980,10 +1994,35 @@
 	color: #fecdd3;
 }
 
-.fx-presets-row {
+.fx-preset-row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.3rem;
+	align-items: center;
+	gap: 0.38rem;
+}
+
+.fx-preset-label {
+	flex: 1 1 130px;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.74rem;
+	color: var(--text-muted);
+}
+
+.fx-preset-select {
+	flex: 1;
+	min-width: 0;
+}
+
+.fx-preset-select.is-selected {
+	border-color: color-mix(in srgb, var(--slot-accent) 65%, transparent);
+}
+
+.fx-apply-all-btn {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .fx-bottom-row {
@@ -2008,6 +2047,7 @@
 	padding: 0.18rem 0.4rem;
 	font-size: 0.72rem;
 	font-weight: 600;
+	color: #eef2ff;
 }
 
 /* Bottom Transport Bar */

@@ -220,7 +220,11 @@ export function TransportBar({
 					</div>
 					<button
 						type="button"
-						className={`ghost-btn ${confirmClear ? "is-danger" : ""}`}
+						className={
+							confirmClear
+								? "ghost-btn is-danger is-confirming"
+								: "ghost-btn is-danger"
+						}
 						onClick={handleClearClick}
 						disabled={disabled}
 						title="Remove all recorded tracks"

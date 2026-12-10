@@ -16,6 +16,7 @@ import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
+	areEffectsEqual,
 	type BoundMediaSource,
 	type BoundSlotFx,
 	clampEffects,
@@ -2080,6 +2081,32 @@ function App() {
 		[isStudioBusy, markDirty],
 	);
 
+	const handleApplyEffectsToAll = useCallback(
+		(slot: SlotIndex) => {
+			if (isStudioBusy) return;
+			const current = tracksRef.current;
+			const source = current[slot];
+			if (!source) return;
+			const sharedEffects = clampEffects(source.effects);
+			const hasTargetChanges = current.some(
+				(existing, index) =>
+					existing !== null &&
+					index !== slot &&
+					!areEffectsEqual(existing.effects, sharedEffects),
+			);
+			if (!hasTargetChanges) return;
+			editVersionRef.current++;
+			setTracks(
+				(prev) =>
+					prev.map((existing) =>
+						existing ? { ...existing, effects: { ...sharedEffects } } : null,
+					) as TrackSlots,
+			);
+			markDirty(true);
+		},
+		[isStudioBusy, markDirty],
+	);
+
 	const handleDeleteSlot = useCallback(
 		(slot: SlotIndex) => {
 			if (isStudioBusy) return;
@@ -2620,37 +2647,50 @@ function App() {
 								} as CSSProperties
 							}
 						>
-							{SLOT_INDICES.map((slot) => (
-								<TrackTile
-									key={slot}
-									slot={slot}
-									track={tracks[slot]}
-									recordingPhase={
-										capture.slot === slot ? capture.phase : "idle"
-									}
-									countInRemaining={
-										capture.slot === slot ? capture.countInRemaining : 0
-									}
-									recordingElapsedSec={
-										capture.slot === slot ? capture.elapsedSec : 0
-									}
-									referenceDurationSec={referenceDurationSec}
-									isSoloPlaying={soloSlot === slot}
-									isPlayAllActive={isPlayingAll}
-									currentTimeSec={playheads[slot]}
-									mirrorPreview={settings.mirrorPreview}
-									disableActions={isStudioBusy}
-									onStartRecord={handleStartRecord}
-									onStopRecord={handleStopRecord}
-									onCancelCountIn={abortCapture}
-									onToggleSolo={handleToggleSolo}
-									onDelete={handleDeleteSlot}
-									onDownload={handleDownloadSlot}
-									onPatchTrack={handlePatchTrack}
-									setRecordedVideoRef={setRecordedVideoRef}
-									setLivePreviewRef={setLivePreviewRef}
-								/>
-							))}
+							{SLOT_INDICES.map((slot) => {
+								const slotTrack = tracks[slot];
+								const canApplyEffectsToAll =
+									slotTrack !== null &&
+									tracks.some(
+										(other, index) =>
+											other !== null &&
+											index !== slot &&
+											!areEffectsEqual(other.effects, slotTrack.effects),
+									);
+								return (
+									<TrackTile
+										key={slot}
+										slot={slot}
+										track={slotTrack}
+										recordingPhase={
+											capture.slot === slot ? capture.phase : "idle"
+										}
+										countInRemaining={
+											capture.slot === slot ? capture.countInRemaining : 0
+										}
+										recordingElapsedSec={
+											capture.slot === slot ? capture.elapsedSec : 0
+										}
+										referenceDurationSec={referenceDurationSec}
+										isSoloPlaying={soloSlot === slot}
+										isPlayAllActive={isPlayingAll}
+										currentTimeSec={playheads[slot]}
+										mirrorPreview={settings.mirrorPreview}
+										disableActions={isStudioBusy}
+										canApplyEffectsToAll={canApplyEffectsToAll}
+										onStartRecord={handleStartRecord}
+										onStopRecord={handleStopRecord}
+										onCancelCountIn={abortCapture}
+										onToggleSolo={handleToggleSolo}
+										onDelete={handleDeleteSlot}
+										onDownload={handleDownloadSlot}
+										onPatchTrack={handlePatchTrack}
+										onApplyEffectsToAll={handleApplyEffectsToAll}
+										setRecordedVideoRef={setRecordedVideoRef}
+										setLivePreviewRef={setLivePreviewRef}
+									/>
+								);
+							})}
 						</div>
 
 						<div className="stage-zoom">

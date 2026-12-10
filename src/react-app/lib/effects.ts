@@ -38,6 +38,28 @@ export const TONE_PRESETS: readonly {
 export const FX_PRESETS: readonly FxPresetOption[] = [
 	{ id: "dry", label: "Dry", effects: DEFAULT_EFFECTS },
 	{
+		id: "studio",
+		label: "Studio",
+		effects: {
+			reverb: 0.14,
+			echo: 0,
+			echoTimeMs: 260,
+			tone: "natural",
+			compressor: true,
+		},
+	},
+	{
+		id: "chamber",
+		label: "Chamber",
+		effects: {
+			reverb: 0.26,
+			echo: 0,
+			echoTimeMs: 260,
+			tone: "warm",
+			compressor: true,
+		},
+	},
+	{
 		id: "hall",
 		label: "Studio Hall",
 		effects: {
@@ -49,13 +71,24 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 		},
 	},
 	{
-		id: "slap",
-		label: "Slap Echo",
+		id: "chapel",
+		label: "Chapel",
 		effects: {
-			reverb: 0.14,
-			echo: 0.34,
-			echoTimeMs: 160,
+			reverb: 0.48,
+			echo: 0.1,
+			echoTimeMs: 210,
 			tone: "warm",
+			compressor: true,
+		},
+	},
+	{
+		id: "concert-hall",
+		label: "Concert Hall",
+		effects: {
+			reverb: 0.58,
+			echo: 0.16,
+			echoTimeMs: 290,
+			tone: "natural",
 			compressor: true,
 		},
 	},
@@ -67,17 +100,6 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echo: 0.25,
 			echoTimeMs: 360,
 			tone: "natural",
-			compressor: true,
-		},
-	},
-	{
-		id: "radio",
-		label: "Vintage",
-		effects: {
-			reverb: 0.12,
-			echo: 0.22,
-			echoTimeMs: 220,
-			tone: "radio",
 			compressor: true,
 		},
 	},
@@ -114,6 +136,25 @@ export function hasActiveEffects(effects: TrackEffects): boolean {
 		effects.echo > 0.01 ||
 		effects.tone !== "natural" ||
 		effects.compressor
+	);
+}
+
+/** Returns true when two track effect configurations match audibly within slider tolerance. */
+export function areEffectsEqual(a: TrackEffects, b: TrackEffects): boolean {
+	return (
+		Math.abs(a.reverb - b.reverb) < 0.01 &&
+		Math.abs(a.echo - b.echo) < 0.01 &&
+		((a.echo <= 0.01 && b.echo <= 0.01) || a.echoTimeMs === b.echoTimeMs) &&
+		a.tone === b.tone &&
+		a.compressor === b.compressor
+	);
+}
+
+/** Returns the matching FX preset id, or null when settings differ from all presets. */
+export function findFxPresetId(effects: TrackEffects): string | null {
+	return (
+		FX_PRESETS.find((preset) => areEffectsEqual(effects, preset.effects))?.id ??
+		null
 	);
 }
 

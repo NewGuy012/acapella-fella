@@ -70,8 +70,9 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 		title: "Sound Effects (Track FX)",
 		items: [
 			{
-				label: `Presets (${FX_PRESET_NAMES})`,
-				description: "One-click vocal chains. Choose Dry to disable all FX.",
+				label: `Effect (${FX_PRESET_NAMES})`,
+				description:
+					"Vocal effect chains in the Effect dropdown. Choose Dry to disable all FX, or Add to All to apply a track's effects to every recorded track.",
 			},
 			{
 				label: "Reverb",

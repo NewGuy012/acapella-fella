@@ -12,9 +12,9 @@ import {
 	UnsavedChangesModal,
 } from "./components/ProjectDialogs.tsx";
 import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
-import { TrackTile } from "./components/TrackTile.tsx";
+import { TrackFxDrawer, TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
-import { DEFAULT_EFFECTS } from "./lib/effects.ts";
+import { DEFAULT_EFFECTS, FX_PRESETS } from "./lib/effects.ts";
 import { pickProjectSettings } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
@@ -70,6 +70,10 @@ describe("App smoke render", () => {
 		expect(html).toContain("Metronome On / Off");
 		expect(html).toContain("Calibrate Sync");
 		expect(html).toContain("Reverb");
+		expect(html).toContain("Concert Hall");
+		expect(html).toContain("Studio");
+		expect(html).not.toContain("Slap Echo");
+		expect(html).not.toContain("Vintage");
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain('<details class="info-section" open="">');
 	});
@@ -211,6 +215,7 @@ describe("App smoke render", () => {
 				statusText="0/4 tracks ready"
 			/>,
 		);
+		expect(emptyHtml).toContain('class="ghost-btn is-danger"');
 		expect(emptyHtml).not.toContain("has-unsaved");
 		expect(emptyHtml).not.toContain("Export to save");
 
@@ -532,6 +537,7 @@ describe("App smoke render", () => {
 			currentTimeSec: 0,
 			mirrorPreview: true,
 			disableActions: false,
+			canApplyEffectsToAll: false,
 			onStartRecord: () => undefined,
 			onStopRecord: () => undefined,
 			onCancelCountIn: () => undefined,
@@ -539,6 +545,7 @@ describe("App smoke render", () => {
 			onDelete: () => undefined,
 			onDownload: () => undefined,
 			onPatchTrack: () => undefined,
+			onApplyEffectsToAll: () => undefined,
 			setRecordedVideoRef: () => undefined,
 			setLivePreviewRef: () => undefined,
 		};
@@ -592,6 +599,53 @@ describe("App smoke render", () => {
 		);
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
+		);
+	});
+
+	test("TrackFxDrawer combines sound effects into one dropdown with classical presets, Custom fallback, and Add to All button", () => {
+		const dryDrawerHtml = renderToStaticMarkup(
+			<TrackFxDrawer
+				slotLabel="Soprano"
+				effects={DEFAULT_EFFECTS}
+				disabled={false}
+				canApplyToAll={false}
+				onChangeEffects={() => undefined}
+				onApplyToAll={() => undefined}
+			/>,
+		);
+		expect(dryDrawerHtml).toContain('aria-label="Soprano sound effects"');
+		expect(dryDrawerHtml).toContain("<select");
+		expect(dryDrawerHtml).toContain("Concert Hall");
+		expect(dryDrawerHtml).toContain("Studio");
+		expect(dryDrawerHtml).not.toContain("Slap Echo");
+		expect(dryDrawerHtml).not.toContain("Vintage");
+		expect(dryDrawerHtml).not.toContain('value="custom"');
+		expect(dryDrawerHtml).toContain("Add to All");
+		expect(dryDrawerHtml).toContain(
+			'class="mini-btn fx-apply-all-btn" disabled=""',
+		);
+		for (const preset of FX_PRESETS) {
+			expect(dryDrawerHtml).toContain(`<option value="${preset.id}"`);
+		}
+
+		const customDrawerHtml = renderToStaticMarkup(
+			<TrackFxDrawer
+				slotLabel="Soprano"
+				effects={{ ...DEFAULT_EFFECTS, reverb: 0.43 }}
+				disabled={false}
+				canApplyToAll
+				onChangeEffects={() => undefined}
+				onApplyToAll={() => undefined}
+			/>,
+		);
+		expect(customDrawerHtml).toContain(
+			'<option value="custom" disabled="" selected="">Custom</option>',
+		);
+		expect(customDrawerHtml).toContain(
+			'<button type="button" class="mini-btn fx-apply-all-btn"',
+		);
+		expect(customDrawerHtml).not.toContain(
+			'class="mini-btn fx-apply-all-btn" disabled=""',
 		);
 	});
 });

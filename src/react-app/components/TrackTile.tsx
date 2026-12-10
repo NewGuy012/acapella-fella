@@ -1,5 +1,6 @@
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import {
+	findFxPresetId,
 	FX_PRESETS,
 	hasActiveEffects,
 	MAX_ECHO_MS,
@@ -50,6 +51,7 @@ interface TrackTileProps {
 	currentTimeSec: number;
 	mirrorPreview: boolean;
 	disableActions: boolean;
+	canApplyEffectsToAll: boolean;
 	onStartRecord: (slot: SlotIndex) => void;
 	onStopRecord: () => void;
 	onCancelCountIn: () => void;
@@ -57,6 +59,7 @@ interface TrackTileProps {
 	onDelete: (slot: SlotIndex) => void;
 	onDownload: (slot: SlotIndex) => void;
 	onPatchTrack: (slot: SlotIndex, patch: TrackPatch) => void;
+	onApplyEffectsToAll: (slot: SlotIndex) => void;
 	setRecordedVideoRef: (
 		slot: SlotIndex,
 		element: HTMLVideoElement | null,
@@ -66,13 +69,165 @@ interface TrackTileProps {
 
 type ActiveDrawer = "none" | "trim" | "fx";
 
-function effectsMatch(a: TrackEffects, b: TrackEffects): boolean {
+interface TrackFxDrawerProps {
+	slotLabel: string;
+	effects: TrackEffects;
+	disabled: boolean;
+	canApplyToAll: boolean;
+	onChangeEffects: (effects: TrackEffects) => void;
+	onApplyToAll: () => void;
+}
+
+/** Per-track vocal FX drawer combining preset selection and fine-tuning controls. */
+export function TrackFxDrawer({
+	slotLabel,
+	effects,
+	disabled,
+	canApplyToAll,
+	onChangeEffects,
+	onApplyToAll,
+}: TrackFxDrawerProps) {
+	const selectedPresetId = findFxPresetId(effects) ?? "custom";
+	const updateEffects = (patch: Partial<TrackEffects>) => {
+		onChangeEffects({ ...effects, ...patch });
+	};
+
 	return (
-		Math.abs(a.reverb - b.reverb) < 0.01 &&
-		Math.abs(a.echo - b.echo) < 0.01 &&
-		a.echoTimeMs === b.echoTimeMs &&
-		a.tone === b.tone &&
-		a.compressor === b.compressor
+		<div className="tile-editor-drawer">
+			<div className="fx-preset-row">
+				<label className="fx-preset-label">
+					<span>Effect</span>
+					<select
+						className={`fx-tone-select fx-preset-select ${selectedPresetId !== "dry" ? "is-selected" : ""}`}
+						value={selectedPresetId}
+						disabled={disabled}
+						aria-label={`${slotLabel} sound effects`}
+						onChange={(event) => {
+							const preset = FX_PRESETS.find(
+								(item) => item.id === event.target.value,
+							);
+							if (preset) {
+								onChangeEffects({ ...preset.effects });
+							}
+						}}
+					>
+						{FX_PRESETS.map((preset) => (
+							<option key={preset.id} value={preset.id}>
+								{preset.label}
+							</option>
+						))}
+						{selectedPresetId === "custom" && (
+							<option value="custom" disabled>
+								Custom
+							</option>
+						)}
+					</select>
+				</label>
+
+				<button
+					type="button"
+					className="mini-btn fx-apply-all-btn"
+					disabled={disabled || !canApplyToAll}
+					onClick={onApplyToAll}
+					title="Apply this track's sound effects to all recorded tracks"
+				>
+					Add to All
+				</button>
+			</div>
+
+			<div className="editor-row">
+				<div className="editor-label">
+					<span>Reverb</span>
+					<strong>{Math.round(effects.reverb * 100)}%</strong>
+				</div>
+				<div className="editor-controls">
+					<input
+						type="range"
+						min={0}
+						max={1}
+						step={0.02}
+						value={effects.reverb}
+						disabled={disabled}
+						aria-label={`${slotLabel} reverb`}
+						onChange={(event) =>
+							updateEffects({ reverb: Number(event.target.value) })
+						}
+					/>
+				</div>
+			</div>
+
+			<div className="editor-row">
+				<div className="editor-label">
+					<span>Echo</span>
+					<strong>
+						{Math.round(effects.echo * 100)}% · {effects.echoTimeMs}ms
+					</strong>
+				</div>
+				<div className="editor-controls">
+					<input
+						type="range"
+						min={0}
+						max={1}
+						step={0.02}
+						value={effects.echo}
+						disabled={disabled}
+						aria-label={`${slotLabel} echo mix`}
+						onChange={(event) =>
+							updateEffects({ echo: Number(event.target.value) })
+						}
+					/>
+					<input
+						type="range"
+						min={MIN_ECHO_MS}
+						max={MAX_ECHO_MS}
+						step={10}
+						value={effects.echoTimeMs}
+						disabled={disabled || effects.echo <= 0.01}
+						aria-label={`${slotLabel} echo delay time`}
+						title="Echo delay spacing (ms)"
+						onChange={(event) =>
+							updateEffects({
+								echoTimeMs: Number(event.target.value),
+							})
+						}
+					/>
+				</div>
+			</div>
+
+			<div className="fx-bottom-row">
+				<label className="fx-tone-label">
+					<span>Tone</span>
+					<select
+						className="fx-tone-select"
+						value={effects.tone}
+						disabled={disabled}
+						aria-label={`${slotLabel} vocal tone`}
+						onChange={(event) =>
+							updateEffects({
+								tone: event.target.value as VocalTonePreset,
+							})
+						}
+					>
+						{TONE_PRESETS.map((tone) => (
+							<option key={tone.value} value={tone.value}>
+								{tone.label}
+							</option>
+						))}
+					</select>
+				</label>
+
+				<button
+					type="button"
+					className={`mini-btn ${effects.compressor ? "is-selected" : ""}`}
+					disabled={disabled}
+					onClick={() => updateEffects({ compressor: !effects.compressor })}
+					aria-pressed={effects.compressor}
+					title="Gentle vocal compression to even out loud and quiet phrases"
+				>
+					Leveler {effects.compressor ? "On" : "Off"}
+				</button>
+			</div>
+		</div>
 	);
 }
 
@@ -89,6 +244,7 @@ export function TrackTile({
 	currentTimeSec,
 	mirrorPreview,
 	disableActions,
+	canApplyEffectsToAll,
 	onStartRecord,
 	onStopRecord,
 	onCancelCountIn,
@@ -96,6 +252,7 @@ export function TrackTile({
 	onDelete,
 	onDownload,
 	onPatchTrack,
+	onApplyEffectsToAll,
 	setRecordedVideoRef,
 	setLivePreviewRef,
 }: TrackTileProps) {
@@ -153,16 +310,6 @@ export function TrackTile({
 		},
 		[setRecordedVideoRef, slot],
 	);
-
-	const updateEffects = (patch: Partial<TrackEffects>) => {
-		if (!track) return;
-		onPatchTrack(slot, {
-			effects: {
-				...track.effects,
-				...patch,
-			},
-		});
-	};
 
 	return (
 		<article
@@ -406,123 +553,14 @@ export function TrackTile({
 				</div>
 
 				{track && !isActiveCapture && activeDrawer === "fx" && (
-					<div className="tile-editor-drawer">
-						<div
-							className="fx-presets-row"
-							role="group"
-							aria-label="Sound effect presets"
-						>
-							{FX_PRESETS.map((preset) => (
-								<button
-									key={preset.id}
-									type="button"
-									className={`mini-btn ${effectsMatch(track.effects, preset.effects) ? "is-selected" : ""}`}
-									disabled={disableActions}
-									onClick={() =>
-										onPatchTrack(slot, { effects: { ...preset.effects } })
-									}
-								>
-									{preset.label}
-								</button>
-							))}
-						</div>
-
-						<div className="editor-row">
-							<div className="editor-label">
-								<span>Reverb</span>
-								<strong>{Math.round(track.effects.reverb * 100)}%</strong>
-							</div>
-							<div className="editor-controls">
-								<input
-									type="range"
-									min={0}
-									max={1}
-									step={0.02}
-									value={track.effects.reverb}
-									disabled={disableActions}
-									aria-label={`${accent.label} reverb`}
-									onChange={(event) =>
-										updateEffects({ reverb: Number(event.target.value) })
-									}
-								/>
-							</div>
-						</div>
-
-						<div className="editor-row">
-							<div className="editor-label">
-								<span>Echo</span>
-								<strong>
-									{Math.round(track.effects.echo * 100)}% ·{" "}
-									{track.effects.echoTimeMs}ms
-								</strong>
-							</div>
-							<div className="editor-controls">
-								<input
-									type="range"
-									min={0}
-									max={1}
-									step={0.02}
-									value={track.effects.echo}
-									disabled={disableActions}
-									aria-label={`${accent.label} echo mix`}
-									onChange={(event) =>
-										updateEffects({ echo: Number(event.target.value) })
-									}
-								/>
-								<input
-									type="range"
-									min={MIN_ECHO_MS}
-									max={MAX_ECHO_MS}
-									step={10}
-									value={track.effects.echoTimeMs}
-									disabled={disableActions || track.effects.echo <= 0.01}
-									aria-label={`${accent.label} echo delay time`}
-									title="Echo delay spacing (ms)"
-									onChange={(event) =>
-										updateEffects({
-											echoTimeMs: Number(event.target.value),
-										})
-									}
-								/>
-							</div>
-						</div>
-
-						<div className="fx-bottom-row">
-							<label className="fx-tone-label">
-								<span>Tone</span>
-								<select
-									className="fx-tone-select"
-									value={track.effects.tone}
-									disabled={disableActions}
-									aria-label={`${accent.label} vocal tone`}
-									onChange={(event) =>
-										updateEffects({
-											tone: event.target.value as VocalTonePreset,
-										})
-									}
-								>
-									{TONE_PRESETS.map((tone) => (
-										<option key={tone.value} value={tone.value}>
-											{tone.label}
-										</option>
-									))}
-								</select>
-							</label>
-
-							<button
-								type="button"
-								className={`mini-btn ${track.effects.compressor ? "is-selected" : ""}`}
-								disabled={disableActions}
-								onClick={() =>
-									updateEffects({ compressor: !track.effects.compressor })
-								}
-								aria-pressed={track.effects.compressor}
-								title="Gentle vocal compression to even out loud and quiet phrases"
-							>
-								Leveler {track.effects.compressor ? "On" : "Off"}
-							</button>
-						</div>
-					</div>
+					<TrackFxDrawer
+						slotLabel={accent.label}
+						effects={track.effects}
+						disabled={disableActions}
+						canApplyToAll={canApplyEffectsToAll}
+						onChangeEffects={(effects) => onPatchTrack(slot, { effects })}
+						onApplyToAll={() => onApplyEffectsToAll(slot)}
+					/>
 				)}
 
 				{track && !isActiveCapture && activeDrawer === "trim" && (
