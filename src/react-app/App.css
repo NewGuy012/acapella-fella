@@ -563,7 +563,6 @@
 .metronome-popover,
 .settings-popover {
 	top: calc(100% + 0.5rem);
-	width: 320px;
 	max-height: calc(100vh - 5rem);
 	max-height: calc(100dvh - 5rem);
 	max-width: calc(100vw - 1.5rem);
@@ -572,6 +571,10 @@
 	border-radius: 14px;
 	gap: 0.72rem;
 	z-index: 40;
+}
+
+.settings-popover {
+	width: 420px;
 }
 
 .metronome-popover {
@@ -773,7 +776,7 @@
 }
 
 .info-modal {
-	width: min(560px, 100%);
+	width: min(760px, 100%);
 	max-height: calc(100vh - 2rem);
 	max-height: calc(100dvh - 2rem);
 	overflow-y: auto;
@@ -1171,7 +1174,7 @@
 	margin: 0;
 	font-size: 0.76rem;
 	font-weight: 600;
-	color: #cbd5e1;
+	color: #fff;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;

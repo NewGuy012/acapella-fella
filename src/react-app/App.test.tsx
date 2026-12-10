@@ -19,6 +19,7 @@ import { pickProjectSettings } from "./lib/timeline.ts";
 import {
 	DEFAULT_SETTINGS,
 	type ProjectRecord,
+	SLOT_ACCENTS,
 	type TrackItem,
 } from "./lib/types.ts";
 
@@ -404,6 +405,47 @@ describe("App smoke render", () => {
 		expect(
 			populatedSidebarHtml.match(/class="projects-nav-row"/g)?.length,
 		).toBe(4);
+
+		const cycledSidebarHtml = renderToStaticMarkup(
+			<ProjectsSidebar
+				open
+				projects={Array.from({ length: 5 }, (_, index) => ({
+					...sampleProject,
+					id: `proj-${index}`,
+					name: `Song ${index + 1}`,
+				}))}
+				activeProjectId={null}
+				activeProjectName=""
+				isDirty={false}
+				recordedCount={0}
+				isBusy={false}
+				storageEstimate={null}
+				onToggleOpen={() => undefined}
+				onClose={() => undefined}
+				onNewProject={() => undefined}
+				onSaveProject={() => undefined}
+				onSaveAsProject={() => undefined}
+				onLoadProject={() => undefined}
+				onRenameProject={() => undefined}
+				onDuplicateProject={() => undefined}
+				onDeleteProject={() => undefined}
+				onExportProjectZip={() => undefined}
+				onImportProjectZip={() => undefined}
+			/>,
+		);
+		const titleColors = Array.from(
+			cycledSidebarHtml.matchAll(
+				/<span class="project-card-name" style="color:([^"]+)"/g,
+			),
+			(match) => match[1],
+		);
+		expect(titleColors).toEqual([
+			SLOT_ACCENTS[0].color,
+			SLOT_ACCENTS[1].color,
+			SLOT_ACCENTS[2].color,
+			SLOT_ACCENTS[3].color,
+			SLOT_ACCENTS[0].color,
+		]);
 
 		const saveModalHtml = renderToStaticMarkup(
 			<SaveProjectModal

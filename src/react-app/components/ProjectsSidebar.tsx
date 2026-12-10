@@ -358,10 +358,12 @@ export function ProjectsSidebar({
 							role="list"
 							aria-labelledby={savedTitleId}
 						>
-							{projects.map((project) => {
+							{projects.map((project, index) => {
 								const isActive = project.id === activeProjectId;
 								const isRenaming = renamingId === project.id;
 								const isConfirmDelete = confirmDeleteId === project.id;
+								const titleColor =
+									SLOT_ACCENTS[index % SLOT_ACCENTS.length].color;
 
 								return (
 									<div
@@ -422,7 +424,10 @@ export function ProjectsSidebar({
 												aria-current={isActive ? "true" : undefined}
 											>
 												<div className="project-card-top">
-													<span className="project-card-name">
+													<span
+														className="project-card-name"
+														style={{ color: titleColor }}
+													>
 														{project.name}
 													</span>
 													<span
