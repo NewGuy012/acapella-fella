@@ -1960,7 +1960,7 @@
 
 .transport-inner {
 	width: 100%;
-	padding: 0.45rem 1.1rem 0.3rem;
+	padding: 0.45rem 1.1rem 0.2rem;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1969,8 +1969,8 @@
 
 .transport-verse {
 	max-width: 1120px;
-	margin: 0.4rem auto 0;
-	padding: 0 1.25rem 0.65rem;
+	margin: 0 auto;
+	padding: 0 1.25rem 0.8rem;
 	text-align: center;
 	font-size: 0.72rem;
 	line-height: 1.35;
@@ -2164,12 +2164,12 @@
 	}
 
 	.transport-inner {
-		padding: 0.42rem 0.75rem 0.25rem;
+		padding: 0.42rem 0.75rem 0.18rem;
 	}
 
 	.transport-verse {
-		margin-top: 0.35rem;
-		padding: 0 1rem 0.6rem;
+		margin-top: 0;
+		padding: 0 1rem 0.72rem;
 	}
 }
 
