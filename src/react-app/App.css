@@ -1579,10 +1579,14 @@
 	border-radius: 16px;
 	background: var(--surface);
 	border: 1px solid color-mix(in srgb, var(--slot-accent) 65%, transparent);
-	overflow: hidden;
 	transition:
 		border-color 180ms ease,
 		box-shadow 180ms ease;
+}
+
+.track-tile.is-volume-open {
+	position: relative;
+	z-index: 15;
 }
 
 .track-tile:is(.has-track, .is-playing, .is-capturing) {
@@ -1623,6 +1627,7 @@
 	position: relative;
 	aspect-ratio: var(--tile-aspect, 16 / 9);
 	background: rgba(6, 8, 18, 0.85);
+	border-radius: 15px 15px 0 0;
 	overflow: hidden;
 }
 
@@ -1886,6 +1891,7 @@
 	padding: 0.36rem 0.55rem;
 	background: rgba(11, 15, 30, 0.9);
 	border-top: 1px solid var(--border-subtle);
+	border-radius: 0 0 15px 15px;
 }
 
 .tile-mix-row {
@@ -1923,17 +1929,71 @@
 	padding: 0.22rem 0.38rem;
 }
 
+.mute-btn.is-open {
+	background: rgba(255, 255, 255, 0.14);
+	border-color: var(--border-strong);
+}
+
 .mute-btn.is-muted {
 	background: rgba(244, 63, 94, 0.2);
 	border-color: rgba(244, 63, 94, 0.55);
 	color: #fecdd3;
 }
 
+.mute-btn.is-muted.is-open {
+	background: rgba(244, 63, 94, 0.28);
+	border-color: rgba(244, 63, 94, 0.75);
+}
+
+.volume-anchor {
+	position: relative;
+	display: flex;
+	align-items: center;
+	margin-right: auto;
+	flex-shrink: 0;
+}
+
+.volume-popover {
+	position: absolute;
+	left: 0;
+	bottom: calc(100% + 0.45rem);
+	z-index: 30;
+	width: 214px;
+	max-width: calc(100vw - 1.5rem);
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.42rem 0.55rem;
+	border-radius: 12px;
+	background: var(--surface-strong);
+	backdrop-filter: blur(14px);
+	border: 1px solid var(--border-strong);
+	box-shadow: 0 14px 32px rgba(0, 0, 0, 0.58);
+}
+
 .volume-slider {
 	flex: 1 1 0%;
 	width: 0;
-	min-width: 20px;
+	min-width: 48px;
 	accent-color: var(--slot-accent);
+}
+
+.volume-slider.is-muted {
+	opacity: 0.48;
+}
+
+.volume-readout {
+	min-width: 2.5rem;
+	text-align: right;
+	font-size: 0.72rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: #e2e8f0;
+	flex-shrink: 0;
+}
+
+.volume-readout.is-muted {
+	color: #fecdd3;
 }
 
 .trim-toggle-btn.is-open {
@@ -2410,6 +2470,27 @@
 	.solo-btn span,
 	.trim-toggle-btn span {
 		display: none;
+	}
+}
+
+@container (max-width: 270px) {
+	.tile-mix-row {
+		position: relative;
+	}
+
+	.volume-anchor {
+		position: static;
+	}
+
+	.volume-popover {
+		left: 0;
+		width: max(100%, 190px);
+		max-width: calc(100vw - 4.5rem);
+	}
+
+	.track-tile:nth-child(even) .volume-popover {
+		left: auto;
+		right: 0;
 	}
 }
 

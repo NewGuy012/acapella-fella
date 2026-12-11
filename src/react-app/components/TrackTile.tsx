@@ -1,4 +1,10 @@
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	findFxPresetId,
 	FX_PRESETS,
@@ -75,6 +81,59 @@ interface TrackTileProps {
 }
 
 type ActiveDrawer = "none" | "trim" | "fx" | "eq";
+
+interface TrackVolumePopoverProps {
+	slotLabel: string;
+	volume: number;
+	muted: boolean;
+	disabled: boolean;
+	onChangeVolume: (volume: number) => void;
+	onToggleMute: () => void;
+}
+
+/** Floating volume slider and mute toggle anchored above the track volume button. */
+export function TrackVolumePopover({
+	slotLabel,
+	volume,
+	muted,
+	disabled,
+	onChangeVolume,
+	onToggleMute,
+}: TrackVolumePopoverProps) {
+	return (
+		<div
+			className="volume-popover"
+			role="group"
+			aria-label={`${slotLabel} volume controls`}
+		>
+			<button
+				type="button"
+				className={`mute-btn volume-popover-mute ${muted ? "is-muted" : ""}`}
+				onClick={onToggleMute}
+				disabled={disabled}
+				aria-pressed={muted}
+				title={muted ? "Unmute track" : "Mute track"}
+				aria-label={muted ? `Unmute ${slotLabel}` : `Mute ${slotLabel}`}
+			>
+				{muted ? <MutedIcon /> : <VolumeIcon />}
+			</button>
+			<input
+				type="range"
+				className={`volume-slider ${muted ? "is-muted" : ""}`}
+				min={0}
+				max={1}
+				step={0.02}
+				value={volume}
+				disabled={disabled}
+				aria-label={`${slotLabel} volume`}
+				onChange={(event) => onChangeVolume(Number(event.target.value))}
+			/>
+			<span className={`volume-readout ${muted ? "is-muted" : ""}`}>
+				{muted ? "Muted" : `${Math.round(volume * 100)}%`}
+			</span>
+		</div>
+	);
+}
 
 interface TrackFxDrawerProps {
 	slotLabel: string;
@@ -360,14 +419,50 @@ export function TrackTile({
 	setLivePreviewRef,
 }: TrackTileProps) {
 	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
+	const [volumeOpen, setVolumeOpen] = useState(false);
+	const volumeAnchorRef = useRef<HTMLDivElement>(null);
+	const volumeBtnRef = useRef<HTMLButtonElement>(null);
 	const trackUrl = track?.url ?? null;
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
 	const hasControls = track !== null && !isActiveCapture;
 	const controlsDisabled = !hasControls || disableActions;
+	const showVolumePopover = Boolean(
+		track && !isActiveCapture && !disableActions && volumeOpen,
+	);
+	const volumePercent = Math.round((track?.volume ?? 1) * 100);
+	const isSilent = Boolean(track && (track.muted || track.volume === 0));
+
 	useEffect(() => {
-		if (!trackUrl || isActiveCapture) setActiveDrawer("none");
-	}, [trackUrl, isActiveCapture]);
+		if (!trackUrl || isActiveCapture) {
+			setActiveDrawer("none");
+			setVolumeOpen(false);
+		} else if (disableActions) {
+			setVolumeOpen(false);
+		}
+	}, [trackUrl, isActiveCapture, disableActions]);
+
+	useEffect(() => {
+		if (!showVolumePopover) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			setVolumeOpen(false);
+			volumeBtnRef.current?.focus();
+		};
+		const onPointerDown = (event: PointerEvent) => {
+			if (!volumeAnchorRef.current?.contains(event.target as Node)) {
+				setVolumeOpen(false);
+			}
+		};
+		document.addEventListener("keydown", onKeyDown, true);
+		document.addEventListener("pointerdown", onPointerDown);
+		return () => {
+			document.removeEventListener("keydown", onKeyDown, true);
+			document.removeEventListener("pointerdown", onPointerDown);
+		};
+	}, [showVolumePopover]);
 
 	const trimStartSec = track ? getTrackStartSec(track) : 0;
 	const playableMaxSec = track
@@ -417,7 +512,7 @@ export function TrackTile({
 
 	return (
 		<article
-			className={`track-tile ${track ? "has-track" : ""} ${isActiveCapture ? "is-capturing" : ""} ${isSoloPlaying ? "is-playing" : ""}`}
+			className={`track-tile ${track ? "has-track" : ""} ${isActiveCapture ? "is-capturing" : ""} ${isSoloPlaying ? "is-playing" : ""} ${showVolumePopover ? "is-volume-open" : ""}`}
 			style={tileStyle}
 		>
 			<div className="tile-stage">
@@ -602,32 +697,40 @@ export function TrackTile({
 						<span>{hasControls && isSoloPlaying ? "Pause" : "Solo"}</span>
 					</button>
 
-					<button
-						type="button"
-						className={`mute-btn ${track?.muted ? "is-muted" : ""}`}
-						onClick={() => track && onPatchTrack(slot, { muted: !track.muted })}
-						disabled={controlsDisabled}
-						aria-pressed={Boolean(track?.muted)}
-						title={track?.muted ? "Unmute track" : "Mute track"}
-						aria-label={track?.muted ? "Unmute track" : "Mute track"}
-					>
-						{track?.muted ? <MutedIcon /> : <VolumeIcon />}
-					</button>
+					<div className="volume-anchor" ref={volumeAnchorRef}>
+						<button
+							ref={volumeBtnRef}
+							type="button"
+							className={`mute-btn ${track?.muted ? "is-muted" : ""} ${showVolumePopover ? "is-open" : ""}`}
+							onClick={() => setVolumeOpen((prev) => !prev)}
+							disabled={controlsDisabled}
+							aria-expanded={showVolumePopover}
+							aria-label={track?.muted ? "Volume (muted)" : "Volume"}
+							title={
+								track?.muted
+									? "Adjust volume or unmute (muted)"
+									: `Adjust volume (${volumePercent}%)`
+							}
+						>
+							{isSilent ? <MutedIcon /> : <VolumeIcon />}
+						</button>
 
-					<input
-						type="range"
-						className="volume-slider"
-						min={0}
-						max={1}
-						step={0.02}
-						value={track?.volume ?? 1}
-						disabled={controlsDisabled}
-						aria-label={`${accent.label} volume`}
-						onChange={(event) =>
-							track &&
-							onPatchTrack(slot, { volume: Number(event.target.value) })
-						}
-					/>
+						{showVolumePopover && track && (
+							<TrackVolumePopover
+								slotLabel={accent.label}
+								volume={track.volume}
+								muted={track.muted}
+								disabled={disableActions}
+								onChangeVolume={(nextVolume) =>
+									onPatchTrack(slot, {
+										volume: nextVolume,
+										...(track.muted && nextVolume > 0 ? { muted: false } : {}),
+									})
+								}
+								onToggleMute={() => onPatchTrack(slot, { muted: !track.muted })}
+							/>
+						)}
+					</div>
 
 					<button
 						type="button"

@@ -16,6 +16,7 @@ import {
 	TrackEqDrawer,
 	TrackFxDrawer,
 	TrackTile,
+	TrackVolumePopover,
 } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import { DEFAULT_EFFECTS, FX_PRESETS } from "./lib/effects.ts";
@@ -609,10 +610,14 @@ describe("App smoke render", () => {
 		);
 		expect(emptyHtml).toContain('class="tile-controls"');
 		expect(emptyHtml).toContain('class="tile-mix-row"');
+		expect(emptyHtml).not.toContain('class="volume-slider"');
+		expect(emptyHtml).not.toContain('class="volume-popover"');
 		expect(emptyHtml).toContain(
 			'disabled="" aria-pressed="false" aria-label="Play this track solo"',
 		);
-		expect(emptyHtml).toContain('disabled="" aria-label="Soprano volume"');
+		expect(emptyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Volume"',
+		);
 		expect(emptyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
@@ -630,6 +635,10 @@ describe("App smoke render", () => {
 				recordingPhase="recording"
 			/>,
 		);
+		expect(recordingHtml).not.toContain('class="volume-slider"');
+		expect(recordingHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Volume"',
+		);
 		expect(recordingHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
@@ -640,7 +649,12 @@ describe("App smoke render", () => {
 		const readyHtml = renderToStaticMarkup(
 			<TrackTile {...baseProps} track={recordedTrack} recordingPhase="idle" />,
 		);
-		expect(readyHtml).not.toContain('disabled="" aria-label="Soprano volume"');
+		expect(readyHtml).not.toContain('class="volume-slider"');
+		expect(readyHtml).not.toContain('class="volume-popover"');
+		expect(readyHtml).toContain('aria-expanded="false" aria-label="Volume"');
+		expect(readyHtml).not.toContain(
+			'disabled="" aria-expanded="false" aria-label="Volume"',
+		);
 		expect(readyHtml).not.toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
@@ -656,7 +670,9 @@ describe("App smoke render", () => {
 				disableActions
 			/>,
 		);
-		expect(busyHtml).toContain('disabled="" aria-label="Soprano volume"');
+		expect(busyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Volume"',
+		);
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
@@ -666,6 +682,51 @@ describe("App smoke render", () => {
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
 		);
+
+		const mutedReadyHtml = renderToStaticMarkup(
+			<TrackTile
+				{...baseProps}
+				track={{ ...recordedTrack, muted: true }}
+				recordingPhase="idle"
+			/>,
+		);
+		expect(mutedReadyHtml).toContain(
+			'aria-expanded="false" aria-label="Volume (muted)"',
+		);
+	});
+
+	test("TrackVolumePopover renders floating slider, mute toggle, and volume/muted readout", () => {
+		const activeHtml = renderToStaticMarkup(
+			<TrackVolumePopover
+				slotLabel="Soprano"
+				volume={0.85}
+				muted={false}
+				disabled={false}
+				onChangeVolume={() => undefined}
+				onToggleMute={() => undefined}
+			/>,
+		);
+		expect(activeHtml).toContain('class="volume-popover"');
+		expect(activeHtml).toContain('aria-label="Soprano volume controls"');
+		expect(activeHtml).toContain('aria-label="Mute Soprano"');
+		expect(activeHtml).toContain('aria-pressed="false"');
+		expect(activeHtml).toContain('aria-label="Soprano volume"');
+		expect(activeHtml).toContain("85%");
+
+		const mutedHtml = renderToStaticMarkup(
+			<TrackVolumePopover
+				slotLabel="Soprano"
+				volume={0.85}
+				muted
+				disabled={false}
+				onChangeVolume={() => undefined}
+				onToggleMute={() => undefined}
+			/>,
+		);
+		expect(mutedHtml).toContain('aria-label="Unmute Soprano"');
+		expect(mutedHtml).toContain('aria-pressed="true"');
+		expect(mutedHtml).toContain('class="volume-slider is-muted"');
+		expect(mutedHtml).toContain("Muted");
 	});
 
 	test("TrackFxDrawer combines sound effects into one dropdown with classical presets, Custom fallback, and Add to All button", () => {
