@@ -2,9 +2,13 @@ import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import {
 	findFxPresetId,
 	FX_PRESETS,
-	hasActiveEffects,
+	hasActiveEq,
+	hasActiveFx,
 	MAX_ECHO_MS,
+	MAX_EQ_DB,
+	mergeEffectsScope,
 	MIN_ECHO_MS,
+	MIN_EQ_DB,
 	TONE_PRESETS,
 	type TrackEffects,
 	type VocalTonePreset,
@@ -33,6 +37,7 @@ import {
 	RecordIcon,
 	RefreshIcon,
 	ScissorsIcon,
+	SlidersIcon,
 	SparklesIcon,
 	StopIcon,
 	TrashIcon,
@@ -52,6 +57,7 @@ interface TrackTileProps {
 	mirrorPreview: boolean;
 	disableActions: boolean;
 	canApplyEffectsToAll: boolean;
+	canApplyEqToAll: boolean;
 	onStartRecord: (slot: SlotIndex) => void;
 	onStopRecord: () => void;
 	onCancelCountIn: () => void;
@@ -60,6 +66,7 @@ interface TrackTileProps {
 	onDownload: (slot: SlotIndex) => void;
 	onPatchTrack: (slot: SlotIndex, patch: TrackPatch) => void;
 	onApplyEffectsToAll: (slot: SlotIndex) => void;
+	onApplyEqToAll: (slot: SlotIndex) => void;
 	setRecordedVideoRef: (
 		slot: SlotIndex,
 		element: HTMLVideoElement | null,
@@ -67,7 +74,7 @@ interface TrackTileProps {
 	setLivePreviewRef: (element: HTMLVideoElement | null) => void;
 }
 
-type ActiveDrawer = "none" | "trim" | "fx";
+type ActiveDrawer = "none" | "trim" | "fx" | "eq";
 
 interface TrackFxDrawerProps {
 	slotLabel: string;
@@ -76,6 +83,98 @@ interface TrackFxDrawerProps {
 	canApplyToAll: boolean;
 	onChangeEffects: (effects: TrackEffects) => void;
 	onApplyToAll: () => void;
+}
+
+const EQ_BANDS: readonly {
+	key: "eqHighDb" | "eqMidDb" | "eqBassDb";
+	label: string;
+	hint: string;
+}[] = [
+	{ key: "eqHighDb", label: "High", hint: "High shelf (5 kHz)" },
+	{ key: "eqMidDb", label: "Mid", hint: "Mid peak (1.2 kHz)" },
+	{ key: "eqBassDb", label: "Bass", hint: "Low shelf (200 Hz)" },
+];
+
+function formatEqDb(db: number): string {
+	const rounded = Math.round(db) || 0;
+	return rounded > 0 ? `+${rounded} dB` : `${rounded} dB`;
+}
+
+/** Per-track 3-band vocal equalizer drawer with High, Mid, and Bass sliders. */
+export function TrackEqDrawer({
+	slotLabel,
+	effects,
+	disabled,
+	canApplyToAll,
+	onChangeEffects,
+	onApplyToAll,
+}: TrackFxDrawerProps) {
+	const isEqEdited = hasActiveEq(effects);
+
+	return (
+		<div className="tile-editor-drawer">
+			<div className="eq-drawer-header">
+				<span className="eq-drawer-title">3-Band EQ</span>
+				<div className="eq-drawer-actions">
+					<button
+						type="button"
+						className="mini-btn"
+						disabled={disabled || !isEqEdited}
+						onClick={() =>
+							onChangeEffects({
+								...effects,
+								eqBassDb: 0,
+								eqMidDb: 0,
+								eqHighDb: 0,
+							})
+						}
+						title="Reset High, Mid, and Bass EQ to 0 dB"
+					>
+						Reset
+					</button>
+					<button
+						type="button"
+						className="mini-btn fx-apply-all-btn"
+						disabled={disabled || !canApplyToAll}
+						onClick={onApplyToAll}
+						title="Apply this track's EQ to all recorded tracks"
+					>
+						Add to All
+					</button>
+				</div>
+			</div>
+
+			{EQ_BANDS.map((band) => {
+				const value = effects[band.key];
+				return (
+					<div key={band.key} className="editor-row">
+						<div className="editor-label">
+							<span>{band.label}</span>
+							<strong>{formatEqDb(value)}</strong>
+						</div>
+						<div className="editor-controls">
+							<input
+								type="range"
+								min={MIN_EQ_DB}
+								max={MAX_EQ_DB}
+								step={1}
+								value={value}
+								disabled={disabled}
+								aria-label={`${slotLabel} ${band.label.toLowerCase()} EQ`}
+								title={band.hint}
+								onChange={(event) =>
+									onChangeEffects({
+										...effects,
+										[band.key]: Number(event.target.value),
+									})
+								}
+							/>
+						</div>
+					</div>
+				);
+			})}
+		</div>
+	);
 }
 
 /** Per-track vocal FX drawer combining preset selection and fine-tuning controls. */
@@ -107,7 +206,9 @@ export function TrackFxDrawer({
 								(item) => item.id === event.target.value,
 							);
 							if (preset) {
-								onChangeEffects({ ...preset.effects });
+								onChangeEffects(
+									mergeEffectsScope(effects, preset.effects, "fx"),
+								);
 							}
 						}}
 					>
@@ -231,7 +332,7 @@ export function TrackFxDrawer({
 	);
 }
 
-/** Single SATB stage slot in the 2x2 grid supporting recording, solo play, mix, trim, sync, and vocal FX. */
+/** Single SATB stage slot in the 2x2 grid supporting recording, solo play, mix, trim, sync, EQ, and vocal FX. */
 export function TrackTile({
 	slot,
 	track,
@@ -245,6 +346,7 @@ export function TrackTile({
 	mirrorPreview,
 	disableActions,
 	canApplyEffectsToAll,
+	canApplyEqToAll,
 	onStartRecord,
 	onStopRecord,
 	onCancelCountIn,
@@ -253,6 +355,7 @@ export function TrackTile({
 	onDownload,
 	onPatchTrack,
 	onApplyEffectsToAll,
+	onApplyEqToAll,
 	setRecordedVideoRef,
 	setLivePreviewRef,
 }: TrackTileProps) {
@@ -277,7 +380,8 @@ export function TrackTile({
 		track !== null && track.trimEndSec < track.durationSec - 0.05;
 	const hasTrimOrSync =
 		track !== null && (isTrimmed || track.syncOffsetMs !== 0);
-	const hasFx = track !== null && hasActiveEffects(track.effects);
+	const hasFx = track !== null && hasActiveFx(track.effects);
+	const hasEq = track !== null && hasActiveEq(track.effects);
 
 	const trimFraction =
 		track && playableMaxSec > 0
@@ -540,6 +644,19 @@ export function TrackTile({
 
 					<button
 						type="button"
+						className={`trim-toggle-btn ${hasControls && activeDrawer === "eq" ? "is-open" : ""} ${hasEq ? "has-edits" : ""}`}
+						onClick={() => toggleDrawer("eq")}
+						disabled={controlsDisabled}
+						aria-expanded={hasControls && activeDrawer === "eq"}
+						aria-label="Equalizer"
+						title="Adjust High, Mid, and Bass EQ"
+					>
+						<SlidersIcon />
+						<span>EQ</span>
+					</button>
+
+					<button
+						type="button"
 						className={`trim-toggle-btn ${hasControls && activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
 						onClick={() => toggleDrawer("trim")}
 						disabled={controlsDisabled}
@@ -560,6 +677,17 @@ export function TrackTile({
 						canApplyToAll={canApplyEffectsToAll}
 						onChangeEffects={(effects) => onPatchTrack(slot, { effects })}
 						onApplyToAll={() => onApplyEffectsToAll(slot)}
+					/>
+				)}
+
+				{track && !isActiveCapture && activeDrawer === "eq" && (
+					<TrackEqDrawer
+						slotLabel={accent.label}
+						effects={track.effects}
+						disabled={disableActions}
+						canApplyToAll={canApplyEqToAll}
+						onChangeEffects={(effects) => onPatchTrack(slot, { effects })}
+						onApplyToAll={() => onApplyEqToAll(slot)}
 					/>
 				)}
 

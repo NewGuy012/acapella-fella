@@ -16,14 +16,17 @@ import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
 import { TrackTile } from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import {
-	areEffectsEqual,
+	areEqSettingsEqual,
+	areFxSettingsEqual,
 	type BoundMediaSource,
 	type BoundSlotFx,
 	clampEffects,
 	clampUnit,
 	createTrackFxChain,
 	DEFAULT_EFFECTS,
+	mergeEffectsScope,
 	syncMediaElementFx,
+	type TrackEffectsScope,
 	type TrackFxNodeGraph,
 } from "./lib/effects.ts";
 import {
@@ -2151,30 +2154,50 @@ function App() {
 		[isStudioBusy, markDirty],
 	);
 
-	const handleApplyEffectsToAll = useCallback(
-		(slot: SlotIndex) => {
+	const applyEffectsScopeToAll = useCallback(
+		(slot: SlotIndex, scope: TrackEffectsScope) => {
 			if (isStudioBusy) return;
 			const current = tracksRef.current;
 			const source = current[slot];
 			if (!source) return;
 			const sharedEffects = clampEffects(source.effects);
+			const isSame = scope === "eq" ? areEqSettingsEqual : areFxSettingsEqual;
 			const hasTargetChanges = current.some(
 				(existing, index) =>
 					existing !== null &&
 					index !== slot &&
-					!areEffectsEqual(existing.effects, sharedEffects),
+					!isSame(existing.effects, sharedEffects),
 			);
 			if (!hasTargetChanges) return;
 			editVersionRef.current++;
 			setTracks(
 				(prev) =>
 					prev.map((existing) =>
-						existing ? { ...existing, effects: { ...sharedEffects } } : null,
+						existing
+							? {
+									...existing,
+									effects: mergeEffectsScope(
+										existing.effects,
+										sharedEffects,
+										scope,
+									),
+								}
+							: null,
 					) as TrackSlots,
 			);
 			markDirty(true);
 		},
 		[isStudioBusy, markDirty],
+	);
+
+	const handleApplyEffectsToAll = useCallback(
+		(slot: SlotIndex) => applyEffectsScopeToAll(slot, "fx"),
+		[applyEffectsScopeToAll],
+	);
+
+	const handleApplyEqToAll = useCallback(
+		(slot: SlotIndex) => applyEffectsScopeToAll(slot, "eq"),
+		[applyEffectsScopeToAll],
 	);
 
 	const handleDeleteSlot = useCallback(
@@ -2740,7 +2763,15 @@ function App() {
 										(other, index) =>
 											other !== null &&
 											index !== slot &&
-											!areEffectsEqual(other.effects, slotTrack.effects),
+											!areFxSettingsEqual(other.effects, slotTrack.effects),
+									);
+								const canApplyEqToAll =
+									slotTrack !== null &&
+									tracks.some(
+										(other, index) =>
+											other !== null &&
+											index !== slot &&
+											!areEqSettingsEqual(other.effects, slotTrack.effects),
 									);
 								return (
 									<TrackTile
@@ -2763,6 +2794,7 @@ function App() {
 										mirrorPreview={settings.mirrorPreview}
 										disableActions={isStudioBusy}
 										canApplyEffectsToAll={canApplyEffectsToAll}
+										canApplyEqToAll={canApplyEqToAll}
 										onStartRecord={handleStartRecord}
 										onStopRecord={handleStopRecord}
 										onCancelCountIn={abortCapture}
@@ -2771,6 +2803,7 @@ function App() {
 										onDownload={handleDownloadSlot}
 										onPatchTrack={handlePatchTrack}
 										onApplyEffectsToAll={handleApplyEffectsToAll}
+										onApplyEqToAll={handleApplyEqToAll}
 										setRecordedVideoRef={setRecordedVideoRef}
 										setLivePreviewRef={setLivePreviewRef}
 									/>

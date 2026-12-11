@@ -2,7 +2,9 @@ import { type RefObject, useEffect, useId, useRef } from "react";
 import {
 	FX_PRESETS,
 	MAX_ECHO_MS,
+	MAX_EQ_DB,
 	MIN_ECHO_MS,
+	MIN_EQ_DB,
 	TONE_PRESETS,
 } from "../lib/effects.ts";
 import { ChevronDownIcon, InfoIcon } from "./Icons.tsx";
@@ -89,6 +91,10 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Leveler On / Off",
 				description: "Gentle compressor that evens out soft and loud singing.",
+			},
+			{
+				label: "EQ (High, Mid, Bass)",
+				description: `Per-track 3-band equalizer (${MIN_EQ_DB} to +${MAX_EQ_DB} dB) in the EQ tab with Reset and Add to All.`,
 			},
 		],
 	},

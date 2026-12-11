@@ -12,7 +12,11 @@ import {
 	UnsavedChangesModal,
 } from "./components/ProjectDialogs.tsx";
 import { ProjectsSidebar } from "./components/ProjectsSidebar.tsx";
-import { TrackFxDrawer, TrackTile } from "./components/TrackTile.tsx";
+import {
+	TrackEqDrawer,
+	TrackFxDrawer,
+	TrackTile,
+} from "./components/TrackTile.tsx";
 import { TransportBar } from "./components/TransportBar.tsx";
 import { DEFAULT_EFFECTS, FX_PRESETS } from "./lib/effects.ts";
 import { pickProjectSettings } from "./lib/timeline.ts";
@@ -75,6 +79,7 @@ describe("App smoke render", () => {
 		expect(html).not.toContain("Slap Echo");
 		expect(html).not.toContain("Vintage");
 		expect(html).toContain("Leveler On / Off");
+		expect(html).toContain("EQ (High, Mid, Bass)");
 		expect(html).toContain('<details class="info-section" open="">');
 	});
 
@@ -585,6 +590,7 @@ describe("App smoke render", () => {
 			mirrorPreview: true,
 			disableActions: false,
 			canApplyEffectsToAll: false,
+			canApplyEqToAll: false,
 			onStartRecord: () => undefined,
 			onStopRecord: () => undefined,
 			onCancelCountIn: () => undefined,
@@ -593,6 +599,7 @@ describe("App smoke render", () => {
 			onDownload: () => undefined,
 			onPatchTrack: () => undefined,
 			onApplyEffectsToAll: () => undefined,
+			onApplyEqToAll: () => undefined,
 			setRecordedVideoRef: () => undefined,
 			setLivePreviewRef: () => undefined,
 		};
@@ -610,6 +617,9 @@ describe("App smoke render", () => {
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
 		expect(emptyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Equalizer"',
+		);
+		expect(emptyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
 		);
 
@@ -623,6 +633,9 @@ describe("App smoke render", () => {
 		expect(recordingHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
 		);
+		expect(recordingHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Equalizer"',
+		);
 
 		const readyHtml = renderToStaticMarkup(
 			<TrackTile {...baseProps} track={recordedTrack} recordingPhase="idle" />,
@@ -630,6 +643,9 @@ describe("App smoke render", () => {
 		expect(readyHtml).not.toContain('disabled="" aria-label="Soprano volume"');
 		expect(readyHtml).not.toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+		expect(readyHtml).not.toContain(
+			'disabled="" aria-expanded="false" aria-label="Equalizer"',
 		);
 
 		const busyHtml = renderToStaticMarkup(
@@ -643,6 +659,9 @@ describe("App smoke render", () => {
 		expect(busyHtml).toContain('disabled="" aria-label="Soprano volume"');
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Sound effects"',
+		);
+		expect(busyHtml).toContain(
+			'disabled="" aria-expanded="false" aria-label="Equalizer"',
 		);
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Trim and sync"',
@@ -675,6 +694,20 @@ describe("App smoke render", () => {
 			expect(dryDrawerHtml).toContain(`<option value="${preset.id}"`);
 		}
 
+		// EQ adjustments keep the FX preset selected rather than turning Effect into Custom.
+		const dryWithEqHtml = renderToStaticMarkup(
+			<TrackFxDrawer
+				slotLabel="Soprano"
+				effects={{ ...DEFAULT_EFFECTS, eqBassDb: 4, eqHighDb: -2 }}
+				disabled={false}
+				canApplyToAll={false}
+				onChangeEffects={() => undefined}
+				onApplyToAll={() => undefined}
+			/>,
+		);
+		expect(dryWithEqHtml).not.toContain('value="custom"');
+		expect(dryWithEqHtml).toContain('<option value="dry" selected="">Dry');
+
 		const customDrawerHtml = renderToStaticMarkup(
 			<TrackFxDrawer
 				slotLabel="Soprano"
@@ -692,6 +725,49 @@ describe("App smoke render", () => {
 			'<button type="button" class="mini-btn fx-apply-all-btn"',
 		);
 		expect(customDrawerHtml).not.toContain(
+			'class="mini-btn fx-apply-all-btn" disabled=""',
+		);
+	});
+
+	test("TrackEqDrawer renders High, Mid, Bass sliders (-12..12 dB) with Reset and Add to All controls", () => {
+		const flatHtml = renderToStaticMarkup(
+			<TrackEqDrawer
+				slotLabel="Alto"
+				effects={DEFAULT_EFFECTS}
+				disabled={false}
+				canApplyToAll={false}
+				onChangeEffects={() => undefined}
+				onApplyToAll={() => undefined}
+			/>,
+		);
+		expect(flatHtml).toContain("3-Band EQ");
+		expect(flatHtml).toContain('aria-label="Alto high EQ"');
+		expect(flatHtml).toContain('aria-label="Alto mid EQ"');
+		expect(flatHtml).toContain('aria-label="Alto bass EQ"');
+		expect(
+			flatHtml.indexOf("High") < flatHtml.indexOf("Mid") &&
+				flatHtml.indexOf("Mid") < flatHtml.indexOf("Bass"),
+		).toBe(true);
+		expect(flatHtml).toContain('min="-12" max="12" step="1"');
+		expect(flatHtml).toContain("<strong>0 dB</strong>");
+		expect(flatHtml).toContain('class="mini-btn" disabled=""');
+		expect(flatHtml).toContain('class="mini-btn fx-apply-all-btn" disabled=""');
+
+		const editedHtml = renderToStaticMarkup(
+			<TrackEqDrawer
+				slotLabel="Alto"
+				effects={{ ...DEFAULT_EFFECTS, eqHighDb: 4, eqMidDb: 0, eqBassDb: -3 }}
+				disabled={false}
+				canApplyToAll
+				onChangeEffects={() => undefined}
+				onApplyToAll={() => undefined}
+			/>,
+		);
+		expect(editedHtml).toContain("<strong>+4 dB</strong>");
+		expect(editedHtml).toContain("<strong>0 dB</strong>");
+		expect(editedHtml).toContain("<strong>-3 dB</strong>");
+		expect(editedHtml).not.toContain('class="mini-btn" disabled=""');
+		expect(editedHtml).not.toContain(
 			'class="mini-btn fx-apply-all-btn" disabled=""',
 		);
 	});
