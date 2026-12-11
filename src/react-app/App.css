@@ -1897,7 +1897,7 @@
 .tile-mix-row {
 	display: flex;
 	flex-wrap: nowrap;
-	align-items: center;
+	align-items: stretch;
 	gap: 0.32rem;
 	min-width: 0;
 }
@@ -1926,6 +1926,7 @@
 }
 
 .mute-btn {
+	justify-content: center;
 	padding: 0.22rem 0.38rem;
 }
 
@@ -1948,7 +1949,7 @@
 .volume-anchor {
 	position: relative;
 	display: flex;
-	align-items: center;
+	align-items: stretch;
 	margin-right: auto;
 	flex-shrink: 0;
 }
