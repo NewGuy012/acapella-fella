@@ -147,6 +147,9 @@ export function resolveBlobDuration(
 	});
 }
 
+const RAW_VOCAL_LATENCY_FLOOR_MS = 60;
+const PROCESSED_VOCAL_LATENCY_FLOOR_MS = 90;
+
 /** Returns browser-reported audio pipeline latency (baseLatency + outputLatency) in milliseconds. */
 export function getReportedAudioLatencyMs(
 	audioCtx: Pick<AudioContext, "baseLatency" | "outputLatency"> | null,
@@ -163,6 +166,45 @@ export function getReportedAudioLatencyMs(
 			? Math.max(0, audioCtx.outputLatency)
 			: 0;
 	return clampRecordingLatencyMs((base + output) * 1000);
+}
+
+/** Returns browser-reported microphone input latency (MediaTrackSettings.latency) in milliseconds when exposed. */
+export function getReportedInputLatencyMs(
+	track:
+		| {
+				getSettings?: () => MediaTrackSettings & { latency?: number };
+		  }
+		| null
+		| undefined,
+): number {
+	if (!track?.getSettings) return 0;
+	const latencySec = track.getSettings().latency;
+	if (typeof latencySec !== "number" || !Number.isFinite(latencySec)) {
+		return 0;
+	}
+	return clampRecordingLatencyMs(Math.max(0, latencySec) * 1000);
+}
+
+/** Estimates round-trip recording latency (ms) from browser audio output/input APIs plus a conservative baseline floor. */
+export function getEstimatedRecordingLatencyMs(options: {
+	reportedOutputMs?: number;
+	reportedInputMs?: number;
+	rawVocalMode: boolean;
+}): number {
+	const outMs =
+		typeof options.reportedOutputMs === "number" &&
+		Number.isFinite(options.reportedOutputMs)
+			? Math.max(0, options.reportedOutputMs)
+			: 0;
+	const inMs =
+		typeof options.reportedInputMs === "number" &&
+		Number.isFinite(options.reportedInputMs)
+			? Math.max(0, options.reportedInputMs)
+			: 0;
+	const floorMs = options.rawVocalMode
+		? RAW_VOCAL_LATENCY_FLOOR_MS
+		: PROCESSED_VOCAL_LATENCY_FLOOR_MS;
+	return clampRecordingLatencyMs(Math.max(floorMs, outMs + inMs));
 }
 
 /** Detects median round-trip click latency (ms) from a decoded acoustic calibration buffer. */
@@ -284,11 +326,22 @@ export function isAbortError(error: unknown): boolean {
 /** Runs an acoustic loopback click test through MediaRecorder to measure speaker+mic+encoder latency. */
 export async function runSyncCalibration(options: {
 	audioCtx: AudioContext;
+	videoDeviceId?: string;
 	audioDeviceId?: string;
 	rawVocalMode: boolean;
+	videoAspectRatio?: VideoAspectRatio;
+	videoResolution?: VideoResolution;
 	signal?: AbortSignal;
 }): Promise<number> {
-	const { audioCtx, audioDeviceId, rawVocalMode, signal } = options;
+	const {
+		audioCtx,
+		videoDeviceId,
+		audioDeviceId,
+		rawVocalMode,
+		videoAspectRatio,
+		videoResolution,
+		signal,
+	} = options;
 	if (signal?.aborted) {
 		throw createAbortError("Calibration cancelled");
 	}
@@ -313,18 +366,32 @@ export async function runSyncCalibration(options: {
 	}
 
 	const constraints = buildMediaConstraints({
+		videoDeviceId,
 		audioDeviceId,
 		rawVocalMode,
+		videoAspectRatio,
+		videoResolution,
 	});
-	const stream = await navigator.mediaDevices.getUserMedia({
-		audio: constraints.audio,
-	});
+	// Match real video+audio MediaRecorder muxing when camera is available; fall back to audio-only otherwise.
+	let stream: MediaStream;
+	try {
+		stream = await navigator.mediaDevices.getUserMedia(constraints);
+	} catch (err) {
+		if (signal?.aborted || isAbortError(err)) throw err;
+		stream = await navigator.mediaDevices.getUserMedia({
+			audio: constraints.audio,
+		});
+	}
 
 	try {
 		if (signal?.aborted) {
 			throw createAbortError("Calibration cancelled");
 		}
-		const mimeType = pickAudioRecorderMimeType();
+		const hasVideo = (stream.getVideoTracks?.().length ?? 0) > 0;
+		const mimeType = hasVideo
+			? pickRecorderMimeType().mimeType
+			: pickAudioRecorderMimeType();
+		const fallbackBlobType = hasVideo ? "video/webm" : "audio/webm";
 		const recorder = mimeType
 			? new MediaRecorder(stream, { mimeType })
 			: new MediaRecorder(stream);
@@ -386,7 +453,7 @@ export async function runSyncCalibration(options: {
 				cleanup();
 				resolve(
 					new Blob(chunks, {
-						type: recorder.mimeType || mimeType || "audio/webm",
+						type: recorder.mimeType || mimeType || fallbackBlobType,
 					}),
 				);
 			};

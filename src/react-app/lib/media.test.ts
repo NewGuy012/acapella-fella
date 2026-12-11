@@ -3,7 +3,9 @@ import {
 	buildMediaConstraints,
 	detectCalibrationLatencyMs,
 	extensionForMimeType,
+	getEstimatedRecordingLatencyMs,
 	getReportedAudioLatencyMs,
+	getReportedInputLatencyMs,
 	listMediaDevices,
 	needsPlaybackPreparation,
 	type PlaybackMediaTargetLike,
@@ -118,6 +120,45 @@ describe("media helpers", () => {
 		).toBe(40);
 		expect(
 			getReportedAudioLatencyMs({ baseLatency: 0.5, outputLatency: 0.6 }),
+		).toBe(800);
+
+		expect(getReportedInputLatencyMs(null)).toBe(0);
+		expect(
+			getReportedInputLatencyMs({ getSettings: () => ({ latency: 0.032 }) }),
+		).toBe(32);
+		expect(
+			getReportedInputLatencyMs({
+				getSettings: () => ({ latency: Number.NaN }),
+			}),
+		).toBe(0);
+
+		expect(
+			getEstimatedRecordingLatencyMs({
+				reportedOutputMs: 12,
+				reportedInputMs: 18,
+				rawVocalMode: true,
+			}),
+		).toBe(60);
+		expect(
+			getEstimatedRecordingLatencyMs({
+				reportedOutputMs: 12,
+				reportedInputMs: 18,
+				rawVocalMode: false,
+			}),
+		).toBe(90);
+		expect(
+			getEstimatedRecordingLatencyMs({
+				reportedOutputMs: 45,
+				reportedInputMs: 55,
+				rawVocalMode: true,
+			}),
+		).toBe(100);
+		expect(
+			getEstimatedRecordingLatencyMs({
+				reportedOutputMs: 600,
+				reportedInputMs: 400,
+				rawVocalMode: true,
+			}),
 		).toBe(800);
 
 		const sampleRate = 10_000;
@@ -587,5 +628,136 @@ describe("media helpers", () => {
 		}
 		await expect(timeoutPromise).rejects.toThrow("Sync calibration timed out");
 		expect(stopCalls).toBe(2);
+	});
+
+	test("runSyncCalibration uses video+audio when available and falls back to audio-only when camera fails", async () => {
+		const requestedConstraints: MediaStreamConstraints[] = [];
+		const usedMimeTypes: string[] = [];
+		const sampleRate = 10_000;
+		const pulseOffsetsSec = [0.45, 1.25, 2.05, 2.85];
+		const samples = new Float32Array(40_000);
+		for (const pulseSec of pulseOffsetsSec) {
+			const start = Math.round((pulseSec + 0.14) * sampleRate);
+			for (let j = 0; j < 60; j++) samples[start + j] = 0.7;
+		}
+
+		let failVideoOnce = false;
+		Object.defineProperty(globalThis, "navigator", {
+			value: {
+				mediaDevices: {
+					getUserMedia: (constraints: MediaStreamConstraints) => {
+						requestedConstraints.push(constraints);
+						if (failVideoOnce && constraints.video) {
+							return Promise.reject(
+								new DOMException("No camera", "NotFoundError"),
+							);
+						}
+						const hasVideo = Boolean(constraints.video);
+						return Promise.resolve({
+							getTracks: () => [{ stop: () => undefined }],
+							getVideoTracks: () =>
+								hasVideo ? [{ stop: () => undefined }] : [],
+						});
+					},
+				},
+			},
+			configurable: true,
+			writable: true,
+		});
+
+		const makeParam = () => ({
+			setValueAtTime: () => undefined,
+			linearRampToValueAtTime: () => undefined,
+			exponentialRampToValueAtTime: () => undefined,
+		});
+		const audioCtx = {
+			state: "running",
+			currentTime: 0,
+			destination: {},
+			createOscillator: () => ({
+				type: "triangle",
+				frequency: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+				start: () => undefined,
+				stop: () => undefined,
+			}),
+			createGain: () => ({
+				gain: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+			}),
+			decodeAudioData: () =>
+				Promise.resolve({
+					numberOfChannels: 1,
+					length: samples.length,
+					sampleRate,
+					getChannelData: () => samples,
+				}),
+		} as unknown as AudioContext;
+
+		const timers = new Map<number, { delayMs: number; fn: () => void }>();
+		let nextId = 1;
+		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
+			const id = nextId++;
+			timers.set(id, { delayMs, fn });
+			return id as unknown as ReturnType<typeof setTimeout>;
+		}) as unknown as typeof setTimeout;
+		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
+			timers.delete(id as unknown as number);
+		}) as unknown as typeof clearTimeout;
+
+		globalThis.MediaRecorder = class {
+			static isTypeSupported(mime: string) {
+				return (
+					mime === "video/webm;codecs=vp9,opus" ||
+					mime === "audio/webm;codecs=opus"
+				);
+			}
+			state = "inactive";
+			mimeType: string;
+			onstart: (() => void) | null = null;
+			onstop: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			ondataavailable: ((e: { data: Blob }) => void) | null = null;
+			constructor(_stream: MediaStream, opts?: MediaRecorderOptions) {
+				this.mimeType = opts?.mimeType ?? "";
+				usedMimeTypes.push(this.mimeType);
+			}
+			start() {
+				this.state = "recording";
+				this.onstart?.();
+			}
+			stop() {
+				this.state = "inactive";
+				this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3])]) });
+				this.onstop?.();
+			}
+		} as unknown as typeof MediaRecorder;
+
+		const runOnce = async () => {
+			timers.clear();
+			const promise = runSyncCalibration({
+				audioCtx,
+				rawVocalMode: true,
+			});
+			for (let i = 0; i < 4 && timers.size === 0; i++) {
+				await Promise.resolve();
+			}
+			for (const entry of [...timers.values()]) {
+				if (entry.delayMs === 3700) entry.fn();
+			}
+			return promise;
+		};
+
+		expect(await runOnce()).toBe(140);
+		expect(Boolean(requestedConstraints[0]?.video)).toBe(true);
+		expect(usedMimeTypes[0]).toBe("video/webm;codecs=vp9,opus");
+
+		failVideoOnce = true;
+		expect(await runOnce()).toBe(140);
+		expect(Boolean(requestedConstraints[1]?.video)).toBe(true);
+		expect(Boolean(requestedConstraints[2]?.video)).toBe(false);
+		expect(usedMimeTypes[1]).toBe("audio/webm;codecs=opus");
 	});
 });
