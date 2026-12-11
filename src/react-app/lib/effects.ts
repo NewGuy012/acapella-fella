@@ -6,7 +6,12 @@ export interface TrackEffects {
 	echoTimeMs: number;
 	tone: VocalTonePreset;
 	compressor: boolean;
+	eqBassDb: number;
+	eqMidDb: number;
+	eqHighDb: number;
 }
+
+export type TrackEffectsScope = "fx" | "eq";
 
 interface FxPresetOption {
 	id: string;
@@ -16,6 +21,14 @@ interface FxPresetOption {
 
 export const MIN_ECHO_MS = 80;
 export const MAX_ECHO_MS = 600;
+export const MIN_EQ_DB = -12;
+export const MAX_EQ_DB = 12;
+
+const DEFAULT_EQ = {
+	eqBassDb: 0,
+	eqMidDb: 0,
+	eqHighDb: 0,
+} as const;
 
 export const DEFAULT_EFFECTS: TrackEffects = {
 	reverb: 0,
@@ -23,6 +36,7 @@ export const DEFAULT_EFFECTS: TrackEffects = {
 	echoTimeMs: 260,
 	tone: "natural",
 	compressor: false,
+	...DEFAULT_EQ,
 };
 
 export const TONE_PRESETS: readonly {
@@ -46,6 +60,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 260,
 			tone: "natural",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 	{
@@ -57,6 +72,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 260,
 			tone: "warm",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 	{
@@ -68,6 +84,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 260,
 			tone: "bright",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 	{
@@ -79,6 +96,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 210,
 			tone: "warm",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 	{
@@ -90,6 +108,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 290,
 			tone: "natural",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 	{
@@ -101,6 +120,7 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 			echoTimeMs: 360,
 			tone: "natural",
 			compressor: true,
+			...DEFAULT_EQ,
 		},
 	},
 ];
@@ -108,6 +128,11 @@ export const FX_PRESETS: readonly FxPresetOption[] = [
 const VALID_TONES = new Set<VocalTonePreset>(
 	TONE_PRESETS.map((tone) => tone.value),
 );
+
+function clampEqDb(value: unknown): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+	return Math.round(Math.min(MAX_EQ_DB, Math.max(MIN_EQ_DB, value))) || 0;
+}
 
 /** Normalizes and clamps partial track effects to valid studio bounds. */
 export function clampEffects(raw?: Partial<TrackEffects> | null): TrackEffects {
@@ -126,11 +151,14 @@ export function clampEffects(raw?: Partial<TrackEffects> | null): TrackEffects {
 		echoTimeMs,
 		tone,
 		compressor: Boolean(raw?.compressor),
+		eqBassDb: clampEqDb(raw?.eqBassDb),
+		eqMidDb: clampEqDb(raw?.eqMidDb),
+		eqHighDb: clampEqDb(raw?.eqHighDb),
 	};
 }
 
-/** Returns true when any sound effect or tone shaping is active on a track. */
-export function hasActiveEffects(effects: TrackEffects): boolean {
+/** Returns true when any FX drawer setting (reverb, echo, tone, leveler) is active. */
+export function hasActiveFx(effects: TrackEffects): boolean {
 	return (
 		effects.reverb > 0.01 ||
 		effects.echo > 0.01 ||
@@ -139,8 +167,20 @@ export function hasActiveEffects(effects: TrackEffects): boolean {
 	);
 }
 
-/** Returns true when two track effect configurations match audibly within slider tolerance. */
-export function areEffectsEqual(a: TrackEffects, b: TrackEffects): boolean {
+/** Returns true when any 3-band EQ slider differs from 0 dB. */
+export function hasActiveEq(effects: TrackEffects): boolean {
+	return (
+		effects.eqBassDb !== 0 || effects.eqMidDb !== 0 || effects.eqHighDb !== 0
+	);
+}
+
+/** Returns true when any sound effect, tone shaping, or EQ is active on a track. */
+export function hasActiveEffects(effects: TrackEffects): boolean {
+	return hasActiveFx(effects) || hasActiveEq(effects);
+}
+
+/** Returns true when two tracks match on FX settings (reverb, echo, tone, leveler). */
+export function areFxSettingsEqual(a: TrackEffects, b: TrackEffects): boolean {
 	return (
 		Math.abs(a.reverb - b.reverb) < 0.01 &&
 		Math.abs(a.echo - b.echo) < 0.01 &&
@@ -150,11 +190,50 @@ export function areEffectsEqual(a: TrackEffects, b: TrackEffects): boolean {
 	);
 }
 
-/** Returns the matching FX preset id, or null when settings differ from all presets. */
+/** Returns true when two tracks match on 3-band EQ settings. */
+export function areEqSettingsEqual(a: TrackEffects, b: TrackEffects): boolean {
+	return (
+		a.eqBassDb === b.eqBassDb &&
+		a.eqMidDb === b.eqMidDb &&
+		a.eqHighDb === b.eqHighDb
+	);
+}
+
+/** Returns true when two track effect configurations match audibly within slider tolerance. */
+export function areEffectsEqual(a: TrackEffects, b: TrackEffects): boolean {
+	return areFxSettingsEqual(a, b) && areEqSettingsEqual(a, b);
+}
+
+/** Copies only the FX or EQ fields from source onto target while preserving the other scope. */
+export function mergeEffectsScope(
+	target: TrackEffects,
+	source: TrackEffects,
+	scope: TrackEffectsScope,
+): TrackEffects {
+	const next = clampEffects(source);
+	if (scope === "eq") {
+		return {
+			...target,
+			eqBassDb: next.eqBassDb,
+			eqMidDb: next.eqMidDb,
+			eqHighDb: next.eqHighDb,
+		};
+	}
+	return {
+		...target,
+		reverb: next.reverb,
+		echo: next.echo,
+		echoTimeMs: next.echoTimeMs,
+		tone: next.tone,
+		compressor: next.compressor,
+	};
+}
+
+/** Returns the matching FX preset id, or null when FX settings differ from all presets. */
 export function findFxPresetId(effects: TrackEffects): string | null {
 	return (
-		FX_PRESETS.find((preset) => areEffectsEqual(effects, preset.effects))?.id ??
-		null
+		FX_PRESETS.find((preset) => areFxSettingsEqual(effects, preset.effects))
+			?.id ?? null
 	);
 }
 
@@ -284,7 +363,7 @@ export function syncMediaElementFx<K>(options: {
 	element.muted = muted;
 }
 
-/** Attaches a live or offline Web Audio vocal FX chain (tone EQ, compression, reverb, echo) to a source node. */
+/** Attaches a live or offline Web Audio vocal FX chain (tone EQ, 3-band EQ, compression, reverb, echo) to a source node. */
 export function createTrackFxChain(
 	audioCtx: BaseAudioContext,
 	source: AudioNode,
@@ -294,6 +373,16 @@ export function createTrackFxChain(
 ): TrackFxNodeGraph {
 	const lowFilter = audioCtx.createBiquadFilter();
 	const highFilter = audioCtx.createBiquadFilter();
+	const eqBassFilter = audioCtx.createBiquadFilter();
+	eqBassFilter.type = "lowshelf";
+	eqBassFilter.frequency.value = 200;
+	const eqMidFilter = audioCtx.createBiquadFilter();
+	eqMidFilter.type = "peaking";
+	eqMidFilter.frequency.value = 1200;
+	eqMidFilter.Q.value = 0.8;
+	const eqHighFilter = audioCtx.createBiquadFilter();
+	eqHighFilter.type = "highshelf";
+	eqHighFilter.frequency.value = 5000;
 	const compressor = audioCtx.createDynamicsCompressor();
 	const makeupGain = audioCtx.createGain();
 
@@ -315,10 +404,13 @@ export function createTrackFxChain(
 
 	const outputGain = audioCtx.createGain();
 
-	// Series tone + dynamics
+	// Series tone + 3-band EQ + dynamics
 	source.connect(lowFilter);
 	lowFilter.connect(highFilter);
-	highFilter.connect(compressor);
+	highFilter.connect(eqBassFilter);
+	eqBassFilter.connect(eqMidFilter);
+	eqMidFilter.connect(eqHighFilter);
+	eqHighFilter.connect(compressor);
 	compressor.connect(makeupGain);
 
 	// Parallel dry + reverb + echo buses
@@ -399,6 +491,9 @@ export function createTrackFxChain(
 		const now = audioCtx.currentTime;
 
 		applyTone(fx.tone, now);
+		setParam(eqBassFilter.gain, fx.eqBassDb, now, immediate);
+		setParam(eqMidFilter.gain, fx.eqMidDb, now, immediate);
+		setParam(eqHighFilter.gain, fx.eqHighDb, now, immediate);
 
 		compressor.threshold.setValueAtTime(fx.compressor ? -20 : 0, now);
 		compressor.knee.setValueAtTime(18, now);
@@ -447,6 +542,9 @@ export function createTrackFxChain(
 		}
 		lowFilter.disconnect();
 		highFilter.disconnect();
+		eqBassFilter.disconnect();
+		eqMidFilter.disconnect();
+		eqHighFilter.disconnect();
 		compressor.disconnect();
 		makeupGain.disconnect();
 		dryGain.disconnect();

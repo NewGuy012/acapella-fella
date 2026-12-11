@@ -237,6 +237,9 @@ describe("timeline math", () => {
 				echoTimeMs: 260,
 				tone: "warm",
 				compressor: true,
+				eqBassDb: 0,
+				eqMidDb: 0,
+				eqHighDb: 0,
 			},
 		});
 		expect(

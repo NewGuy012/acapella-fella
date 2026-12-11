@@ -132,6 +132,9 @@ describe("projectZip archive codec", () => {
 				echoTimeMs: 320,
 				tone: "bright",
 				compressor: true,
+				eqBassDb: -3,
+				eqMidDb: 2,
+				eqHighDb: 5,
 			},
 		};
 		const bass: TrackRecord = {
