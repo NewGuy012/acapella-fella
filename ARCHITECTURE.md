@@ -57,14 +57,14 @@ flowchart LR
 | [`src/react-app/components/ProjectsSidebar.tsx`](src/react-app/components/ProjectsSidebar.tsx) | Collapsible left sidebar navigation rail (`56px` collapsed) expanding to the Saved Recordings drawer, New/Save/Save As, `.acapella.zip` I/O |
 | [`src/react-app/components/ProjectDialogs.tsx`](src/react-app/components/ProjectDialogs.tsx)   | Accessible modals for naming saved/copied recordings (`SaveProjectModal`) and prompting on unsaved changes (`UnsavedChangesModal`)          |
 | [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)             | Accessible reference modal explaining metronome, overdub, vocal FX, recordings, and local-only storage                                      |
-| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)             | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX & Trim drawers                                          |
+| [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)             | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX, EQ & Trim drawers                                      |
 | [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx)       | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All                   |
 | [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)                     | Inline SVG icons shared across controls                                                                                                     |
 | [`src/react-app/lib/types.ts`](src/react-app/lib/types.ts)                                     | Core types (`SlotIndex`, `TrackRecord`, `TrackItem`, `StudioSettings`, `ProjectRecord`, `ProjectSettings`) and bounds                       |
 | [`src/react-app/lib/timeline.ts`](src/react-app/lib/timeline.ts)                               | Pure timeline math, BPM/zoom/trim/offset clamping, global/project settings sanitizers, track metadata validator, and byte formatting        |
 | [`src/react-app/lib/media.ts`](src/react-app/lib/media.ts)                                     | `getUserMedia` constraints, device listing, MIME selection, acoustic calibration, readiness gating, and drift sync                          |
 | [`src/react-app/lib/metronome.ts`](src/react-app/lib/metronome.ts)                             | Shared-clock lookahead Web Audio click scheduler with count-in pre-roll, phase re-anchoring, and tab-lag catch-up                           |
-| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                                 | Per-track Web Audio vocal FX graph (EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching                           |
+| [`src/react-app/lib/effects.ts`](src/react-app/lib/effects.ts)                                 | Per-track Web Audio vocal FX graph (Tone, 3-band EQ, leveler, reverb, echo) and fallback `MediaElementAudioSourceNode` caching              |
 | [`src/react-app/lib/exporter.ts`](src/react-app/lib/exporter.ts)                               | Client-side 2x2 grid video renderer (`MediaRecorder`, configurable aspect/resolution/outlines) and offline stereo WAV mixer                 |
 | [`src/react-app/lib/storage.ts`](src/react-app/lib/storage.ts)                                 | IndexedDB (`acapella-fella-db`, v3) for `settings`/`projects`, OPFS primary media storage, IDB fallback, key validation, and orphan GC      |
 | [`src/react-app/lib/projectZip.ts`](src/react-app/lib/projectZip.ts)                           | Zero-dependency `.acapella.zip` backup codec: STORE export + bounded CRC32-verified STORE/DEFLATE import                                    |
@@ -117,8 +117,9 @@ Each recorded track is decoded into an `AudioBuffer` and routed through a per-tr
 
 ```mermaid
 flowchart LR
-  Buf["AudioBufferSourceNode (primary)"] --> EQ["lowFilter -> highFilter (Tone EQ)"]
-  Video["HTMLVideoElement (decode fallback via WeakMap)"] -.-> EQ
+  Buf["AudioBufferSourceNode (primary)"] --> Tone["lowFilter -> highFilter (Tone)"]
+  Video["HTMLVideoElement (decode fallback via WeakMap)"] -.-> Tone
+  Tone --> EQ["eqBass -> eqMid -> eqHigh (3-Band EQ)"]
   EQ --> Comp["DynamicsCompressor + makeupGain (Leveler)"]
   Comp --> Dry["dryGain"]
   Comp --> Verb["ConvolverNode -> reverbDamp -> reverbGain"]
