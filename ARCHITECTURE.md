@@ -90,7 +90,7 @@ sequenceDiagram
   App->>Media: Request camera + mic (rawVocalMode disables AEC/NS/AGC)
   App->>Metro: start(countInBars = 1, preRollLeadSec = 0.5)
   Metro-->>App: onBeat (updates beat LEDs + countdown)
-  opt Metronome Sync On (default)
+  opt Metronome Sync On or Overdubbing existing tracks
     Metro-->>App: onPreRoll (~0.5s before downbeat)
     App->>Media: recorder.start(250)
     opt Overdub enabled
@@ -108,7 +108,7 @@ sequenceDiagram
   App->>App: Store TrackItem in React state (in-memory)
 ```
 
-- **Unified clock & pre-roll alignment:** `MetronomeEngine` shares the studio's playback `AudioContext`, schedules `AudioBufferSourceNode` overdubs cleanly onto the downbeat, and (when `Metronome Sync` is enabled) pre-rolls `MediaRecorder` for ~0.5s via `trimStartSec` while pre-filling device or calibrated latency compensation (`syncOffsetMs`).
+- **Unified clock, pre-roll & latency compensation:** `MetronomeEngine` shares the studio's playback `AudioContext`, schedules `AudioBufferSourceNode` overdubs cleanly onto the downbeat, and (whenever `Metronome Sync` is enabled or `Overdub` is active with existing tracks) pre-rolls `MediaRecorder` for ~0.5s via `trimStartSec` while pre-filling calibrated (`runSyncCalibration`, using video+audio when available) or estimated (`getEstimatedRecordingLatencyMs` combining output, `MediaTrackSettings.latency`, and a conservative floor) latency compensation (`syncOffsetMs`). Changing Microphone or toggling `Headphones / Raw Vocal` resets calibrated latency to `0` (`Auto`).
 - **Session cancellation:** `captureSessionRef` increments on abort/error/unmount so late `getUserMedia`, `MetronomeEngine`, or `resolveBlobDuration` callbacks become no-ops.
 
 ### 2. Web Audio Playback & Vocal FX Pipeline
