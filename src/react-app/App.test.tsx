@@ -105,6 +105,33 @@ describe("App smoke render", () => {
 		);
 		expect(headerHtml).toContain("Stop Click");
 		expect(headerHtml).toContain("Hymn 1 • Unsaved");
+		expect(headerHtml).toContain("settings-sync-dot");
+
+		const calibratedHeaderHtml = renderToStaticMarkup(
+			<HeaderBar
+				settings={{
+					...DEFAULT_SETTINGS,
+					recordingLatencyMs: 90,
+				}}
+				onUpdateSettings={() => undefined}
+				onTapTempo={() => undefined}
+				activeBeat={null}
+				practiceClickActive={false}
+				onTogglePracticeClick={() => undefined}
+				hasTracks={false}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				calibrationError={null}
+				onCalibrateSync={() => undefined}
+				cameras={[]}
+				microphones={[]}
+				onRefreshDevices={() => undefined}
+				activeProjectName={null}
+				isDirty={false}
+			/>,
+		);
+		expect(calibratedHeaderHtml).not.toContain("settings-sync-dot");
 
 		const scratchpadHeaderHtml = renderToStaticMarkup(
 			<HeaderBar
@@ -185,7 +212,27 @@ describe("App smoke render", () => {
 		);
 		expect(customSettingsHtml).toContain('aria-label="Custom track color"');
 		expect(customSettingsHtml).toContain("Calibrated: 90ms");
+		expect(customSettingsHtml).toContain("Decrease recording latency by 10ms");
+		expect(customSettingsHtml).toContain("Increase recording latency by 10ms");
 		expect(customSettingsHtml).toContain("Reset");
+
+		const autoSettingsHtml = renderToStaticMarkup(
+			<SettingsPopover
+				settings={DEFAULT_SETTINGS}
+				onUpdateSettings={() => undefined}
+				isBusyRecording={false}
+				isExporting={false}
+				isCalibrating={false}
+				calibrationError={null}
+				estimatedLatencyMs={72}
+				onCalibrateSync={() => undefined}
+				cameras={[]}
+				microphones={[]}
+			/>,
+		);
+		expect(autoSettingsHtml).toContain("Auto: ~72ms");
+		expect(autoSettingsHtml).toContain("Uncalibrated");
+		expect(autoSettingsHtml).not.toContain("Reset");
 	});
 
 	test("TransportBar gates export reminder banner on all 4 idle, error-free tracks", () => {

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
-import { clampBpm, getBeatsPerBar } from "../lib/timeline.ts";
+import { getEstimatedRecordingLatencyMs } from "../lib/media.ts";
+import {
+	clampBpm,
+	clampRecordingLatencyMs,
+	getBeatsPerBar,
+} from "../lib/timeline.ts";
 import {
 	getVideoDimensions,
 	MAX_BPM,
+	MAX_RECORDING_LATENCY_MS,
 	MIN_BPM,
 	type StudioSettings,
 	TIME_SIGNATURES,
@@ -30,6 +36,7 @@ interface HeaderBarProps {
 	isExporting: boolean;
 	isCalibrating: boolean;
 	calibrationError: string | null;
+	estimatedLatencyMs?: number;
 	onCalibrateSync: () => void;
 	cameras: readonly MediaDeviceInfo[];
 	microphones: readonly MediaDeviceInfo[];
@@ -258,7 +265,7 @@ export function MetronomePopover({
 						}
 						disabled={isBusyRecording}
 						aria-pressed={settings.metronomeSync}
-						title="Lock tempo, shared AudioContext clock, pre-roll alignment, and latency compensation across recordings"
+						title="Lock tempo and align non-overdub takes to one AudioContext clock (Overdub always aligns tracks)"
 					>
 						<span>Metronome Sync {settings.metronomeSync ? "On" : "Off"}</span>
 					</button>
@@ -295,6 +302,7 @@ interface SettingsPopoverProps {
 	isExporting: boolean;
 	isCalibrating: boolean;
 	calibrationError: string | null;
+	estimatedLatencyMs?: number;
 	onCalibrateSync: () => void;
 	cameras: readonly MediaDeviceInfo[];
 	microphones: readonly MediaDeviceInfo[];
@@ -308,10 +316,24 @@ export function SettingsPopover({
 	isExporting,
 	isCalibrating,
 	calibrationError,
+	estimatedLatencyMs,
 	onCalibrateSync,
 	cameras,
 	microphones,
 }: SettingsPopoverProps) {
+	const isCalibrated = settings.recordingLatencyMs > 0;
+	const activeLatencyMs = isCalibrated
+		? settings.recordingLatencyMs
+		: (estimatedLatencyMs ??
+			getEstimatedRecordingLatencyMs({ rawVocalMode: settings.rawVocalMode }));
+	const stepLatency = (delta: number) => {
+		onUpdateSettings({
+			recordingLatencyMs: clampRecordingLatencyMs(
+				Math.max(1, activeLatencyMs + delta),
+			),
+		});
+	};
+
 	return (
 		<div
 			className="settings-popover"
@@ -489,22 +511,55 @@ export function SettingsPopover({
 							{isCalibrating ? "Listening..." : "Calibrate Sync"}
 						</button>
 					</div>
-					{settings.recordingLatencyMs > 0 && (
-						<div className="popover-calibration-row">
-							<strong>Calibrated: {settings.recordingLatencyMs}ms</strong>
+					<div className="popover-calibration-row">
+						<strong>
+							{isCalibrated
+								? `Calibrated: ${settings.recordingLatencyMs}ms`
+								: `Auto: ~${activeLatencyMs}ms`}
+						</strong>
+						<div className="popover-calibration-actions">
 							<button
 								type="button"
-								className="ghost-btn compact"
-								onClick={() => onUpdateSettings({ recordingLatencyMs: 0 })}
-								disabled={isCalibrating}
+								className="mini-btn"
+								onClick={() => stepLatency(-10)}
+								disabled={
+									isCalibrating || (isCalibrated && activeLatencyMs <= 1)
+								}
+								aria-label="Decrease recording latency by 10ms"
 							>
-								Reset
+								-10ms
 							</button>
+							<button
+								type="button"
+								className="mini-btn"
+								onClick={() => stepLatency(10)}
+								disabled={
+									isCalibrating || activeLatencyMs >= MAX_RECORDING_LATENCY_MS
+								}
+								aria-label="Increase recording latency by 10ms"
+							>
+								+10ms
+							</button>
+							{isCalibrated && (
+								<button
+									type="button"
+									className="ghost-btn compact"
+									onClick={() => onUpdateSettings({ recordingLatencyMs: 0 })}
+									disabled={isCalibrating}
+								>
+									Reset
+								</button>
+							)}
 						</div>
+					</div>
+					{!isCalibrated && settings.overdubEnabled && (
+						<small className="popover-calibration-hint">
+							Uncalibrated — run Calibrate Sync for tightest overdub alignment.
+						</small>
 					)}
 					<small>
-						Plays 4 quick clicks to measure speaker, mic, or Bluetooth delay for
-						future recordings.
+						Uses your camera &amp; mic and plays 4 clicks to measure speaker,
+						mic, or Bluetooth delay (or tune -10ms/+10ms with headphones).
 					</small>
 					{calibrationError && (
 						<p className="popover-calibration-error" role="alert">
@@ -530,6 +585,7 @@ export function HeaderBar({
 	isExporting,
 	isCalibrating,
 	calibrationError,
+	estimatedLatencyMs,
 	onCalibrateSync,
 	cameras,
 	microphones,
@@ -545,6 +601,8 @@ export function HeaderBar({
 	const metronomeOpen = openPanel === "metronome";
 	const settingsOpen = openPanel === "settings";
 	const infoOpen = openPanel === "info";
+	const needsSyncCalibration =
+		settings.overdubEnabled && settings.recordingLatencyMs === 0;
 
 	const closePanel = useCallback(() => {
 		setOpenPanel("none");
@@ -706,9 +764,16 @@ export function HeaderBar({
 								onClick={() => togglePanel("settings")}
 								aria-expanded={settingsOpen}
 								aria-label="Settings"
-								title="Studio settings"
+								title={
+									needsSyncCalibration
+										? "Studio settings (Overdub sync uncalibrated — open to calibrate)"
+										: "Studio settings"
+								}
 							>
 								<SettingsIcon />
+								{needsSyncCalibration && (
+									<span className="settings-sync-dot" aria-hidden="true" />
+								)}
 							</button>
 
 							{settingsOpen && (
@@ -719,6 +784,7 @@ export function HeaderBar({
 									isExporting={isExporting}
 									isCalibrating={isCalibrating}
 									calibrationError={calibrationError}
+									estimatedLatencyMs={estimatedLatencyMs}
 									onCalibrateSync={onCalibrateSync}
 									cameras={cameras}
 									microphones={microphones}

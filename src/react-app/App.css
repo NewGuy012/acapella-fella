@@ -347,8 +347,20 @@
 }
 
 .ghost-btn.icon-only-btn {
+	position: relative;
 	padding: 0.36rem 0.52rem;
 	justify-content: center;
+}
+
+.settings-sync-dot {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #fbbf24;
+	box-shadow: 0 0 6px rgba(251, 191, 36, 0.75);
 }
 
 .ghost-btn.is-active {
@@ -761,6 +773,16 @@
 	font-size: 0.72rem;
 	color: var(--brand-cyan);
 	font-variant-numeric: tabular-nums;
+}
+
+.popover-calibration-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.28rem;
+}
+
+.popover-calibration .popover-calibration-hint {
+	color: #fcd34d;
 }
 
 .popover-calibration small {

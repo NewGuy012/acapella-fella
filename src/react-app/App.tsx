@@ -36,7 +36,9 @@ import {
 	buildMediaConstraints,
 	downloadBlob,
 	extensionForMimeType,
+	getEstimatedRecordingLatencyMs,
 	getReportedAudioLatencyMs,
+	getReportedInputLatencyMs,
 	isAbortError,
 	listMediaDevices,
 	needsPlaybackPreparation,
@@ -248,6 +250,10 @@ function App() {
 	const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
 	const [isCalibrating, setIsCalibrating] = useState(false);
 	const [calibrationError, setCalibrationError] = useState<string | null>(null);
+	const [reportedLatencySample, setReportedLatencySample] = useState<{
+		outputMs: number;
+		inputMs: number;
+	}>({ outputMs: 0, inputMs: 0 });
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const isBusyRecording = capture.phase !== "idle";
 	const isStudioBusy =
@@ -343,12 +349,36 @@ function App() {
 		return playbackAudioCtxRef.current;
 	}, []);
 
+	const recordLatencySample = useCallback(
+		(
+			audioCtx: Pick<AudioContext, "baseLatency" | "outputLatency"> | null,
+			audioTrack?: MediaStreamTrack | null,
+		) => {
+			const nextOut = getReportedAudioLatencyMs(audioCtx);
+			const nextIn = audioTrack ? getReportedInputLatencyMs(audioTrack) : null;
+			setReportedLatencySample((prev) => {
+				const outputMs = audioCtx ? nextOut : prev.outputMs;
+				const inputMs = nextIn !== null ? nextIn : prev.inputMs;
+				if (prev.outputMs === outputMs && prev.inputMs === inputMs) {
+					return prev;
+				}
+				return { outputMs, inputMs };
+			});
+		},
+		[],
+	);
+
 	const resumePlaybackAudio = useCallback(() => {
 		const ctx = ensurePlaybackAudioContext();
-		if (ctx && ctx.state === "suspended") {
-			void ctx.resume().catch(() => undefined);
+		if (!ctx) return;
+		recordLatencySample(ctx);
+		if (ctx.state === "suspended") {
+			void ctx.resume().then(
+				() => recordLatencySample(ctx),
+				() => undefined,
+			);
 		}
-	}, [ensurePlaybackAudioContext]);
+	}, [ensurePlaybackAudioContext, recordLatencySample]);
 
 	const decodeTrackBlob = useCallback(
 		(blob: Blob): Promise<AudioBuffer | null> => {
@@ -1434,12 +1464,30 @@ function App() {
 
 	const handleUpdateSettings = useCallback(
 		(patch: Partial<StudioSettings>) => {
-			setSettings((prev) => ({ ...prev, ...patch }));
+			const micChanged =
+				patch.audioDeviceId !== undefined &&
+				patch.audioDeviceId !== settingsRef.current.audioDeviceId;
+			const rawVocalChanged =
+				patch.rawVocalMode !== undefined &&
+				patch.rawVocalMode !== settingsRef.current.rawVocalMode;
+			const resetStaleCalibration =
+				patch.recordingLatencyMs === undefined &&
+				(micChanged || rawVocalChanged);
+			const nextPatch: Partial<StudioSettings> =
+				resetStaleCalibration && settingsRef.current.recordingLatencyMs > 0
+					? { ...patch, recordingLatencyMs: 0 }
+					: patch;
+			if (micChanged) {
+				setReportedLatencySample((prev) =>
+					prev.inputMs === 0 ? prev : { ...prev, inputMs: 0 },
+				);
+			}
+			setSettings((prev) => ({ ...prev, ...nextPatch }));
 			if (activeProjectIdRef.current === null) {
-				setGlobalSettings((prev) => ({ ...prev, ...patch }));
+				setGlobalSettings((prev) => ({ ...prev, ...nextPatch }));
 				return;
 			}
-			const { globalPatch, projectPatch } = splitSettingsPatch(patch);
+			const { globalPatch, projectPatch } = splitSettingsPatch(nextPatch);
 			if (Object.keys(globalPatch).length > 0) {
 				setGlobalSettings((prev) => ({ ...prev, ...globalPatch }));
 			}
@@ -1602,6 +1650,18 @@ function App() {
 						return;
 					}
 
+					const audioTrack = stream.getAudioTracks?.()[0] ?? null;
+					const reportedOutputMs = getReportedAudioLatencyMs(audioCtx);
+					const reportedInputMs = getReportedInputLatencyMs(audioTrack);
+					recordLatencySample(audioCtx, audioTrack);
+
+					const hasOverdubTargets =
+						settingsRef.current.overdubEnabled &&
+						tracksRef.current.some(
+							(item, idx) => item !== null && idx !== slot,
+						);
+					const alignCapture = syncLocked || hasOverdubTargets;
+
 					liveStreamRef.current = stream;
 					if (liveVideoElRef.current) {
 						liveVideoElRef.current.srcObject = stream;
@@ -1692,7 +1752,7 @@ function App() {
 
 								let trimStartSec = 0;
 								let syncOffsetMs = 0;
-								if (syncLocked) {
+								if (alignCapture) {
 									let lateStartMs = 0;
 									if (recStartAudioTime !== null && downbeatAudioTime > 0) {
 										if (downbeatAudioTime >= recStartAudioTime) {
@@ -1709,7 +1769,11 @@ function App() {
 									const effectiveLatencyMs =
 										settingsRef.current.recordingLatencyMs > 0
 											? settingsRef.current.recordingLatencyMs
-											: getReportedAudioLatencyMs(audioCtx);
+											: getEstimatedRecordingLatencyMs({
+													reportedOutputMs,
+													reportedInputMs,
+													rawVocalMode: settingsRef.current.rawVocalMode,
+												});
 									syncOffsetMs = clampSyncOffsetMs(
 										lateStartMs - effectiveLatencyMs,
 									);
@@ -1792,7 +1856,7 @@ function App() {
 						audible: settingsRef.current.metronomeEnabled,
 						audioCtx: audioCtx ?? undefined,
 						countInBars: 1,
-						...(syncLocked
+						...(alignCapture
 							? {
 									preRollLeadSec: 0.5,
 									onPreRoll: (downbeatAt) => {
@@ -1832,7 +1896,7 @@ function App() {
 								if (!recorderStarted) {
 									beginRecorder();
 									scheduleOverdub(
-										syncLocked && audioCtx
+										alignCapture && audioCtx
 											? downbeatAt
 											: (audioCtx?.currentTime ?? 0),
 									);
@@ -1842,7 +1906,7 @@ function App() {
 								return;
 							}
 							const initialElapsed =
-								syncLocked && audioCtx
+								alignCapture && audioCtx
 									? Math.max(0, audioCtx.currentTime - downbeatAudioTime)
 									: 0;
 							recordStartMs = performance.now() - initialElapsed * 1000;
@@ -1873,7 +1937,7 @@ function App() {
 									return;
 								}
 								const elapsed =
-									syncLocked && audioCtx
+									alignCapture && audioCtx
 										? Math.max(0, audioCtx.currentTime - downbeatAudioTime)
 										: (nowMs - recordStartMs) / 1000;
 								const updateUi = nowMs - lastUiMs > 40;
@@ -1924,6 +1988,7 @@ function App() {
 			getMetronome,
 			isStudioBusy,
 			markDirty,
+			recordLatencySample,
 			refreshDevices,
 			releaseLiveCapture,
 			resumePlaybackAudio,
@@ -2031,11 +2096,15 @@ function App() {
 
 		void runSyncCalibration({
 			audioCtx,
+			videoDeviceId: settingsRef.current.videoDeviceId,
 			audioDeviceId: settingsRef.current.audioDeviceId,
 			rawVocalMode: settingsRef.current.rawVocalMode,
+			videoAspectRatio: settingsRef.current.videoAspectRatio,
+			videoResolution: settingsRef.current.videoResolution,
 			signal: controller.signal,
 		})
 			.then((latencyMs) => {
+				recordLatencySample(audioCtx);
 				handleUpdateSettings({
 					recordingLatencyMs: clampRecordingLatencyMs(latencyMs),
 				});
@@ -2052,6 +2121,7 @@ function App() {
 		ensurePlaybackAudioContext,
 		handleUpdateSettings,
 		isStudioBusy,
+		recordLatencySample,
 		stopAllTransport,
 	]);
 
@@ -2584,6 +2654,20 @@ function App() {
 					})()
 				: "";
 
+	const estimatedLatencyMs = useMemo(
+		() =>
+			getEstimatedRecordingLatencyMs({
+				reportedOutputMs: reportedLatencySample.outputMs,
+				reportedInputMs: reportedLatencySample.inputMs,
+				rawVocalMode: settings.rawVocalMode,
+			}),
+		[
+			reportedLatencySample.inputMs,
+			reportedLatencySample.outputMs,
+			settings.rawVocalMode,
+		],
+	);
+
 	return (
 		<>
 			<div className="studio-shell">
@@ -2599,6 +2683,7 @@ function App() {
 					isExporting={exportProgress !== null}
 					isCalibrating={isCalibrating}
 					calibrationError={calibrationError}
+					estimatedLatencyMs={estimatedLatencyMs}
 					onCalibrateSync={handleCalibrateSync}
 					cameras={cameras}
 					microphones={microphones}

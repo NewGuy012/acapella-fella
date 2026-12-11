@@ -57,12 +57,12 @@ const STUDIO_GUIDE_SECTIONS: readonly GuideSection[] = [
 			{
 				label: "Metronome Sync On / Off",
 				description:
-					"Default On. Locks tempo once tracks exist and aligns overdubs to one audio clock (in the metronome dropdown).",
+					"Default On. Locks tempo once tracks exist and aligns non-overdub takes to one audio clock (Overdub always aligns tracks).",
 			},
 			{
 				label: "Calibrate Sync",
 				description:
-					"Measures mic/speaker delay with 4 clicks in Settings to auto-align new recordings.",
+					"Measures camera, mic, and speaker delay with 4 clicks in Settings (or fine-tune -10ms/+10ms for headphones) to align new recordings.",
 			},
 		],
 	},
