@@ -838,14 +838,20 @@ export async function exportGridVideo(
 					rejectExport(createExportCancelledError());
 					return;
 				}
+				const blob = new Blob(chunks, {
+					type: recorder.mimeType || mimeChoice.mimeType || "video/webm",
+				});
+				if (blob.size === 0) {
+					stopMedia();
+					rejectExport(
+						new Error("Video export captured no media data. Please try again."),
+					);
+					return;
+				}
 				settled = true;
 				cleanupListeners();
 				stopMedia();
-				resolve(
-					new Blob(chunks, {
-						type: recorder.mimeType || mimeChoice.mimeType || "video/webm",
-					}),
-				);
+				resolve(blob);
 			};
 
 			recorder.onerror = () => {

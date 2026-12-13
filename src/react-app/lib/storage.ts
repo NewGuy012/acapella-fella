@@ -228,7 +228,8 @@ async function writeOpfsBlob(
 ): Promise<boolean> {
 	const projectsDir = await getOpfsProjectsDir(true);
 	if (!projectsDir) return false;
-	let projectDir: FileSystemDirectoryHandle;
+	let projectDir: FileSystemDirectoryHandle | null = null;
+	let fileCreated = false;
 	try {
 		projectDir = await projectsDir.getDirectoryHandle(projectId, {
 			create: true,
@@ -236,6 +237,7 @@ async function writeOpfsBlob(
 		const fileHandle = await projectDir.getFileHandle(blobKey, {
 			create: true,
 		});
+		fileCreated = true;
 		if (typeof fileHandle.createWritable !== "function") {
 			await projectDir.removeEntry(blobKey).catch(() => undefined);
 			return false;
@@ -250,6 +252,9 @@ async function writeOpfsBlob(
 			throw err;
 		}
 	} catch (err) {
+		if (projectDir && fileCreated) {
+			await projectDir.removeEntry(blobKey).catch(() => undefined);
+		}
 		if (isQuotaError(err)) {
 			throw toFriendlyStorageError(err);
 		}
@@ -539,7 +544,9 @@ export function saveProject(
 		const projectId = rawId || generateId();
 		const name = sanitizeProjectName(input.name);
 		const settings = sanitizeProjectSettings(input.settings);
-		const existing = rawId ? await getProjectRecord(projectId) : null;
+		const existing = rawId
+			? normalizeProjectRecord(await getProjectRecord(projectId))
+			: null;
 		const now = Date.now();
 		const createdAt =
 			existing &&
@@ -613,7 +620,11 @@ export function saveProject(
 					blobKeys.filter((key): key is string => key !== null),
 				);
 				for (const oldMeta of existing.tracks) {
-					if (oldMeta?.blobKey && !retainedKeys.has(oldMeta.blobKey)) {
+					if (
+						oldMeta &&
+						isSafeStorageKey(oldMeta.blobKey) &&
+						!retainedKeys.has(oldMeta.blobKey)
+					) {
 						await deleteBlob(projectId, oldMeta.blobKey);
 					}
 				}
@@ -625,8 +636,12 @@ export function saveProject(
 
 			return { project, blobKeys };
 		} catch (err) {
-			for (const writtenKey of newlyWrittenKeys) {
-				await deleteBlob(projectId, writtenKey);
+			if (!existing) {
+				await deleteProjectBlobs(projectId);
+			} else {
+				for (const writtenKey of newlyWrittenKeys) {
+					await deleteBlob(projectId, writtenKey);
+				}
 			}
 			throw toFriendlyStorageError(err);
 		}

@@ -92,6 +92,7 @@ import {
 	DEFAULT_SETTINGS,
 	getVideoDimensions,
 	MAX_GRID_ZOOM,
+	MAX_TRACK_DURATION_SEC,
 	MIN_GRID_ZOOM,
 	type ProjectRecord,
 	SLOT_ACCENTS,
@@ -131,6 +132,7 @@ interface PlaybackClock {
 	slot?: SlotIndex;
 	audioCtx: AudioContext | null;
 	anchorAudioTime: number;
+	originSec?: number;
 }
 
 type PendingWorkspaceAction =
@@ -271,6 +273,7 @@ function App() {
 	const activeProjectIdRef = useRef<string | null>(null);
 	const activeProjectNameRef = useRef("");
 	const isDirtyRef = useRef(false);
+	const projectBusyRef = useRef(false);
 	const mountedRef = useRef(true);
 	const editVersionRef = useRef(0);
 	const videoRefs = useRef<Map<SlotIndex, HTMLVideoElement>>(new Map());
@@ -291,6 +294,9 @@ function App() {
 	const liveStreamRef = useRef<MediaStream | null>(null);
 	const recorderRef = useRef<MediaRecorder | null>(null);
 	const captureSessionRef = useRef(0);
+	const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+		null,
+	);
 	const metronomeRef = useRef<MetronomeEngine | null>(null);
 	const beatFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const tapTimestampsRef = useRef<number[]>([]);
@@ -536,7 +542,14 @@ function App() {
 				const nextGlobal = sanitizeSettings(savedSettings, DEFAULT_SETTINGS);
 				globalSettingsRef.current = nextGlobal;
 				setGlobalSettings(nextGlobal);
-				setSettings(nextGlobal);
+				if (activeProjectIdRef.current === null) {
+					setSettings(nextGlobal);
+				} else {
+					setSettings((prev) => ({
+						...nextGlobal,
+						...pickProjectSettings(prev),
+					}));
+				}
 				setHydrated(true);
 			})
 			.catch(() => {
@@ -612,7 +625,7 @@ function App() {
 				) {
 					const decoded = audioBuffersRef.current.get(track.blob);
 					if (decoded) {
-						const soloOrigin = getSoloOriginSec(track);
+						const soloOrigin = clock.originSec ?? getSoloOriginSec(track);
 						const startAt = Math.max(
 							clock.audioCtx.currentTime + 0.01,
 							clock.anchorAudioTime,
@@ -696,6 +709,10 @@ function App() {
 			calibrationAbortRef.current?.abort();
 			if (beatFlashTimerRef.current !== null) {
 				clearTimeout(beatFlashTimerRef.current);
+			}
+			if (maxDurationTimerRef.current !== null) {
+				clearTimeout(maxDurationTimerRef.current);
+				maxDurationTimerRef.current = null;
 			}
 			stopRecorderQuietly(recorderRef.current);
 			recorderRef.current = null;
@@ -1221,6 +1238,7 @@ function App() {
 			setIsPreparingPlayback(false);
 
 			const useAudioClock = Boolean(audioCtx && decoded);
+			let passOrigin = soloOrigin;
 			let soloAnchorAudioTime = 0;
 
 			if (audioCtx && decoded) {
@@ -1249,6 +1267,7 @@ function App() {
 				slot: soloSlot,
 				audioCtx: useAudioClock ? audioCtx : null,
 				anchorAudioTime: soloAnchorAudioTime,
+				originSec: passOrigin,
 			};
 
 			if (settingsRef.current.metronomeDuringPlayback) {
@@ -1272,10 +1291,9 @@ function App() {
 					return;
 				}
 
-				const latestOrigin = getSoloOriginSec(latestTrack);
 				const current =
 					useAudioClock && audioCtx
-						? latestOrigin +
+						? passOrigin +
 							Math.max(0, audioCtx.currentTime - soloAnchorAudioTime)
 						: video.currentTime;
 
@@ -1284,10 +1302,11 @@ function App() {
 					current >= latestTrack.trimEndSec
 				) {
 					if (settingsRef.current.loopPlayback) {
+						const nextOrigin = getSoloOriginSec(latestTrack);
 						if (useAudioClock && audioCtx && decoded) {
 							const nextAnchor = Math.max(
 								audioCtx.currentTime + 0.02,
-								soloAnchorAudioTime + (latestTrack.trimEndSec - latestOrigin),
+								soloAnchorAudioTime + (latestTrack.trimEndSec - passOrigin),
 							);
 							soloAnchorAudioTime = nextAnchor;
 							playbackClockRef.current = {
@@ -1295,6 +1314,7 @@ function App() {
 								slot: soloSlot,
 								audioCtx,
 								anchorAudioTime: nextAnchor,
+								originSec: nextOrigin,
 							};
 							scheduleSlotBufferPlayback({
 								audioCtx,
@@ -1304,7 +1324,7 @@ function App() {
 								anchorAudioTime: nextAnchor,
 								startMasterSec: 0,
 								timelineTrack: {
-									trimStartSec: latestOrigin,
+									trimStartSec: nextOrigin,
 									trimEndSec: latestTrack.trimEndSec,
 									syncOffsetMs: 0,
 								},
@@ -1312,14 +1332,20 @@ function App() {
 							if (settingsRef.current.metronomeSync) {
 								metronomeRef.current?.reanchor(nextAnchor, 0);
 							}
+						} else if (playbackClockRef.current) {
+							playbackClockRef.current = {
+								...playbackClockRef.current,
+								originSec: nextOrigin,
+							};
 						}
+						passOrigin = nextOrigin;
 						lastVideoSeekMsRef.current.delete(soloSlot);
-						seekVideoSafely(video, latestOrigin, 0.02, true);
+						seekVideoSafely(video, nextOrigin, 0.02, true);
 						video.playbackRate = 1;
 						void video.play().catch(() => undefined);
 						setPlayheads((prev) => {
 							const next: PlayheadTuple = [...prev];
-							next[soloSlot] = latestOrigin;
+							next[soloSlot] = nextOrigin;
 							return next;
 						});
 					} else {
@@ -1429,7 +1455,8 @@ function App() {
 				if (soloTrack && soloVideo) {
 					timelinePos = Math.max(
 						0,
-						soloVideo.currentTime - getSoloOriginSec(soloTrack),
+						soloVideo.currentTime -
+							(clock.originSec ?? getSoloOriginSec(soloTrack)),
 					);
 				}
 			}
@@ -1579,6 +1606,10 @@ function App() {
 	}, []);
 
 	const releaseLiveCapture = useCallback(() => {
+		if (maxDurationTimerRef.current !== null) {
+			clearTimeout(maxDurationTimerRef.current);
+			maxDurationTimerRef.current = null;
+		}
 		metronomeRef.current?.stop();
 		stopBufferPlayback();
 		pauseAllVideos();
@@ -1698,9 +1729,33 @@ function App() {
 					let overdubBufferMode = false;
 					let overdubRaf = 0;
 
+					const stopAtDurationLimit = () => {
+						if (
+							captureSessionRef.current !== sessionId ||
+							recorder.state !== "recording"
+						) {
+							return;
+						}
+						setErrorMessage(
+							`Recording automatically stopped at the ${Math.round(MAX_TRACK_DURATION_SEC / 60)}-minute track limit.`,
+						);
+						try {
+							recorder.stop();
+						} catch (err) {
+							failCapture(sessionId, err);
+						}
+					};
+
 					recorder.onstart = () => {
 						recorderStartMs = performance.now();
 						recStartAudioTime = audioCtx ? audioCtx.currentTime : null;
+						if (maxDurationTimerRef.current !== null) {
+							clearTimeout(maxDurationTimerRef.current);
+						}
+						maxDurationTimerRef.current = setTimeout(
+							stopAtDurationLimit,
+							Math.max(1000, (MAX_TRACK_DURATION_SEC - 0.5) * 1000),
+						);
 					};
 
 					recorder.ondataavailable = (event) => {
@@ -1746,12 +1801,16 @@ function App() {
 						])
 							.then(([resolvedDuration, decodedAudio]) => {
 								if (captureSessionRef.current !== sessionId) return;
-								const durationSec =
+								const rawDurationSec =
 									decodedAudio &&
 									Number.isFinite(decodedAudio.duration) &&
 									decodedAudio.duration > 0.1
 										? decodedAudio.duration
 										: resolvedDuration;
+								const durationSec = Math.min(
+									MAX_TRACK_DURATION_SEC,
+									rawDurationSec,
+								);
 
 								let trimStartSec = 0;
 								let syncOffsetMs = 0;
@@ -1943,6 +2002,19 @@ function App() {
 									alignCapture && audioCtx
 										? Math.max(0, audioCtx.currentTime - downbeatAudioTime)
 										: (nowMs - recordStartMs) / 1000;
+								const recordedElapsed =
+									recStartAudioTime !== null && audioCtx
+										? Math.max(
+												elapsed,
+												audioCtx.currentTime - recStartAudioTime,
+											)
+										: recorderStartMs > 0
+											? Math.max(elapsed, (nowMs - recorderStartMs) / 1000)
+											: elapsed;
+								if (recordedElapsed >= MAX_TRACK_DURATION_SEC - 0.5) {
+									stopAtDurationLimit();
+									return;
+								}
 								const updateUi = nowMs - lastUiMs > 40;
 								if (updateUi) {
 									lastUiMs = nowMs;
@@ -2085,7 +2157,7 @@ function App() {
 	);
 
 	const handleCalibrateSync = useCallback(() => {
-		if (isStudioBusy) return;
+		if (isStudioBusy || calibrationAbortRef.current) return;
 		const audioCtx = ensurePlaybackAudioContext();
 		if (!audioCtx) {
 			setCalibrationError("Web Audio API is unavailable for sync calibration.");
@@ -2107,18 +2179,29 @@ function App() {
 			signal: controller.signal,
 		})
 			.then((latencyMs) => {
+				if (controller.signal.aborted || !mountedRef.current) return;
 				recordLatencySample(audioCtx);
 				handleUpdateSettings({
 					recordingLatencyMs: clampRecordingLatencyMs(latencyMs),
 				});
 			})
 			.catch((err) => {
-				if (isAbortError(err)) return;
+				if (
+					controller.signal.aborted ||
+					!mountedRef.current ||
+					isAbortError(err)
+				) {
+					return;
+				}
 				setCalibrationError(toFriendlyMediaError(err));
 			})
 			.finally(() => {
-				calibrationAbortRef.current = null;
-				setIsCalibrating(false);
+				if (calibrationAbortRef.current === controller) {
+					calibrationAbortRef.current = null;
+				}
+				if (mountedRef.current) {
+					setIsCalibrating(false);
+				}
 			});
 	}, [
 		ensurePlaybackAudioContext,
@@ -2242,6 +2325,8 @@ function App() {
 
 	const runProjectTask = useCallback(
 		async (fallbackMessage: string, task: () => Promise<void>) => {
+			if (projectBusyRef.current) return;
+			projectBusyRef.current = true;
 			setErrorMessage(null);
 			setIsProjectBusy(true);
 			try {
@@ -2251,6 +2336,7 @@ function App() {
 					setErrorMessage(err instanceof Error ? err.message : fallbackMessage);
 				}
 			} finally {
+				projectBusyRef.current = false;
 				if (mountedRef.current) setIsProjectBusy(false);
 			}
 		},
@@ -2259,10 +2345,12 @@ function App() {
 
 	const performSaveProject = useCallback(
 		async (rawName: string, asNewProject: boolean): Promise<boolean> => {
+			if (projectBusyRef.current) return false;
 			if (!tracksRef.current.some(Boolean)) {
 				setErrorMessage("Record at least one track before saving a recording.");
 				return false;
 			}
+			projectBusyRef.current = true;
 			setErrorMessage(null);
 			setIsProjectBusy(true);
 			try {
@@ -2306,6 +2394,7 @@ function App() {
 				}
 				return false;
 			} finally {
+				projectBusyRef.current = false;
 				if (mountedRef.current) setIsProjectBusy(false);
 			}
 		},
@@ -2384,9 +2473,10 @@ function App() {
 
 	const handleConfirmSaveModal = useCallback(
 		(name: string) => {
+			if (projectBusyRef.current) return;
 			const asNew = saveModalMode === "save-as";
 			void performSaveProject(name, asNew).then(() => {
-				setSaveModalMode(null);
+				if (mountedRef.current) setSaveModalMode(null);
 			});
 		},
 		[performSaveProject, saveModalMode],
@@ -2430,6 +2520,7 @@ function App() {
 
 	const handleConfirmUnsavedSave = useCallback(
 		(name?: string) => {
+			if (projectBusyRef.current) return;
 			const action = pendingAction;
 			if (!action) return;
 			const targetName =
@@ -2437,6 +2528,7 @@ function App() {
 					? activeProjectNameRef.current
 					: (name ?? `Song ${projects.length + 1}`);
 			void performSaveProject(targetName, false).then((ok) => {
+				if (!mountedRef.current) return;
 				setPendingAction(null);
 				if (ok) runPendingAction(action);
 			});
@@ -2545,7 +2637,7 @@ function App() {
 
 	const startExport = useCallback(
 		(kind: ExportKind) => {
-			if (isStudioBusy) return;
+			if (isStudioBusy || exportAbortRef.current) return;
 			if (recordedTracks.length === 0) return;
 
 			stopAllTransport();
@@ -2569,18 +2661,33 @@ function App() {
 				trackOutlineMode: settingsRef.current.trackOutlineMode,
 				trackOutlineColor: settingsRef.current.trackOutlineColor,
 				signal: controller.signal,
-				onProgress: (progress) => setExportState({ kind, progress }),
+				onProgress: (progress) => {
+					if (!controller.signal.aborted && mountedRef.current) {
+						setExportState({ kind, progress });
+					}
+				},
 			})
 				.then(({ blob, extension }) => {
+					if (controller.signal.aborted || !mountedRef.current) return;
 					downloadBlob(blob, `${filenamePrefix}.${extension}`);
 				})
 				.catch((err) => {
-					if (isAbortError(err)) return;
+					if (
+						controller.signal.aborted ||
+						!mountedRef.current ||
+						isAbortError(err)
+					) {
+						return;
+					}
 					setErrorMessage(err instanceof Error ? err.message : fallbackError);
 				})
 				.finally(() => {
-					exportAbortRef.current = null;
-					setExportState(null);
+					if (exportAbortRef.current === controller) {
+						exportAbortRef.current = null;
+					}
+					if (mountedRef.current) {
+						setExportState(null);
+					}
 				});
 		},
 		[isStudioBusy, recordedTracks.length, stopAllTransport],

@@ -490,7 +490,10 @@ export async function importProjectZip(
 			}
 			payload = compressedSlice;
 		} else {
-			payload = await inflateWithLimit(compressedSlice, entryBudget);
+			payload = await inflateWithLimit(
+				compressedSlice,
+				Math.min(uncompressedSize, entryBudget),
+			);
 			if (payload.byteLength !== uncompressedSize) {
 				throw new Error(`Corrupt DEFLATE entry size for "${safeName}".`);
 			}
