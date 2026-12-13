@@ -174,11 +174,6 @@ export function hasActiveEq(effects: TrackEffects): boolean {
 	);
 }
 
-/** Returns true when any sound effect, tone shaping, or EQ is active on a track. */
-export function hasActiveEffects(effects: TrackEffects): boolean {
-	return hasActiveFx(effects) || hasActiveEq(effects);
-}
-
 /** Returns true when two tracks match on FX settings (reverb, echo, tone, leveler). */
 export function areFxSettingsEqual(a: TrackEffects, b: TrackEffects): boolean {
 	return (
@@ -197,11 +192,6 @@ export function areEqSettingsEqual(a: TrackEffects, b: TrackEffects): boolean {
 		a.eqMidDb === b.eqMidDb &&
 		a.eqHighDb === b.eqHighDb
 	);
-}
-
-/** Returns true when two track effect configurations match audibly within slider tolerance. */
-export function areEffectsEqual(a: TrackEffects, b: TrackEffects): boolean {
-	return areFxSettingsEqual(a, b) && areEqSettingsEqual(a, b);
 }
 
 /** Copies only the FX or EQ fields from source onto target while preserving the other scope. */
@@ -486,11 +476,16 @@ export function createTrackFxChain(
 		}
 	};
 
+	let lastTone: VocalTonePreset | null = null;
+
 	const applyEffects = (rawEffects: TrackEffects, immediate: boolean) => {
 		const fx = clampEffects(rawEffects);
 		const now = audioCtx.currentTime;
 
-		applyTone(fx.tone, now);
+		if (fx.tone !== lastTone) {
+			applyTone(fx.tone, now);
+			lastTone = fx.tone;
+		}
 		setParam(eqBassFilter.gain, fx.eqBassDb, now, immediate);
 		setParam(eqMidFilter.gain, fx.eqMidDb, now, immediate);
 		setParam(eqHighFilter.gain, fx.eqHighDb, now, immediate);

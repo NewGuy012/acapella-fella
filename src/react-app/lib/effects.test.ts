@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-	areEffectsEqual,
 	areEqSettingsEqual,
 	areFxSettingsEqual,
 	type BoundMediaSource,
@@ -10,7 +9,6 @@ import {
 	DEFAULT_EFFECTS,
 	findFxPresetId,
 	FX_PRESETS,
-	hasActiveEffects,
 	hasActiveEq,
 	hasActiveFx,
 	mergeEffectsScope,
@@ -63,30 +61,22 @@ describe("vocal effects helpers", () => {
 	});
 
 	test("detects active effects and validates preset definitions", () => {
-		expect(hasActiveEffects(DEFAULT_EFFECTS)).toBe(false);
 		expect(hasActiveFx(DEFAULT_EFFECTS)).toBe(false);
 		expect(hasActiveEq(DEFAULT_EFFECTS)).toBe(false);
-		expect(hasActiveEffects({ ...DEFAULT_EFFECTS, reverb: 0.25 })).toBe(true);
-		expect(hasActiveEffects({ ...DEFAULT_EFFECTS, echo: 0.2 })).toBe(true);
-		expect(hasActiveEffects({ ...DEFAULT_EFFECTS, tone: "bright" })).toBe(true);
-		expect(hasActiveEffects({ ...DEFAULT_EFFECTS, compressor: true })).toBe(
-			true,
-		);
-		expect(hasActiveEffects({ ...DEFAULT_EFFECTS, eqMidDb: 3 })).toBe(true);
+		expect(hasActiveFx({ ...DEFAULT_EFFECTS, reverb: 0.25 })).toBe(true);
+		expect(hasActiveFx({ ...DEFAULT_EFFECTS, echo: 0.2 })).toBe(true);
+		expect(hasActiveFx({ ...DEFAULT_EFFECTS, tone: "bright" })).toBe(true);
+		expect(hasActiveFx({ ...DEFAULT_EFFECTS, compressor: true })).toBe(true);
 		expect(hasActiveFx({ ...DEFAULT_EFFECTS, eqMidDb: 3 })).toBe(false);
+		expect(hasActiveEq({ ...DEFAULT_EFFECTS, eqMidDb: 3 })).toBe(true);
 		expect(hasActiveEq({ ...DEFAULT_EFFECTS, reverb: 0.4 })).toBe(false);
 		expect(hasActiveEq({ ...DEFAULT_EFFECTS, eqHighDb: -4 })).toBe(true);
 
 		const dryPreset = FX_PRESETS.find((preset) => preset.id === "dry");
-		expect(dryPreset).toBeDefined();
-		if (dryPreset) {
-			expect(hasActiveEffects(dryPreset.effects)).toBe(false);
-		}
+		expect(dryPreset?.effects).toEqual(DEFAULT_EFFECTS);
 		const labels = FX_PRESETS.map((preset) => preset.label);
 		expect(labels).toContain("Studio");
 		expect(labels).toContain("Concert Hall");
-		expect(labels).not.toContain("Slap Echo");
-		expect(labels).not.toContain("Vintage");
 		expect(new Set(FX_PRESETS.map((preset) => preset.id)).size).toBe(
 			FX_PRESETS.length,
 		);
@@ -100,20 +90,21 @@ describe("vocal effects helpers", () => {
 		).toBe("dry");
 		expect(findFxPresetId({ ...DEFAULT_EFFECTS, reverb: 0.43 })).toBeNull();
 		expect(
-			areEffectsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, echoTimeMs: 420 }),
+			areFxSettingsEqual(DEFAULT_EFFECTS, {
+				...DEFAULT_EFFECTS,
+				echoTimeMs: 420,
+				eqBassDb: 2,
+			}),
 		).toBe(true);
 		expect(
-			areEffectsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, reverb: 0.2 }),
+			areFxSettingsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, reverb: 0.2 }),
 		).toBe(false);
-		expect(
-			areEffectsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, eqBassDb: 2 }),
-		).toBe(false);
-		expect(
-			areFxSettingsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, eqBassDb: 2 }),
-		).toBe(true);
 		expect(
 			areEqSettingsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, reverb: 0.4 }),
 		).toBe(true);
+		expect(
+			areEqSettingsEqual(DEFAULT_EFFECTS, { ...DEFAULT_EFFECTS, eqBassDb: 2 }),
+		).toBe(false);
 		expect(
 			mergeEffectsScope(
 				{ ...DEFAULT_EFFECTS, reverb: 0.4, eqBassDb: 3 },

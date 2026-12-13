@@ -108,7 +108,7 @@ export function TrackVolumePopover({
 		>
 			<button
 				type="button"
-				className={`mute-btn volume-popover-mute ${muted ? "is-muted" : ""}`}
+				className={`mute-btn ${muted ? "is-muted" : ""}`}
 				onClick={onToggleMute}
 				disabled={disabled}
 				aria-pressed={muted}

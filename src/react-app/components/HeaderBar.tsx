@@ -678,7 +678,7 @@ export function HeaderBar({
 									title="Open metronome controls to toggle click, sync, tempo, and time signature"
 								>
 									<MetronomeIcon />
-									<span className="tempo-chip-text">
+									<span>
 										{settings.bpm} <span className="tempo-chip-unit">BPM</span>{" "}
 										· {settings.timeSignature}
 									</span>
