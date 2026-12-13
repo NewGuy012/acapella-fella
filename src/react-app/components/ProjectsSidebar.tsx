@@ -19,6 +19,7 @@ import {
 	TrashIcon,
 	UploadIcon,
 } from "./Icons.tsx";
+import { useEscapeLayer } from "./overlays.tsx";
 
 interface ProjectsSidebarProps {
 	open: boolean;
@@ -88,25 +89,18 @@ export function ProjectsSidebar({
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const renameInputRef = useRef<HTMLInputElement>(null);
 	const wasOpenRef = useRef(false);
-	const onCloseRef = useRef(onClose);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [renameDraft, setRenameDraft] = useState("");
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
 
-	useEffect(() => {
-		onCloseRef.current = onClose;
-	}, [onClose]);
+	useEscapeLayer(open, onClose);
 
 	useEffect(() => {
 		if (open) {
 			wasOpenRef.current = true;
 			collapseBtnRef.current?.focus();
-			const onKeyDown = (event: KeyboardEvent) => {
-				if (event.key === "Escape") onCloseRef.current();
-			};
-			document.addEventListener("keydown", onKeyDown);
-			return () => document.removeEventListener("keydown", onKeyDown);
+			return;
 		}
 		setRenamingId(null);
 		setConfirmDeleteId(null);

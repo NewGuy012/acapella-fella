@@ -158,6 +158,22 @@ function getSoloOriginSec(track: TrackItem): number {
 	return origin < track.trimEndSec - 0.02 ? origin : getTrackStartSec(track);
 }
 
+function hasDifferingSlotEffects(
+	slots: readonly (TrackItem | null)[],
+	sourceSlot: SlotIndex,
+	scope: TrackEffectsScope,
+): boolean {
+	const source = slots[sourceSlot];
+	if (!source) return false;
+	const isSame = scope === "eq" ? areEqSettingsEqual : areFxSettingsEqual;
+	return slots.some(
+		(other, index) =>
+			other !== null &&
+			index !== sourceSlot &&
+			!isSame(other.effects, source.effects),
+	);
+}
+
 function disposeBufferPlayback(active: ActiveBufferPlayback): void {
 	try {
 		active.source.stop(0);
@@ -2213,7 +2229,7 @@ function App() {
 
 	const handlePatchTrack = useCallback(
 		(slot: SlotIndex, patch: TrackPatch) => {
-			if (isStudioBusy) return;
+			if (isStudioBusy || !tracksRef.current[slot]) return;
 			editVersionRef.current++;
 			setTracks((prev) => {
 				const existing = prev[slot];
@@ -2222,6 +2238,18 @@ function App() {
 				next[slot] = {
 					...existing,
 					...patch,
+					trimEndSec:
+						patch.trimEndSec !== undefined
+							? clampTrimEnd(
+									patch.trimEndSec,
+									existing.durationSec,
+									existing.trimStartSec,
+								)
+							: existing.trimEndSec,
+					syncOffsetMs:
+						patch.syncOffsetMs !== undefined
+							? clampSyncOffsetMs(patch.syncOffsetMs)
+							: existing.syncOffsetMs,
 					volume:
 						patch.volume !== undefined
 							? clampUnit(patch.volume, 1)
@@ -2242,16 +2270,8 @@ function App() {
 			if (isStudioBusy) return;
 			const current = tracksRef.current;
 			const source = current[slot];
-			if (!source) return;
+			if (!source || !hasDifferingSlotEffects(current, slot, scope)) return;
 			const sharedEffects = clampEffects(source.effects);
-			const isSame = scope === "eq" ? areEqSettingsEqual : areFxSettingsEqual;
-			const hasTargetChanges = current.some(
-				(existing, index) =>
-					existing !== null &&
-					index !== slot &&
-					!isSame(existing.effects, sharedEffects),
-			);
-			if (!hasTargetChanges) return;
 			editVersionRef.current++;
 			setTracks(
 				(prev) =>
@@ -2518,6 +2538,8 @@ function App() {
 		[executeLoadProject, executeNewProject],
 	);
 
+	const defaultSongName = `Song ${projects.length + 1}`;
+
 	const handleConfirmUnsavedSave = useCallback(
 		(name?: string) => {
 			if (projectBusyRef.current) return;
@@ -2526,14 +2548,14 @@ function App() {
 			const targetName =
 				activeProjectIdRef.current !== null
 					? activeProjectNameRef.current
-					: (name ?? `Song ${projects.length + 1}`);
+					: (name ?? defaultSongName);
 			void performSaveProject(targetName, false).then((ok) => {
 				if (!mountedRef.current) return;
 				setPendingAction(null);
 				if (ok) runPendingAction(action);
 			});
 		},
-		[pendingAction, performSaveProject, projects.length, runPendingAction],
+		[defaultSongName, pendingAction, performSaveProject, runPendingAction],
 	);
 
 	const handleDiscardUnsaved = useCallback(() => {
@@ -2771,7 +2793,7 @@ function App() {
 	const defaultSaveName =
 		saveModalMode === "save-as" && activeProjectName
 			? `${activeProjectName} (Copy)`
-			: `Song ${projects.length + 1}`;
+			: defaultSongName;
 	const pendingTargetLabel =
 		pendingAction?.kind === "new"
 			? "start a new blank recording"
@@ -2812,6 +2834,7 @@ function App() {
 					isBusyRecording={isBusyRecording}
 					isExporting={exportProgress !== null}
 					isCalibrating={isCalibrating}
+					isProjectBusy={isProjectBusy}
 					calibrationError={calibrationError}
 					estimatedLatencyMs={estimatedLatencyMs}
 					onCalibrateSync={handleCalibrateSync}
@@ -2864,22 +2887,6 @@ function App() {
 						>
 							{SLOT_INDICES.map((slot) => {
 								const slotTrack = tracks[slot];
-								const canApplyEffectsToAll =
-									slotTrack !== null &&
-									tracks.some(
-										(other, index) =>
-											other !== null &&
-											index !== slot &&
-											!areFxSettingsEqual(other.effects, slotTrack.effects),
-									);
-								const canApplyEqToAll =
-									slotTrack !== null &&
-									tracks.some(
-										(other, index) =>
-											other !== null &&
-											index !== slot &&
-											!areEqSettingsEqual(other.effects, slotTrack.effects),
-									);
 								return (
 									<TrackTile
 										key={slot}
@@ -2900,8 +2907,16 @@ function App() {
 										currentTimeSec={playheads[slot]}
 										mirrorPreview={settings.mirrorPreview}
 										disableActions={isStudioBusy}
-										canApplyEffectsToAll={canApplyEffectsToAll}
-										canApplyEqToAll={canApplyEqToAll}
+										canApplyEffectsToAll={hasDifferingSlotEffects(
+											tracks,
+											slot,
+											"fx",
+										)}
+										canApplyEqToAll={hasDifferingSlotEffects(
+											tracks,
+											slot,
+											"eq",
+										)}
 										onStartRecord={handleStartRecord}
 										onStopRecord={handleStopRecord}
 										onCancelCountIn={abortCapture}
@@ -3003,7 +3018,7 @@ function App() {
 				open={pendingAction !== null}
 				targetLabel={pendingTargetLabel}
 				needsProjectName={activeProjectId === null}
-				defaultName={`Song ${projects.length + 1}`}
+				defaultName={defaultSongName}
 				recordedCount={recordedTracks.length}
 				isBusy={isProjectBusy}
 				onSaveAndContinue={handleConfirmUnsavedSave}

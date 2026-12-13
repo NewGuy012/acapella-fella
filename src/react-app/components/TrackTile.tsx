@@ -49,6 +49,7 @@ import {
 	TrashIcon,
 	VolumeIcon,
 } from "./Icons.tsx";
+import { useDismissablePopover } from "./overlays.tsx";
 
 interface TrackTileProps {
 	slot: SlotIndex;
@@ -442,27 +443,16 @@ export function TrackTile({
 		}
 	}, [trackUrl, isActiveCapture, disableActions]);
 
-	useEffect(() => {
-		if (!showVolumePopover) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			setVolumeOpen(false);
-			volumeBtnRef.current?.focus();
-		};
-		const onPointerDown = (event: PointerEvent) => {
-			if (!volumeAnchorRef.current?.contains(event.target as Node)) {
-				setVolumeOpen(false);
-			}
-		};
-		document.addEventListener("keydown", onKeyDown, true);
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => {
-			document.removeEventListener("keydown", onKeyDown, true);
-			document.removeEventListener("pointerdown", onPointerDown);
-		};
-	}, [showVolumePopover]);
+	const closeVolumePopover = useCallback(() => {
+		setVolumeOpen(false);
+	}, []);
+
+	useDismissablePopover(
+		showVolumePopover,
+		volumeAnchorRef,
+		closeVolumePopover,
+		volumeBtnRef,
+	);
 
 	const trimStartSec = track ? getTrackStartSec(track) : 0;
 	const playableMaxSec = track
@@ -869,7 +859,10 @@ export function TrackTile({
 								<button
 									type="button"
 									className="mini-btn"
-									disabled={disableActions}
+									disabled={
+										disableActions ||
+										track.syncOffsetMs <= -SYNC_OFFSET_LIMIT_MS
+									}
 									onClick={() =>
 										onPatchTrack(slot, {
 											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs - 10),
@@ -897,7 +890,9 @@ export function TrackTile({
 								<button
 									type="button"
 									className="mini-btn"
-									disabled={disableActions}
+									disabled={
+										disableActions || track.syncOffsetMs >= SYNC_OFFSET_LIMIT_MS
+									}
 									onClick={() =>
 										onPatchTrack(slot, {
 											syncOffsetMs: clampSyncOffsetMs(track.syncOffsetMs + 10),

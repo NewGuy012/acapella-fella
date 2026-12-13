@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import logoUrl from "../../../public/logo.svg";
 import { getEstimatedRecordingLatencyMs } from "../lib/media.ts";
 import {
@@ -23,6 +23,7 @@ import {
 } from "../lib/types.ts";
 import { InfoIcon, MetronomeIcon, SettingsIcon } from "./Icons.tsx";
 import { InfoModal } from "./InfoModal.tsx";
+import { useDismissablePopover } from "./overlays.tsx";
 
 interface HeaderBarProps {
 	settings: StudioSettings;
@@ -35,6 +36,7 @@ interface HeaderBarProps {
 	isBusyRecording: boolean;
 	isExporting: boolean;
 	isCalibrating: boolean;
+	isProjectBusy?: boolean;
 	calibrationError: string | null;
 	estimatedLatencyMs?: number;
 	onCalibrateSync: () => void;
@@ -54,6 +56,7 @@ interface MetronomePopoverProps {
 	isBusyRecording: boolean;
 	isExporting: boolean;
 	isCalibrating: boolean;
+	isProjectBusy?: boolean;
 	onUpdateSettings: (patch: Partial<StudioSettings>) => void;
 	onTapTempo: () => void;
 	onTogglePracticeClick: () => void;
@@ -67,6 +70,7 @@ export function MetronomePopover({
 	isBusyRecording,
 	isExporting,
 	isCalibrating,
+	isProjectBusy = false,
 	onUpdateSettings,
 	onTapTempo,
 	onTogglePracticeClick,
@@ -111,7 +115,9 @@ export function MetronomePopover({
 						type="button"
 						className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
 						onClick={onTogglePracticeClick}
-						disabled={isBusyRecording || isExporting || isCalibrating}
+						disabled={
+							isBusyRecording || isExporting || isCalibrating || isProjectBusy
+						}
 						aria-pressed={practiceClickActive}
 						title="Hear standalone click to test tempo"
 					>
@@ -301,6 +307,7 @@ interface SettingsPopoverProps {
 	isBusyRecording: boolean;
 	isExporting: boolean;
 	isCalibrating: boolean;
+	isProjectBusy?: boolean;
 	calibrationError: string | null;
 	estimatedLatencyMs?: number;
 	onCalibrateSync: () => void;
@@ -315,6 +322,7 @@ export function SettingsPopover({
 	isBusyRecording,
 	isExporting,
 	isCalibrating,
+	isProjectBusy = false,
 	calibrationError,
 	estimatedLatencyMs,
 	onCalibrateSync,
@@ -506,7 +514,9 @@ export function SettingsPopover({
 							type="button"
 							className="ghost-btn compact"
 							onClick={onCalibrateSync}
-							disabled={isBusyRecording || isExporting || isCalibrating}
+							disabled={
+								isBusyRecording || isExporting || isCalibrating || isProjectBusy
+							}
 						>
 							{isCalibrating ? "Listening..." : "Calibrate Sync"}
 						</button>
@@ -584,6 +594,7 @@ export function HeaderBar({
 	isBusyRecording,
 	isExporting,
 	isCalibrating,
+	isProjectBusy = false,
 	calibrationError,
 	estimatedLatencyMs,
 	onCalibrateSync,
@@ -608,26 +619,11 @@ export function HeaderBar({
 		setOpenPanel("none");
 	}, []);
 
-	useEffect(() => {
-		if (!settingsOpen && !metronomeOpen) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			closePanel();
-		};
-		const onPointerDown = (event: PointerEvent) => {
-			const target = event.target as Node;
-			const activeRef = settingsOpen ? popoverRef : metronomeRef;
-			if (!activeRef.current?.contains(target)) closePanel();
-		};
-		document.addEventListener("keydown", onKeyDown, true);
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => {
-			document.removeEventListener("keydown", onKeyDown, true);
-			document.removeEventListener("pointerdown", onPointerDown);
-		};
-	}, [settingsOpen, metronomeOpen, closePanel]);
+	useDismissablePopover(
+		settingsOpen || metronomeOpen,
+		settingsOpen ? popoverRef : metronomeRef,
+		closePanel,
+	);
 
 	const beatsPerBar = getBeatsPerBar(settings.timeSignature);
 
@@ -704,6 +700,7 @@ export function HeaderBar({
 										isBusyRecording={isBusyRecording}
 										isExporting={isExporting}
 										isCalibrating={isCalibrating}
+										isProjectBusy={isProjectBusy}
 										onUpdateSettings={onUpdateSettings}
 										onTapTempo={onTapTempo}
 										onTogglePracticeClick={onTogglePracticeClick}
@@ -716,7 +713,12 @@ export function HeaderBar({
 									type="button"
 									className="ghost-btn compact is-active"
 									onClick={onTogglePracticeClick}
-									disabled={isBusyRecording || isExporting || isCalibrating}
+									disabled={
+										isBusyRecording ||
+										isExporting ||
+										isCalibrating ||
+										isProjectBusy
+									}
 									title="Stop standalone test click"
 								>
 									Stop Click
@@ -783,6 +785,7 @@ export function HeaderBar({
 									isBusyRecording={isBusyRecording}
 									isExporting={isExporting}
 									isCalibrating={isCalibrating}
+									isProjectBusy={isProjectBusy}
 									calibrationError={calibrationError}
 									estimatedLatencyMs={estimatedLatencyMs}
 									onCalibrateSync={onCalibrateSync}

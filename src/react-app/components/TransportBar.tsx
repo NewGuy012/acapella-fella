@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExportKind } from "../lib/exporter.ts";
 import { formatTime } from "../lib/timeline.ts";
 import { SLOT_INDICES } from "../lib/types.ts";
@@ -13,6 +13,7 @@ import {
 	TrashIcon,
 	VideoIcon,
 } from "./Icons.tsx";
+import { useDismissablePopover } from "./overlays.tsx";
 
 interface TransportBarProps {
 	recordedCount: number;
@@ -106,26 +107,11 @@ export function TransportBar({
 		}
 	}, [exportMenuOpen, disabled, isExporting]);
 
-	useEffect(() => {
-		if (!exportMenuOpen) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			setExportMenuOpen(false);
-		};
-		const onPointerDown = (event: PointerEvent) => {
-			if (!exportMenuRef.current?.contains(event.target as Node)) {
-				setExportMenuOpen(false);
-			}
-		};
-		document.addEventListener("keydown", onKeyDown, true);
-		document.addEventListener("pointerdown", onPointerDown);
-		return () => {
-			document.removeEventListener("keydown", onKeyDown, true);
-			document.removeEventListener("pointerdown", onPointerDown);
-		};
-	}, [exportMenuOpen]);
+	const closeExportMenu = useCallback(() => {
+		setExportMenuOpen(false);
+	}, []);
+
+	useDismissablePopover(exportMenuOpen, exportMenuRef, closeExportMenu);
 
 	const handleClearClick = () => {
 		if (!confirmClear) {

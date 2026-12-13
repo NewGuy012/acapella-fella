@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import {
 	FX_PRESETS,
 	MAX_ECHO_MS,
@@ -8,6 +8,7 @@ import {
 	TONE_PRESETS,
 } from "../lib/effects.ts";
 import { ChevronDownIcon, InfoIcon } from "./Icons.tsx";
+import { ModalDialog } from "./overlays.tsx";
 
 interface GuideItem {
 	label: string;
@@ -128,26 +129,14 @@ interface InfoModalProps {
 
 /** Modal reference guide explaining metronome toggles, overdub, and per-track vocal FX. */
 export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
-	const titleId = useId();
 	const closeBtnRef = useRef<HTMLButtonElement>(null);
 	const wasOpenRef = useRef(false);
-	const onCloseRef = useRef(onClose);
-	useEffect(() => {
-		onCloseRef.current = onClose;
-	}, [onClose]);
 
 	useEffect(() => {
 		if (open) {
 			wasOpenRef.current = true;
 			closeBtnRef.current?.focus();
-			const onKeyDown = (event: KeyboardEvent) => {
-				if (event.key !== "Escape") return;
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				onCloseRef.current();
-			};
-			document.addEventListener("keydown", onKeyDown, true);
-			return () => document.removeEventListener("keydown", onKeyDown, true);
+			return;
 		}
 		if (wasOpenRef.current) {
 			wasOpenRef.current = false;
@@ -155,74 +144,47 @@ export function InfoModal({ open, onClose, returnFocusRef }: InfoModalProps) {
 		}
 	}, [open, returnFocusRef]);
 
-	if (!open) return null;
-
 	return (
-		<div
-			className="info-modal-backdrop"
-			onClick={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
+		<ModalDialog
+			open={open}
+			title="Studio Settings Guide"
+			subtitle="Quick reference for controls, FX, and storage."
+			closeLabel="Close studio settings guide"
+			closeBtnRef={closeBtnRef}
+			onClose={onClose}
 		>
-			<div
-				className="info-modal"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby={titleId}
-			>
-				<div className="info-modal-header">
-					<div>
-						<h2 id={titleId} className="info-modal-title">
-							Studio Settings Guide
-						</h2>
-						<p className="info-modal-subtitle">
-							Quick reference for controls, FX, and storage.
-						</p>
-					</div>
-					<button
-						ref={closeBtnRef}
-						type="button"
-						className="info-modal-close"
-						onClick={onClose}
-						aria-label="Close studio settings guide"
-					>
-						×
-					</button>
+			<div className="info-storage-banner">
+				<InfoIcon className="info-storage-icon" width={16} height={16} />
+				<div className="info-storage-content">
+					<strong>Local-Only Storage</strong>
+					<p>
+						Nothing is uploaded. Scratchpad takes stay in memory for the current
+						session until you click <strong>Save</strong> (stored locally in
+						OPFS and IndexedDB) or <strong>Export</strong>. Back up with{" "}
+						<code>.acapella.zip</code> to survive browser data resets.
+					</p>
 				</div>
-
-				<div className="info-storage-banner">
-					<InfoIcon className="info-storage-icon" width={16} height={16} />
-					<div className="info-storage-content">
-						<strong>Local-Only Storage</strong>
-						<p>
-							Nothing is uploaded. Scratchpad takes stay in memory for the
-							current session until you click <strong>Save</strong> (stored
-							locally in OPFS and IndexedDB) or <strong>Export</strong>. Back up
-							with <code>.acapella.zip</code> to survive browser data resets.
-						</p>
-					</div>
-				</div>
-
-				{STUDIO_GUIDE_SECTIONS.map((section) => (
-					<details key={section.title} className="info-section" open>
-						<summary className="info-section-summary">
-							<span className="info-section-title">{section.title}</span>
-							<ChevronDownIcon
-								className="info-section-chevron"
-								width={14}
-								height={14}
-							/>
-						</summary>
-						<ul className="info-list">
-							{section.items.map((item) => (
-								<li key={item.label} className="info-item">
-									<strong>{item.label}:</strong> {item.description}
-								</li>
-							))}
-						</ul>
-					</details>
-				))}
 			</div>
-		</div>
+
+			{STUDIO_GUIDE_SECTIONS.map((section) => (
+				<details key={section.title} className="info-section" open>
+					<summary className="info-section-summary">
+						<span className="info-section-title">{section.title}</span>
+						<ChevronDownIcon
+							className="info-section-chevron"
+							width={14}
+							height={14}
+						/>
+					</summary>
+					<ul className="info-list">
+						{section.items.map((item) => (
+							<li key={item.label} className="info-item">
+								<strong>{item.label}:</strong> {item.description}
+							</li>
+						))}
+					</ul>
+				</details>
+			))}
+		</ModalDialog>
 	);
 }
