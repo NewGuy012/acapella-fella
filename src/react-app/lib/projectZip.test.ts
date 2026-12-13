@@ -384,5 +384,20 @@ describe("projectZip archive codec", () => {
 		await expect(importProjectZip(aggregateBombZip)).rejects.toThrow(
 			"exceeds the maximum allowed size",
 		);
+
+		// Forged small uncompressedSize in DEFLATE header aborts stream at declared limit
+		const actualDeflateData = new Uint8Array(1024).fill(0x41);
+		const forgedDeflateZip = buildCustomZip([
+			{
+				name: "tracks/soprano.webm",
+				payload: await deflateRaw(actualDeflateData),
+				uncompressedSize: 8,
+				crcOverride: crc32Bytes(actualDeflateData),
+				method: 8,
+			},
+		]);
+		await expect(importProjectZip(forgedDeflateZip)).rejects.toThrow(
+			"exceeds the maximum allowed file size",
+		);
 	});
 });

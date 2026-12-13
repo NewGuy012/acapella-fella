@@ -343,12 +343,14 @@ describe("audio exporter", () => {
 			globalThis.MediaRecorder = class {
 				state = "inactive";
 				mimeType = "video/webm";
+				onstop: (() => void) | null = null;
 				start() {
 					this.state = "recording";
 				}
 				stop() {
 					if (options.onStopError) throw options.onStopError;
 					this.state = "inactive";
+					this.onstop?.();
 				}
 			} as unknown as typeof MediaRecorder;
 
@@ -451,6 +453,20 @@ describe("audio exporter", () => {
 				expect(revokedUrl).toBe("blob:export-track-0");
 			},
 			"Stop boom",
+		);
+	});
+
+	test("exportGridVideo rejects and cleans up if MediaRecorder captures 0 bytes", async () => {
+		await runMockVideoExport(
+			{
+				audioState: "running",
+				trimEndSec: 1,
+			},
+			({ closedCtx, revokedUrl }) => {
+				expect(closedCtx).toBe(true);
+				expect(revokedUrl).toBe("blob:export-track-0");
+			},
+			"Video export captured no media data",
 		);
 	});
 });

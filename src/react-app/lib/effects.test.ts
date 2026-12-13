@@ -15,6 +15,77 @@ import {
 	syncMediaElementFx,
 } from "./effects.ts";
 
+function makeFakeParam(onSet?: (value: number) => void) {
+	return {
+		value: 0,
+		setValueAtTime(v: number) {
+			this.value = v;
+			onSet?.(v);
+		},
+		setTargetAtTime(v: number) {
+			this.value = v;
+			onSet?.(v);
+		},
+	};
+}
+
+function makeFakeAudioNode(onGainSet?: (value: number) => void) {
+	return {
+		connect: () => undefined,
+		disconnect: () => undefined,
+		type: "allpass",
+		frequency: makeFakeParam(),
+		Q: makeFakeParam(),
+		gain: makeFakeParam(onGainSet),
+		threshold: makeFakeParam(),
+		knee: makeFakeParam(),
+		ratio: makeFakeParam(),
+		attack: makeFakeParam(),
+		release: makeFakeParam(),
+		delayTime: makeFakeParam(),
+		buffer: null,
+	};
+}
+
+type FakeAudioNode = ReturnType<typeof makeFakeAudioNode>;
+
+function makeFakeAudioCtx(options?: {
+	boundElements?: WeakSet<HTMLMediaElement>;
+	onSourceCreated?: () => void;
+	onFilterCreated?: (filter: FakeAudioNode) => void;
+	onGainSet?: (value: number) => void;
+}): AudioContext {
+	return {
+		state: "running",
+		sampleRate: 48000,
+		currentTime: 0,
+		destination: {},
+		createBuffer: (_ch: number, len: number) => ({
+			getChannelData: () => new Float32Array(len),
+		}),
+		createBiquadFilter: () => {
+			const filter = makeFakeAudioNode();
+			options?.onFilterCreated?.(filter);
+			return filter;
+		},
+		createDynamicsCompressor: () => makeFakeAudioNode(),
+		createGain: () => makeFakeAudioNode(options?.onGainSet),
+		createConvolver: () => makeFakeAudioNode(),
+		createDelay: () => makeFakeAudioNode(),
+		createMediaElementSource: (el: HTMLMediaElement) => {
+			if (options?.boundElements?.has(el)) {
+				throw new DOMException(
+					"HTMLMediaElement already connected",
+					"InvalidStateError",
+				);
+			}
+			options?.boundElements?.add(el);
+			options?.onSourceCreated?.();
+			return makeFakeAudioNode() as unknown as MediaElementAudioSourceNode;
+		},
+	} as unknown as AudioContext;
+}
+
 describe("vocal effects helpers", () => {
 	test("clamps partial and out-of-range effect settings", () => {
 		expect(clampEffects(undefined)).toEqual(DEFAULT_EFFECTS);
@@ -134,53 +205,13 @@ describe("vocal effects helpers", () => {
 	test("syncMediaElementFx never binds createMediaElementSource twice on detach/reattach", () => {
 		const boundElements = new WeakSet<HTMLMediaElement>();
 		let sourceCalls = 0;
-		const makeParam = () => ({
-			value: 0,
-			setValueAtTime: () => undefined,
-			setTargetAtTime: () => undefined,
-		});
-		const makeNode = () => ({
-			connect: () => undefined,
-			disconnect: () => undefined,
-			type: "allpass",
-			frequency: makeParam(),
-			Q: makeParam(),
-			gain: makeParam(),
-			threshold: makeParam(),
-			knee: makeParam(),
-			ratio: makeParam(),
-			attack: makeParam(),
-			release: makeParam(),
-			delayTime: makeParam(),
-			buffer: null,
-		});
-
 		const createFakeCtx = () =>
-			({
-				state: "running",
-				sampleRate: 48000,
-				currentTime: 0,
-				destination: {},
-				createBuffer: (_ch: number, len: number) => ({
-					getChannelData: () => new Float32Array(len),
-				}),
-				createBiquadFilter: makeNode,
-				createDynamicsCompressor: makeNode,
-				createGain: makeNode,
-				createConvolver: makeNode,
-				createDelay: makeNode,
-				createMediaElementSource: (el: HTMLMediaElement) => {
-					if (boundElements.has(el)) {
-						throw new DOMException(
-							"HTMLMediaElement already connected",
-							"InvalidStateError",
-						);
-					}
-					boundElements.add(el);
+			makeFakeAudioCtx({
+				boundElements,
+				onSourceCreated: () => {
 					sourceCalls++;
-					return makeNode() as unknown as MediaElementAudioSourceNode;
 				},
-			}) as unknown as AudioContext;
+			});
 
 		const ctx1 = createFakeCtx();
 		const sources = new WeakMap<HTMLMediaElement, BoundMediaSource>();
@@ -272,22 +303,13 @@ describe("vocal effects helpers", () => {
 		expect(video.volume).toBe(1);
 
 		const recordedGains: number[] = [];
-		const gainProbeCtx = {
-			...createFakeCtx(),
-			createGain: () => ({
-				connect: () => undefined,
-				disconnect: () => undefined,
-				gain: {
-					value: 0,
-					setValueAtTime: (v: number) => recordedGains.push(v),
-					setTargetAtTime: (v: number) => recordedGains.push(v),
-				},
-			}),
-		} as unknown as AudioContext;
+		const gainProbeCtx = makeFakeAudioCtx({
+			onGainSet: (v) => recordedGains.push(v),
+		});
 		const fx = createTrackFxChain(
 			gainProbeCtx,
-			makeNode() as unknown as AudioNode,
-			makeNode() as unknown as AudioNode,
+			makeFakeAudioNode() as unknown as AudioNode,
+			makeFakeAudioNode() as unknown as AudioNode,
 			DEFAULT_EFFECTS,
 			Number.NaN,
 		);
@@ -298,90 +320,15 @@ describe("vocal effects helpers", () => {
 	});
 
 	test("createTrackFxChain configures 3-band EQ biquad filters and updates their gains", () => {
-		interface FakeFilter {
-			type: string;
-			frequency: {
-				value: number;
-				setValueAtTime: (v: number) => void;
-			};
-			Q: {
-				value: number;
-				setValueAtTime: (v: number) => void;
-			};
-			gain: {
-				value: number;
-				setValueAtTime: (v: number) => void;
-				setTargetAtTime: (v: number) => void;
-			};
-			connect: () => void;
-			disconnect: () => void;
-		}
-		const filters: FakeFilter[] = [];
-		const makeSimpleParam = () => ({
-			value: 0,
-			setValueAtTime: () => undefined,
-			setTargetAtTime: () => undefined,
+		const filters: FakeAudioNode[] = [];
+		const ctx = makeFakeAudioCtx({
+			onFilterCreated: (filter) => filters.push(filter),
 		});
-		const makeFilter = (): FakeFilter => {
-			const filter: FakeFilter = {
-				type: "lowpass",
-				frequency: {
-					value: 0,
-					setValueAtTime(v: number) {
-						this.value = v;
-					},
-				},
-				Q: {
-					value: 1,
-					setValueAtTime(v: number) {
-						this.value = v;
-					},
-				},
-				gain: {
-					value: 0,
-					setValueAtTime(v: number) {
-						this.value = v;
-					},
-					setTargetAtTime(v: number) {
-						this.value = v;
-					},
-				},
-				connect: () => undefined,
-				disconnect: () => undefined,
-			};
-			filters.push(filter);
-			return filter;
-		};
-		const makeGenericNode = () => ({
-			connect: () => undefined,
-			disconnect: () => undefined,
-			gain: makeSimpleParam(),
-			threshold: makeSimpleParam(),
-			knee: makeSimpleParam(),
-			ratio: makeSimpleParam(),
-			attack: makeSimpleParam(),
-			release: makeSimpleParam(),
-			delayTime: makeSimpleParam(),
-			buffer: null,
-		});
-		const ctx = {
-			state: "running",
-			sampleRate: 48000,
-			currentTime: 0,
-			createBuffer: (_ch: number, len: number) => ({
-				getChannelData: () => new Float32Array(len),
-			}),
-			createBiquadFilter: makeFilter,
-			createDynamicsCompressor: makeGenericNode,
-			createGain: makeGenericNode,
-			createConvolver: makeGenericNode,
-			createDelay: makeGenericNode,
-		} as unknown as AudioContext;
 
 		const fx = createTrackFxChain(
 			ctx,
-			makeGenericNode() as unknown as AudioNode,
-			makeGenericNode() as unknown as AudioNode,
+			makeFakeAudioNode() as unknown as AudioNode,
+			makeFakeAudioNode() as unknown as AudioNode,
 			{ ...DEFAULT_EFFECTS, eqBassDb: -4, eqMidDb: 3, eqHighDb: 6 },
 			1,
 		);

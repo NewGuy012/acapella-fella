@@ -532,6 +532,49 @@ describe("media helpers", () => {
 		expect(trackStopped).toBe(true);
 	});
 
+	const installFakeTimers = () => {
+		const timers = new Map<number, { delayMs: number; fn: () => void }>();
+		let nextId = 1;
+		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
+			const id = nextId++;
+			timers.set(id, { delayMs, fn });
+			return id as unknown as ReturnType<typeof setTimeout>;
+		}) as unknown as typeof setTimeout;
+		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
+			timers.delete(id as unknown as number);
+		}) as unknown as typeof clearTimeout;
+		return timers;
+	};
+
+	const createFakeCalibAudioCtx = (
+		decodeAudioData?: AudioContext["decodeAudioData"],
+	) => {
+		const makeParam = () => ({
+			setValueAtTime: () => undefined,
+			linearRampToValueAtTime: () => undefined,
+			exponentialRampToValueAtTime: () => undefined,
+		});
+		return {
+			state: "running",
+			currentTime: 0,
+			destination: {},
+			createOscillator: () => ({
+				type: "triangle",
+				frequency: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+				start: () => undefined,
+				stop: () => undefined,
+			}),
+			createGain: () => ({
+				gain: makeParam(),
+				connect: () => undefined,
+				disconnect: () => undefined,
+			}),
+			...(decodeAudioData ? { decodeAudioData } : {}),
+		} as unknown as AudioContext;
+	};
+
 	test("runSyncCalibration settles cleanly on recorder stop failure or start timeout", async () => {
 		let stopCalls = 0;
 		const makeStream = () => ({
@@ -553,40 +596,8 @@ describe("media helpers", () => {
 			writable: true,
 		});
 
-		const makeParam = () => ({
-			setValueAtTime: () => undefined,
-			linearRampToValueAtTime: () => undefined,
-			exponentialRampToValueAtTime: () => undefined,
-		});
-		const audioCtx = {
-			state: "running",
-			currentTime: 0,
-			destination: {},
-			createOscillator: () => ({
-				type: "triangle",
-				frequency: makeParam(),
-				connect: () => undefined,
-				disconnect: () => undefined,
-				start: () => undefined,
-				stop: () => undefined,
-			}),
-			createGain: () => ({
-				gain: makeParam(),
-				connect: () => undefined,
-				disconnect: () => undefined,
-			}),
-		} as unknown as AudioContext;
-
-		const timers = new Map<number, { delayMs: number; fn: () => void }>();
-		let nextId = 1;
-		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
-			const id = nextId++;
-			timers.set(id, { delayMs, fn });
-			return id as unknown as ReturnType<typeof setTimeout>;
-		}) as unknown as typeof setTimeout;
-		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-			timers.delete(id as unknown as number);
-		}) as unknown as typeof clearTimeout;
+		const audioCtx = createFakeCalibAudioCtx();
+		const timers = installFakeTimers();
 
 		let fireOnStart = true;
 		globalThis.MediaRecorder = class {
@@ -665,47 +676,15 @@ describe("media helpers", () => {
 			writable: true,
 		});
 
-		const makeParam = () => ({
-			setValueAtTime: () => undefined,
-			linearRampToValueAtTime: () => undefined,
-			exponentialRampToValueAtTime: () => undefined,
-		});
-		const audioCtx = {
-			state: "running",
-			currentTime: 0,
-			destination: {},
-			createOscillator: () => ({
-				type: "triangle",
-				frequency: makeParam(),
-				connect: () => undefined,
-				disconnect: () => undefined,
-				start: () => undefined,
-				stop: () => undefined,
-			}),
-			createGain: () => ({
-				gain: makeParam(),
-				connect: () => undefined,
-				disconnect: () => undefined,
-			}),
-			decodeAudioData: () =>
-				Promise.resolve({
-					numberOfChannels: 1,
-					length: samples.length,
-					sampleRate,
-					getChannelData: () => samples,
-				}),
-		} as unknown as AudioContext;
+		const audioCtx = createFakeCalibAudioCtx((() =>
+			Promise.resolve({
+				numberOfChannels: 1,
+				length: samples.length,
+				sampleRate,
+				getChannelData: () => samples,
+			})) as unknown as AudioContext["decodeAudioData"]);
 
-		const timers = new Map<number, { delayMs: number; fn: () => void }>();
-		let nextId = 1;
-		globalThis.setTimeout = ((fn: () => void, delayMs = 0) => {
-			const id = nextId++;
-			timers.set(id, { delayMs, fn });
-			return id as unknown as ReturnType<typeof setTimeout>;
-		}) as unknown as typeof setTimeout;
-		globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-			timers.delete(id as unknown as number);
-		}) as unknown as typeof clearTimeout;
+		const timers = installFakeTimers();
 
 		globalThis.MediaRecorder = class {
 			static isTypeSupported(mime: string) {

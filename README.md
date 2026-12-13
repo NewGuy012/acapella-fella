@@ -32,7 +32,7 @@
 - **2x2 SATB Vocal Grid & Layout**: Record up to 4 vocal parts (Soprano, Alto, Tenor, Bass) with configurable aspect ratio (`16:9` / `4:3` / `1:1` / `9:16`), resolution (`480p` / `720p` / `1080p`), track colors (`Part Colors` / `Custom Color` / `None`), and a `50%–200%` stage zoom control.
 - **Count-In & Toggleable Overdub**: 1-bar visual/audio count-in before recording, plus an option to hear existing tracks while recording new layers.
 - **Web Audio Metronome & Sync Lock**: Configurable BPM (`40–220`), Tap Tempo, `4/4` / `3/4` / `6/8` signatures, visual beat LEDs, standalone Test click, optional Play Click during playback, and **Metronome Sync** (tempo lock, shared `AudioContext` clock, pre-roll alignment, and acoustic **Calibrate Sync**).
-- **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-1000ms` to `+1000ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler) across playback and exports.
+- **Trim, Sync & Vocal FX**: Non-destructively trim clip ends, nudge latency (`-1000ms` to `+1000ms`), and apply per-track Web Audio effects (Reverb, Echo, Tone EQ, Leveler), 3-band EQ (`High`, `Mid`, `Bass`), and **Add to All** across playback and exports.
 - **Solo, Play All & Export**: Play tracks individually or synchronized together with per-track volume/mute, individual downloads, client-side **2x2 grid video export**, and **Audio-Only stereo WAV export**.
 - **Headphones / Raw Vocal Mode**: Choose camera & mic devices, mirror preview, and toggle browser echo cancellation/noise suppression off for clean headphone vocals.
 

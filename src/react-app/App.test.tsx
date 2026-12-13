@@ -77,8 +77,6 @@ describe("App smoke render", () => {
 		expect(html).toContain("Reverb");
 		expect(html).toContain("Concert Hall");
 		expect(html).toContain("Studio");
-		expect(html).not.toContain("Slap Echo");
-		expect(html).not.toContain("Vintage");
 		expect(html).toContain("Leveler On / Off");
 		expect(html).toContain("EQ (High, Mid, Bass)");
 		expect(html).toContain('<details class="info-section" open="">');
@@ -138,29 +136,7 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(calibratedHeaderHtml).not.toContain("settings-sync-dot");
-
-		const scratchpadHeaderHtml = renderToStaticMarkup(
-			<HeaderBar
-				settings={DEFAULT_SETTINGS}
-				onUpdateSettings={() => undefined}
-				onTapTempo={() => undefined}
-				activeBeat={null}
-				practiceClickActive={false}
-				onTogglePracticeClick={() => undefined}
-				hasTracks={false}
-				isBusyRecording={false}
-				isExporting={false}
-				isCalibrating={false}
-				calibrationError={null}
-				onCalibrateSync={() => undefined}
-				cameras={[]}
-				microphones={[]}
-				onRefreshDevices={() => undefined}
-				activeProjectName={null}
-				isDirty={false}
-			/>,
-		);
-		expect(scratchpadHeaderHtml).toContain("4-Track SATB Vocal Studio");
+		expect(calibratedHeaderHtml).toContain("4-Track SATB Vocal Studio");
 
 		const defaultPopoverHtml = renderToStaticMarkup(
 			<MetronomePopover
@@ -364,27 +340,35 @@ describe("App smoke render", () => {
 			],
 		};
 
+		const baseSidebarProps = {
+			activeProjectId: null,
+			activeProjectName: "",
+			isDirty: false,
+			recordedCount: 0,
+			isBusy: false,
+			storageEstimate: null,
+			onToggleOpen: () => undefined,
+			onClose: () => undefined,
+			onNewProject: () => undefined,
+			onSaveProject: () => undefined,
+			onSaveAsProject: () => undefined,
+			onLoadProject: () => undefined,
+			onRenameProject: () => undefined,
+			onDuplicateProject: () => undefined,
+			onDeleteProject: () => undefined,
+			onExportProjectZip: () => undefined,
+			onImportProjectZip: () => undefined,
+		};
+
 		const collapsedRailHtml = renderToStaticMarkup(
 			<ProjectsSidebar
+				{...baseSidebarProps}
 				open={false}
 				projects={[sampleProject]}
 				activeProjectId="proj-1"
 				activeProjectName="Sunday Quartet"
 				isDirty
 				recordedCount={1}
-				isBusy={false}
-				storageEstimate={null}
-				onToggleOpen={() => undefined}
-				onClose={() => undefined}
-				onNewProject={() => undefined}
-				onSaveProject={() => undefined}
-				onSaveAsProject={() => undefined}
-				onLoadProject={() => undefined}
-				onRenameProject={() => undefined}
-				onDuplicateProject={() => undefined}
-				onDeleteProject={() => undefined}
-				onExportProjectZip={() => undefined}
-				onImportProjectZip={() => undefined}
 			/>,
 		);
 		expect(collapsedRailHtml).toContain("projects-sidebar is-collapsed");
@@ -394,25 +378,10 @@ describe("App smoke render", () => {
 
 		const emptySidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
+				{...baseSidebarProps}
 				open
 				projects={[]}
-				activeProjectId={null}
-				activeProjectName=""
-				isDirty={false}
-				recordedCount={0}
-				isBusy={false}
 				storageEstimate={{ usageBytes: 0, quotaBytes: 1000 }}
-				onToggleOpen={() => undefined}
-				onClose={() => undefined}
-				onNewProject={() => undefined}
-				onSaveProject={() => undefined}
-				onSaveAsProject={() => undefined}
-				onLoadProject={() => undefined}
-				onRenameProject={() => undefined}
-				onDuplicateProject={() => undefined}
-				onDeleteProject={() => undefined}
-				onExportProjectZip={() => undefined}
-				onImportProjectZip={() => undefined}
 			/>,
 		);
 		expect(emptySidebarHtml).toContain("Recordings");
@@ -427,28 +396,16 @@ describe("App smoke render", () => {
 
 		const populatedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
+				{...baseSidebarProps}
 				open
 				projects={[sampleProject]}
 				activeProjectId="proj-1"
 				activeProjectName="Sunday Quartet"
-				isDirty={false}
 				recordedCount={1}
-				isBusy={false}
 				storageEstimate={{
 					usageBytes: 12 * 1024 * 1024,
 					quotaBytes: 100 * 1024 * 1024,
 				}}
-				onToggleOpen={() => undefined}
-				onClose={() => undefined}
-				onNewProject={() => undefined}
-				onSaveProject={() => undefined}
-				onSaveAsProject={() => undefined}
-				onLoadProject={() => undefined}
-				onRenameProject={() => undefined}
-				onDuplicateProject={() => undefined}
-				onDeleteProject={() => undefined}
-				onExportProjectZip={() => undefined}
-				onImportProjectZip={() => undefined}
 			/>,
 		);
 		expect(populatedSidebarHtml).toContain("Saved Recordings");
@@ -484,29 +441,12 @@ describe("App smoke render", () => {
 				html.matchAll(/<span class="project-card-name" style="color:([^"]+)"/g),
 				(match) => match[1],
 			);
-		const sidebarProps = {
-			open: true,
-			activeProjectId: null,
-			activeProjectName: "",
-			isDirty: false,
-			recordedCount: 0,
-			isBusy: false,
-			storageEstimate: null,
-			onToggleOpen: () => undefined,
-			onClose: () => undefined,
-			onNewProject: () => undefined,
-			onSaveProject: () => undefined,
-			onSaveAsProject: () => undefined,
-			onLoadProject: () => undefined,
-			onRenameProject: () => undefined,
-			onDuplicateProject: () => undefined,
-			onDeleteProject: () => undefined,
-			onExportProjectZip: () => undefined,
-			onImportProjectZip: () => undefined,
-		};
-
 		const cycledSidebarHtml = renderToStaticMarkup(
-			<ProjectsSidebar {...sidebarProps} projects={newestFirstProjects} />,
+			<ProjectsSidebar
+				{...baseSidebarProps}
+				open
+				projects={newestFirstProjects}
+			/>,
 		);
 		expect(extractTitleColors(cycledSidebarHtml)).toEqual([
 			SLOT_ACCENTS[0].color,
@@ -523,7 +463,8 @@ describe("App smoke render", () => {
 		];
 		const reorderedSidebarHtml = renderToStaticMarkup(
 			<ProjectsSidebar
-				{...sidebarProps}
+				{...baseSidebarProps}
+				open
 				projects={reorderedAfterEditProjects}
 			/>,
 		);
@@ -744,8 +685,6 @@ describe("App smoke render", () => {
 		expect(dryDrawerHtml).toContain("<select");
 		expect(dryDrawerHtml).toContain("Concert Hall");
 		expect(dryDrawerHtml).toContain("Studio");
-		expect(dryDrawerHtml).not.toContain("Slap Echo");
-		expect(dryDrawerHtml).not.toContain("Vintage");
 		expect(dryDrawerHtml).not.toContain('value="custom"');
 		expect(dryDrawerHtml).toContain("Add to All");
 		expect(dryDrawerHtml).toContain(

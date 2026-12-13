@@ -32,6 +32,18 @@ function syncGlobalEscapeListener() {
 }
 
 /** Registers a LIFO Escape handler on document (bubble phase so child inputs can stopPropagation). */
+export function registerEscapeHandler(handler: () => void): () => void {
+	const entry: EscapeEntry = { handler };
+	escapeStack.push(entry);
+	syncGlobalEscapeListener();
+	return () => {
+		const idx = escapeStack.lastIndexOf(entry);
+		if (idx >= 0) escapeStack.splice(idx, 1);
+		syncGlobalEscapeListener();
+	};
+}
+
+/** React hook wrapper around registerEscapeHandler. */
 export function useEscapeLayer(active: boolean, onEscape: () => void): void {
 	const onEscapeRef = useRef(onEscape);
 	useEffect(() => {
@@ -40,16 +52,7 @@ export function useEscapeLayer(active: boolean, onEscape: () => void): void {
 
 	useEffect(() => {
 		if (!active) return;
-		const entry: EscapeEntry = {
-			handler: () => onEscapeRef.current(),
-		};
-		escapeStack.push(entry);
-		syncGlobalEscapeListener();
-		return () => {
-			const idx = escapeStack.lastIndexOf(entry);
-			if (idx >= 0) escapeStack.splice(idx, 1);
-			syncGlobalEscapeListener();
-		};
+		return registerEscapeHandler(() => onEscapeRef.current());
 	}, [active]);
 }
 

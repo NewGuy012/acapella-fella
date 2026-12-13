@@ -9,7 +9,7 @@ Acapella Fella is a **browser-first 4-track SATB (Soprano, Alto, Tenor, Bass) a 
 ```mermaid
 flowchart LR
   subgraph Client["Browser Client (React 19 + TypeScript)"]
-    UI["UI Layer: App.tsx, HeaderBar, ProjectsSidebar, ProjectDialogs, InfoModal, TrackTile, TransportBar"]
+    UI["UI Layer: App.tsx, HeaderBar, ProjectsSidebar, ProjectDialogs, InfoModal, TrackTile, TransportBar, overlays"]
     Media["Capture, Calibration & Sync (media.ts)"]
     Metro["Web Audio Metronome (metronome.ts)"]
     Timeline["Master Timeline Math (timeline.ts)"]
@@ -57,6 +57,7 @@ flowchart LR
 | [`src/react-app/components/ProjectsSidebar.tsx`](src/react-app/components/ProjectsSidebar.tsx) | Collapsible left sidebar navigation rail (`56px` collapsed) expanding to the Saved Recordings drawer, New/Save/Save As, `.acapella.zip` I/O |
 | [`src/react-app/components/ProjectDialogs.tsx`](src/react-app/components/ProjectDialogs.tsx)   | Accessible modals for naming saved/copied recordings (`SaveProjectModal`) and prompting on unsaved changes (`UnsavedChangesModal`)          |
 | [`src/react-app/components/InfoModal.tsx`](src/react-app/components/InfoModal.tsx)             | Accessible reference modal explaining metronome, overdub, vocal FX, recordings, and local-only storage                                      |
+| [`src/react-app/components/overlays.tsx`](src/react-app/components/overlays.tsx)               | Shared LIFO Escape stack, outside-click popover dismissal, and drag-safe accessible `ModalDialog`                                           |
 | [`src/react-app/components/TrackTile.tsx`](src/react-app/components/TrackTile.tsx)             | Single SATB stage slot: live preview/count-in HUD, playback stage, mix controls, FX, EQ & Trim drawers                                      |
 | [`src/react-app/components/TransportBar.tsx`](src/react-app/components/TransportBar.tsx)       | Error banner, Play All / Restart / Loop controls, master timeline scrubber, status pill, Export split menu, and Clear All                   |
 | [`src/react-app/components/Icons.tsx`](src/react-app/components/Icons.tsx)                     | Inline SVG icons shared across controls                                                                                                     |
@@ -109,7 +110,7 @@ sequenceDiagram
 ```
 
 - **Unified clock, pre-roll & latency compensation:** `MetronomeEngine` shares the studio's playback `AudioContext`, schedules `AudioBufferSourceNode` overdubs cleanly onto the downbeat, and (whenever `Metronome Sync` is enabled or `Overdub` is active with existing tracks) pre-rolls `MediaRecorder` for ~0.5s via `trimStartSec` while pre-filling calibrated (`runSyncCalibration`, using video+audio when available) or estimated (`getEstimatedRecordingLatencyMs` combining output, `MediaTrackSettings.latency`, and a conservative floor) latency compensation (`syncOffsetMs`). Changing Microphone or toggling `Headphones / Raw Vocal` resets calibrated latency to `0` (`Auto`).
-- **Session cancellation:** `captureSessionRef` increments on abort/error/unmount so late `getUserMedia`, `MetronomeEngine`, or `resolveBlobDuration` callbacks become no-ops.
+- **Session cancellation & duration ceiling:** `captureSessionRef` increments on abort/error/unmount so late `getUserMedia`, `MetronomeEngine`, or `resolveBlobDuration` callbacks become no-ops, and live takes auto-stop at the 15-minute (`900s`) track ceiling so every recording stays valid for local saving and offline audio export.
 
 ### 2. Web Audio Playback & Vocal FX Pipeline
 

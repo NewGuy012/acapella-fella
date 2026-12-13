@@ -526,11 +526,18 @@ describe("settings & project storage", () => {
 		);
 		await expect(
 			saveProject({
+				id: "quota-fail-proj",
 				name: "Too Big",
 				settings: pickProjectSettings(DEFAULT_SETTINGS),
 				tracks: [makeTrack(0), null, null, null],
 			}),
 		).rejects.toThrow("Browser storage quota is full");
+		expect(opfs.listOpfsFiles("quota-fail-proj")).toEqual([]);
+		const opfsProjects = opfs.rootNode.children.get("projects");
+		expect(
+			opfsProjects?.kind === "directory" &&
+				opfsProjects.children.has("quota-fail-proj"),
+		).toBe(false);
 
 		// Disable OPFS and verify IDB projectBlobs fallback round-trip
 		Object.defineProperty(navigator, "storage", {
@@ -573,6 +580,11 @@ describe("settings & project storage", () => {
 			}),
 		).rejects.toThrow("Browser storage quota is full");
 		expect(opfs.listOpfsFiles("rollback-proj").length).toBe(0);
+		const rootProjectsDir = opfs.rootNode.children.get("projects");
+		expect(
+			rootProjectsDir?.kind === "directory" &&
+				rootProjectsDir.children.has("rollback-proj"),
+		).toBe(false);
 		idb.setFailPutError("projects", null);
 
 		// Missing createWritable cleans up the 0-byte OPFS stub and falls back to IDB
