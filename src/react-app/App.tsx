@@ -250,6 +250,7 @@ function App() {
 
 	const [capture, setCapture] = useState<CaptureState>(IDLE_CAPTURE);
 	const [soloSlot, setSoloSlot] = useState<SlotIndex | null>(null);
+	const [soloNonce, setSoloNonce] = useState(0);
 	const [isPlayingAll, setIsPlayingAll] = useState(false);
 	const [isPreparingPlayback, setIsPreparingPlayback] = useState(false);
 	const [playAllNonce, setPlayAllNonce] = useState(0);
@@ -319,6 +320,11 @@ function App() {
 	const masterTimeRef = useRef(0);
 	const playAnchorMsRef = useRef(0);
 	const playbackClockRef = useRef<PlaybackClock | null>(null);
+	const scrubSessionRef = useRef<{
+		slot: SlotIndex;
+		resumeMode: "solo" | "all" | null;
+		lastLocalSec: number | null;
+	} | null>(null);
 	const exportAbortRef = useRef<AbortController | null>(null);
 	const calibrationAbortRef = useRef<AbortController | null>(null);
 	const prevUrlsRef = useRef<(string | null)[]>([null, null, null, null]);
@@ -937,6 +943,7 @@ function App() {
 	}, []);
 
 	const stopAllTransport = useCallback(() => {
+		scrubSessionRef.current = null;
 		setIsPlayingAll(false);
 		setSoloSlot(null);
 		setIsPreparingPlayback(false);
@@ -1092,7 +1099,7 @@ function App() {
 			syncVideosToMaster(startCursor, true, null, true, useAudioClock);
 
 			const tick = (nowMs: number) => {
-				if (cancelled) return;
+				if (cancelled || scrubSessionRef.current !== null) return;
 				const currentDuration = getMasterDuration(tracksRef.current);
 				if (currentDuration <= 0) {
 					stopBufferPlayback();
@@ -1194,6 +1201,7 @@ function App() {
 
 	// Individual Solo Playback loop enforcing start/end trim & loop setting.
 	useEffect(() => {
+		void soloNonce;
 		if (soloSlot === null) return;
 
 		const video = videoRefs.current.get(soloSlot);
@@ -1298,7 +1306,7 @@ function App() {
 			void video.play().catch(() => undefined);
 
 			const tick = (nowMs: number) => {
-				if (cancelled) return;
+				if (cancelled || scrubSessionRef.current !== null) return;
 				const latestTrack = tracksRef.current[soloSlot];
 				if (!latestTrack) {
 					stopSlotBufferPlayback(soloSlot);
@@ -1422,6 +1430,7 @@ function App() {
 		decodeTrackBlob,
 		ensurePlaybackAudioContext,
 		scheduleSlotBufferPlayback,
+		soloNonce,
 		soloSlot,
 		startPlaybackMetronome,
 		stopSlotBufferPlayback,
@@ -2100,6 +2109,7 @@ function App() {
 		(slot: SlotIndex) => {
 			if (isStudioBusy) return;
 			if (!tracksRef.current[slot]) return;
+			scrubSessionRef.current = null;
 			resumePlaybackAudio();
 			setPracticeClickActive(false);
 			setIsPlayingAll(false);
@@ -2111,6 +2121,7 @@ function App() {
 	const handleTogglePlayAll = useCallback(() => {
 		if (isStudioBusy) return;
 		if (recordedTracks.length === 0) return;
+		scrubSessionRef.current = null;
 		resumePlaybackAudio();
 		setPracticeClickActive(false);
 		setSoloSlot(null);
@@ -2119,6 +2130,7 @@ function App() {
 
 	const handleRestart = useCallback(() => {
 		if (isStudioBusy) return;
+		scrubSessionRef.current = null;
 		lastVideoSeekMsRef.current.clear();
 		setSoloSlot(null);
 		masterTimeRef.current = 0;
@@ -2158,6 +2170,7 @@ function App() {
 	const handleSeek = useCallback(
 		(timeSec: number) => {
 			if (isStudioBusy || !Number.isFinite(timeSec)) return;
+			scrubSessionRef.current = null;
 			const clamped = Math.min(masterDuration, Math.max(0, timeSec));
 			lastVideoSeekMsRef.current.clear();
 			masterTimeRef.current = clamped;
@@ -2170,6 +2183,156 @@ function App() {
 			syncVideosToMaster(clamped, false);
 		},
 		[isPlayingAll, isStudioBusy, masterDuration, syncVideosToMaster],
+	);
+
+	const handleTrackScrubStart = useCallback(
+		(slot: SlotIndex) => {
+			if (isStudioBusy || !tracksRef.current[slot]) return;
+			if (soloSlot === slot) {
+				scrubSessionRef.current = {
+					slot,
+					resumeMode: "solo",
+					lastLocalSec: null,
+				};
+				stopSlotBufferPlayback(slot);
+				const video = videoRefs.current.get(slot);
+				if (video && !video.paused) video.pause();
+				metronomeRef.current?.stop();
+				setSoloSlot(null);
+			} else if (isPlayingAll) {
+				scrubSessionRef.current = {
+					slot,
+					resumeMode: "all",
+					lastLocalSec: null,
+				};
+				stopBufferPlayback();
+				pauseAllVideos();
+				metronomeRef.current?.stop();
+				setIsPlayingAll(false);
+			} else {
+				scrubSessionRef.current = {
+					slot,
+					resumeMode: null,
+					lastLocalSec: null,
+				};
+			}
+		},
+		[
+			isPlayingAll,
+			isStudioBusy,
+			pauseAllVideos,
+			soloSlot,
+			stopBufferPlayback,
+			stopSlotBufferPlayback,
+		],
+	);
+
+	const handleSeekTrack = useCallback(
+		(slot: SlotIndex, timeSec: number) => {
+			if (isStudioBusy || !Number.isFinite(timeSec)) return;
+			const track = tracksRef.current[slot];
+			if (!track) return;
+
+			const trimStartSec = getTrackStartSec(track);
+			const clampedLocal = Math.min(
+				track.trimEndSec,
+				Math.max(trimStartSec, timeSec),
+			);
+			const masterCursor = Math.min(
+				masterDuration,
+				Math.max(0, clampedLocal - trimStartSec + track.syncOffsetMs / 1000),
+			);
+
+			const activeScrub = scrubSessionRef.current;
+			const isScrubbingThisSlot = activeScrub?.slot === slot;
+			if (isScrubbingThisSlot) {
+				activeScrub.lastLocalSec = clampedLocal;
+			}
+
+			const syncMaster =
+				recordedTracks.length === 1 ||
+				isPlayingAll ||
+				(isScrubbingThisSlot && activeScrub.resumeMode === "all");
+
+			if (syncMaster) {
+				lastVideoSeekMsRef.current.clear();
+				masterTimeRef.current = masterCursor;
+				setMasterTime(masterCursor);
+				syncVideosToMaster(masterCursor, false);
+			}
+
+			const video = videoRefs.current.get(slot);
+			if (video) {
+				seekVideoSafely(video, clampedLocal, 0.01, true);
+			}
+			lastVideoSeekMsRef.current.delete(slot);
+			setPlayheads((prev) => {
+				const next: PlayheadTuple = [...prev];
+				next[slot] = clampedLocal;
+				return next;
+			});
+
+			if (!isScrubbingThisSlot) {
+				if (isPlayingAll) {
+					if (
+						masterCursor >= masterDuration - 0.02 &&
+						!settingsRef.current.loopPlayback
+					) {
+						setIsPlayingAll(false);
+					} else {
+						setPlayAllNonce((n) => n + 1);
+					}
+				} else if (soloSlot === slot) {
+					if (
+						clampedLocal >= track.trimEndSec - 0.02 &&
+						!settingsRef.current.loopPlayback
+					) {
+						setSoloSlot(null);
+					} else {
+						setSoloNonce((n) => n + 1);
+					}
+				}
+			}
+		},
+		[
+			isPlayingAll,
+			isStudioBusy,
+			masterDuration,
+			recordedTracks.length,
+			soloSlot,
+			syncVideosToMaster,
+		],
+	);
+
+	const handleTrackScrubEnd = useCallback(
+		(slot: SlotIndex) => {
+			const session = scrubSessionRef.current;
+			if (!session || session.slot !== slot) return;
+			scrubSessionRef.current = null;
+			const track = tracksRef.current[slot];
+			if (!track || isStudioBusy) return;
+
+			if (session.resumeMode === "solo") {
+				const video = videoRefs.current.get(slot);
+				const pos =
+					session.lastLocalSec ?? video?.currentTime ?? getSoloOriginSec(track);
+				if (pos < track.trimEndSec - 0.02 || settingsRef.current.loopPlayback) {
+					resumePlaybackAudio();
+					setSoloSlot(slot);
+					setSoloNonce((n) => n + 1);
+				}
+			} else if (session.resumeMode === "all") {
+				if (
+					masterTimeRef.current < masterDuration - 0.02 ||
+					settingsRef.current.loopPlayback
+				) {
+					resumePlaybackAudio();
+					setIsPlayingAll(true);
+					setPlayAllNonce((n) => n + 1);
+				}
+			}
+		},
+		[isStudioBusy, masterDuration, resumePlaybackAudio],
 	);
 
 	const handleCalibrateSync = useCallback(() => {
@@ -2921,6 +3084,9 @@ function App() {
 										onStopRecord={handleStopRecord}
 										onCancelCountIn={abortCapture}
 										onToggleSolo={handleToggleSolo}
+										onSeekTrack={handleSeekTrack}
+										onScrubStart={handleTrackScrubStart}
+										onScrubEnd={handleTrackScrubEnd}
 										onDelete={handleDeleteSlot}
 										onDownload={handleDownloadSlot}
 										onPatchTrack={handlePatchTrack}

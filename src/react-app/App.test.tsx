@@ -109,7 +109,8 @@ describe("App smoke render", () => {
 		);
 		expect(headerHtml).toContain("Stop Click");
 		expect(headerHtml).toContain("Hymn 1 • Unsaved");
-		expect(headerHtml).toContain("settings-sync-dot");
+		expect(headerHtml).not.toContain("settings-sync-dot");
+		expect(headerHtml).toContain("Overdub sync uncalibrated");
 
 		const calibratedHeaderHtml = renderToStaticMarkup(
 			<HeaderBar
@@ -136,6 +137,7 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(calibratedHeaderHtml).not.toContain("settings-sync-dot");
+		expect(calibratedHeaderHtml).not.toContain("Overdub sync uncalibrated");
 		expect(calibratedHeaderHtml).toContain("4-Track SATB Vocal Studio");
 
 		const defaultPopoverHtml = renderToStaticMarkup(
@@ -154,6 +156,12 @@ describe("App smoke render", () => {
 		expect(defaultPopoverHtml).toContain("Metronome On");
 		expect(defaultPopoverHtml).toContain("Metronome Sync On");
 		expect(defaultPopoverHtml).toContain("Play Click During Playback?");
+		expect(defaultPopoverHtml.indexOf("tempo-test-btn")).toBeGreaterThan(
+			defaultPopoverHtml.indexOf("Tap"),
+		);
+		expect(defaultPopoverHtml.indexOf("tempo-test-btn")).toBeLessThan(
+			defaultPopoverHtml.indexOf("Toggle"),
+		);
 
 		const offPopoverHtml = renderToStaticMarkup(
 			<MetronomePopover
@@ -553,6 +561,7 @@ describe("App smoke render", () => {
 		expect(emptyHtml).toContain('class="tile-mix-row"');
 		expect(emptyHtml).not.toContain('class="volume-slider"');
 		expect(emptyHtml).not.toContain('class="volume-popover"');
+		expect(emptyHtml).not.toContain('class="tile-progress-scrubber');
 		expect(emptyHtml).toContain(
 			'disabled="" aria-pressed="false" aria-label="Play this track solo"',
 		);
@@ -577,6 +586,7 @@ describe("App smoke render", () => {
 			/>,
 		);
 		expect(recordingHtml).not.toContain('class="volume-slider"');
+		expect(recordingHtml).not.toContain('class="tile-progress-scrubber');
 		expect(recordingHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Volume"',
 		);
@@ -588,10 +598,20 @@ describe("App smoke render", () => {
 		);
 
 		const readyHtml = renderToStaticMarkup(
-			<TrackTile {...baseProps} track={recordedTrack} recordingPhase="idle" />,
+			<TrackTile
+				{...baseProps}
+				track={recordedTrack}
+				currentTimeSec={1.5}
+				recordingPhase="idle"
+			/>,
 		);
 		expect(readyHtml).not.toContain('class="volume-slider"');
 		expect(readyHtml).not.toContain('class="volume-popover"');
+		expect(readyHtml).toContain('aria-label="Soprano playback slider"');
+		expect(readyHtml).toContain('aria-valuetext="0:01.5 of 0:04.0"');
+		expect(readyHtml).not.toContain(
+			'disabled="" aria-label="Soprano playback slider"',
+		);
 		expect(readyHtml).toContain('aria-expanded="false" aria-label="Volume"');
 		expect(readyHtml).not.toContain(
 			'disabled="" aria-expanded="false" aria-label="Volume"',
@@ -610,6 +630,9 @@ describe("App smoke render", () => {
 				recordingPhase="idle"
 				disableActions
 			/>,
+		);
+		expect(busyHtml).toContain(
+			'disabled="" aria-label="Soprano playback slider"',
 		);
 		expect(busyHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Volume"',

@@ -1,5 +1,6 @@
 import {
 	type CSSProperties,
+	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -69,6 +70,9 @@ interface TrackTileProps {
 	onStopRecord: () => void;
 	onCancelCountIn: () => void;
 	onToggleSolo: (slot: SlotIndex) => void;
+	onSeekTrack?: (slot: SlotIndex, timeSec: number) => void;
+	onScrubStart?: (slot: SlotIndex) => void;
+	onScrubEnd?: (slot: SlotIndex) => void;
 	onDelete: (slot: SlotIndex) => void;
 	onDownload: (slot: SlotIndex) => void;
 	onPatchTrack: (slot: SlotIndex, patch: TrackPatch) => void;
@@ -411,6 +415,9 @@ export function TrackTile({
 	onStopRecord,
 	onCancelCountIn,
 	onToggleSolo,
+	onSeekTrack,
+	onScrubStart,
+	onScrubEnd,
 	onDelete,
 	onDownload,
 	onPatchTrack,
@@ -421,8 +428,10 @@ export function TrackTile({
 }: TrackTileProps) {
 	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
 	const [volumeOpen, setVolumeOpen] = useState(false);
+	const [isScrubbing, setIsScrubbing] = useState(false);
 	const volumeAnchorRef = useRef<HTMLDivElement>(null);
 	const volumeBtnRef = useRef<HTMLButtonElement>(null);
+	const scrubCleanupRef = useRef<(() => void) | null>(null);
 	const trackUrl = track?.url ?? null;
 	const accent = SLOT_ACCENTS[slot];
 	const isActiveCapture = recordingPhase !== "idle";
@@ -434,14 +443,45 @@ export function TrackTile({
 	const volumePercent = Math.round((track?.volume ?? 1) * 100);
 	const isSilent = Boolean(track && (track.muted || track.volume === 0));
 
+	const clearScrubListeners = useCallback(() => {
+		scrubCleanupRef.current?.();
+		scrubCleanupRef.current = null;
+	}, []);
+
 	useEffect(() => {
 		if (!trackUrl || isActiveCapture) {
 			setActiveDrawer("none");
-			setVolumeOpen(false);
-		} else if (disableActions) {
-			setVolumeOpen(false);
 		}
-	}, [trackUrl, isActiveCapture, disableActions]);
+		if (!trackUrl || isActiveCapture || disableActions) {
+			setVolumeOpen(false);
+			clearScrubListeners();
+			setIsScrubbing(false);
+		}
+	}, [trackUrl, isActiveCapture, disableActions, clearScrubListeners]);
+
+	useEffect(() => clearScrubListeners, [clearScrubListeners]);
+
+	const handleScrubPointerDown = useCallback(
+		(event: ReactPointerEvent<HTMLInputElement>) => {
+			if (disableActions) return;
+			if (event.pointerType === "mouse" && event.button !== 0) return;
+			clearScrubListeners();
+			setIsScrubbing(true);
+			onScrubStart?.(slot);
+			const finish = () => {
+				clearScrubListeners();
+				setIsScrubbing(false);
+				onScrubEnd?.(slot);
+			};
+			window.addEventListener("pointerup", finish);
+			window.addEventListener("pointercancel", finish);
+			scrubCleanupRef.current = () => {
+				window.removeEventListener("pointerup", finish);
+				window.removeEventListener("pointercancel", finish);
+			};
+		},
+		[clearScrubListeners, disableActions, onScrubEnd, onScrubStart, slot],
+	);
 
 	const closeVolumePopover = useCallback(() => {
 		setVolumeOpen(false);
@@ -585,7 +625,13 @@ export function TrackTile({
 							onLoadedMetadata={(event) => {
 								const video = event.currentTarget;
 								if (!isPlayAllActive && !isSoloPlaying && video.paused) {
-									seekVideoSafely(video, getInitialTrackTime(track), 0.02);
+									seekVideoSafely(
+										video,
+										currentTimeSec > trimStartSec
+											? Math.min(track.trimEndSec, currentTimeSec)
+											: getInitialTrackTime(track),
+										0.02,
+									);
 								}
 							}}
 							onClick={() => {
@@ -626,15 +672,44 @@ export function TrackTile({
 							</button>
 						</div>
 
-						<div className="tile-progress-track" aria-hidden="true">
-							<div
-								className="tile-trimmed-region"
-								style={{ left: `${trimFraction * 100}%` }}
+						<div
+							className={`tile-progress-scrubber ${isScrubbing ? "is-scrubbing" : ""} ${disableActions ? "is-disabled" : ""}`}
+						>
+							<input
+								type="range"
+								className="tile-progress-input"
+								min={trimStartSec}
+								max={trimStartSec + playableMaxSec}
+								step="any"
+								value={Math.min(
+									trimStartSec + playableMaxSec,
+									Math.max(trimStartSec, currentTimeSec),
+								)}
+								disabled={disableActions}
+								aria-label={`${accent.label} playback slider`}
+								aria-valuetext={`${formatTime(Math.max(0, Math.min(playableTrimSec, currentTimeSec - trimStartSec)), true)} of ${formatTime(playableTrimSec, true)}`}
+								title="Click or drag to seek playback"
+								onPointerDown={handleScrubPointerDown}
+								onChange={(event) =>
+									onSeekTrack?.(slot, Number(event.target.value))
+								}
 							/>
-							<div
-								className="tile-progress-fill"
-								style={{ width: `${playFraction * 100}%` }}
-							/>
+							<div className="tile-progress-track" aria-hidden="true">
+								<div
+									className="tile-trimmed-region"
+									style={{ left: `${trimFraction * 100}%` }}
+								/>
+								<div
+									className="tile-progress-fill"
+									style={{ width: `${playFraction * 100}%` }}
+								/>
+								<span
+									className="tile-progress-thumb"
+									style={{
+										left: `clamp(4px, ${playFraction * 100}%, calc(100% - 4px))`,
+									}}
+								/>
+							</div>
 						</div>
 					</>
 				) : (

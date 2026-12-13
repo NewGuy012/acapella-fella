@@ -346,20 +346,8 @@
 }
 
 .ghost-btn.icon-only-btn {
-	position: relative;
 	padding: 0.36rem 0.52rem;
 	justify-content: center;
-}
-
-.settings-sync-dot {
-	position: absolute;
-	top: 4px;
-	right: 4px;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: #fbbf24;
-	box-shadow: 0 0 6px rgba(251, 191, 36, 0.75);
 }
 
 .ghost-btn.is-active {
@@ -619,13 +607,6 @@
 	border-top: 1px solid var(--border-subtle);
 }
 
-.popover-section-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem;
-}
-
 .popover-section-title {
 	margin: 0;
 	font-size: 0.68rem;
@@ -666,6 +647,11 @@
 
 .tempo-controls-row .ghost-btn {
 	min-width: max-content;
+}
+
+.tempo-test-btn {
+	width: 100%;
+	justify-content: center;
 }
 
 .popover-hint {
@@ -1798,14 +1784,75 @@
 	filter: brightness(1.08);
 }
 
-.rec-guide-bar,
-.tile-progress-track {
+.rec-guide-bar {
 	position: absolute;
 	left: 0;
 	right: 0;
 	bottom: 0;
 	height: 4px;
 	background: rgba(255, 255, 255, 0.16);
+}
+
+.tile-progress-scrubber {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 14px;
+	z-index: 2;
+	display: flex;
+	align-items: flex-end;
+}
+
+.tile-progress-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+	appearance: none;
+	-webkit-appearance: none;
+	z-index: 1;
+}
+
+.tile-progress-input::-webkit-slider-thumb {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 2px;
+	height: 14px;
+}
+
+.tile-progress-input::-moz-range-thumb {
+	width: 2px;
+	height: 14px;
+	border: none;
+}
+
+.tile-progress-input:disabled {
+	opacity: 0;
+	cursor: not-allowed;
+}
+
+.tile-progress-track {
+	position: relative;
+	width: 100%;
+	height: 4px;
+	background: rgba(255, 255, 255, 0.16);
+	transition: height 120ms ease;
+}
+
+.tile-progress-scrubber:not(.is-disabled):hover .tile-progress-track,
+.tile-progress-scrubber:not(.is-disabled):focus-within .tile-progress-track,
+.tile-progress-scrubber.is-scrubbing .tile-progress-track {
+	height: 8px;
+}
+
+.tile-progress-scrubber:not(.is-disabled)
+	.tile-progress-input:focus-visible
+	+ .tile-progress-track {
+	box-shadow: 0 0 0 2px var(--brand-cyan);
 }
 
 .rec-guide-fill {
@@ -1861,6 +1908,30 @@
 	position: relative;
 	height: 100%;
 	background: var(--slot-accent);
+}
+
+.tile-progress-thumb {
+	position: absolute;
+	top: 50%;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #f8fafc;
+	border: 1.5px solid var(--slot-accent);
+	box-shadow: 0 0 8px var(--slot-accent);
+	transform: translate(-50%, -50%) scale(0);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		transform 120ms ease,
+		opacity 120ms ease;
+}
+
+.tile-progress-scrubber:not(.is-disabled):hover .tile-progress-thumb,
+.tile-progress-scrubber:not(.is-disabled):focus-within .tile-progress-thumb,
+.tile-progress-scrubber.is-scrubbing .tile-progress-thumb {
+	transform: translate(-50%, -50%) scale(1);
+	opacity: 1;
 }
 
 /* Per-Track Mix & Trim Strip */

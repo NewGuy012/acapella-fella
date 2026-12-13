@@ -109,21 +109,7 @@ export function MetronomePopover({
 			aria-label="Metronome controls"
 		>
 			<div className="popover-section">
-				<div className="popover-section-header">
-					<h3 className="popover-section-title">Tempo</h3>
-					<button
-						type="button"
-						className={`ghost-btn compact ${practiceClickActive ? "is-active" : ""}`}
-						onClick={onTogglePracticeClick}
-						disabled={
-							isBusyRecording || isExporting || isCalibrating || isProjectBusy
-						}
-						aria-pressed={practiceClickActive}
-						title="Hear standalone click to test tempo"
-					>
-						{practiceClickActive ? "Stop Click" : "Test"}
-					</button>
-				</div>
+				<h3 className="popover-section-title">Tempo</h3>
 
 				<div className="controls-row tempo-controls-row">
 					<select
@@ -240,6 +226,19 @@ export function MetronomePopover({
 				{tempoLocked && (
 					<small className="popover-hint">{tempoLockReason}</small>
 				)}
+
+				<button
+					type="button"
+					className={`ghost-btn compact tempo-test-btn ${practiceClickActive ? "is-active" : ""}`}
+					onClick={onTogglePracticeClick}
+					disabled={
+						isBusyRecording || isExporting || isCalibrating || isProjectBusy
+					}
+					aria-pressed={practiceClickActive}
+					title="Hear standalone click to test tempo"
+				>
+					{practiceClickActive ? "Stop Click" : "Test"}
+				</button>
 			</div>
 
 			<div className="popover-section">
@@ -773,9 +772,6 @@ export function HeaderBar({
 								}
 							>
 								<SettingsIcon />
-								{needsSyncCalibration && (
-									<span className="settings-sync-dot" aria-hidden="true" />
-								)}
 							</button>
 
 							{settingsOpen && (
