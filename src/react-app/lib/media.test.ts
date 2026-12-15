@@ -293,6 +293,12 @@ describe("media helpers", () => {
 				{ video: readyVideo, targetTimeSec: 0.5 },
 			]),
 		).toBe(true);
+		expect(needsPlaybackPreparation(null, [{ video: readyVideo }])).toBe(false);
+		expect(
+			needsPlaybackPreparation(null, [
+				{ video: { ...readyVideo, seeking: true } },
+			]),
+		).toBe(true);
 	});
 
 	test("waitForPlaybackReady awaits metadata seek, canplay, AudioContext resume, timeout, and abort cleanup", async () => {
@@ -379,6 +385,24 @@ describe("media helpers", () => {
 			timeoutMs: 25,
 		});
 		expect(stalled.listenerCount()).toBe(0);
+
+		// 2b. Passive targets without targetTimeSec wait for !seeking && readyState >= 3 without seeking.
+		const passive = createFakeVideo({
+			readyState: 2,
+			seeking: true,
+			currentTime: 1.5,
+		});
+		const passivePromise = waitForPlaybackReady({
+			audioCtx: null,
+			targets: [{ video: passive.video }],
+			timeoutMs: 500,
+		});
+		passive.video.seeking = false;
+		passive.video.readyState = 3;
+		passive.emit("canplaythrough");
+		await passivePromise;
+		expect(passive.getSeekCount()).toBe(0);
+		expect(passive.listenerCount()).toBe(0);
 
 		// 3. Rejects with AbortError and cleans up listeners when aborted.
 		const aborted = createFakeVideo({

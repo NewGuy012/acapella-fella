@@ -550,7 +550,7 @@ export interface PlaybackMediaTargetLike {
 
 export interface PlaybackVideoTarget {
 	video: PlaybackMediaTargetLike;
-	targetTimeSec: number;
+	targetTimeSec?: number;
 	seekThresholdSec?: number;
 }
 
@@ -571,6 +571,7 @@ interface SyncVideoPlaybackOptions {
 }
 
 export const PLAYBACK_READY_TIMEOUT_MS = 2000;
+export const EAGER_PLAYBACK_READY_TIMEOUT_MS = 8000;
 const HAVE_METADATA = 1;
 const HAVE_FUTURE_DATA = 3;
 const DEFAULT_SEEK_COOLDOWN_MS = 600;
@@ -671,7 +672,8 @@ export function needsPlaybackPreparation(
 	return targets.some(
 		({ video, targetTimeSec, seekThresholdSec = 0.03 }) =>
 			shouldSkipDriftSeek(video) ||
-			Math.abs(video.currentTime - targetTimeSec) > seekThresholdSec,
+			(targetTimeSec !== undefined &&
+				Math.abs(video.currentTime - targetTimeSec) > seekThresholdSec),
 	);
 }
 
@@ -778,6 +780,7 @@ function waitForVideoTargets(
 			}
 			if (
 				!state.seekIssued &&
+				targetTimeSec !== undefined &&
 				seekVideoSafely(video, targetTimeSec, threshold)
 			) {
 				state.seekIssued = true;
@@ -802,7 +805,12 @@ function waitForVideoTargets(
 				state.done = true;
 				checkAll();
 			};
-			const events = ["loadedmetadata", "canplay", "seeked"] as const;
+			const events = [
+				"loadedmetadata",
+				"canplay",
+				"canplaythrough",
+				"seeked",
+			] as const;
 			for (const ev of events) {
 				state.video.addEventListener(ev, onEvent);
 			}
