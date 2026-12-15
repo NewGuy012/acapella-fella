@@ -503,8 +503,6 @@ export function TrackTile({
 		: 0;
 	const isTrimmed =
 		track !== null && track.trimEndSec < track.durationSec - 0.05;
-	const hasTrimOrSync =
-		track !== null && (isTrimmed || track.syncOffsetMs !== 0);
 	const hasFx = track !== null && hasActiveFx(track.effects);
 	const hasEq = track !== null && hasActiveEq(track.effects);
 
@@ -825,7 +823,7 @@ export function TrackTile({
 
 					<button
 						type="button"
-						className={`trim-toggle-btn ${hasControls && activeDrawer === "trim" ? "is-open" : ""} ${hasTrimOrSync ? "has-edits" : ""}`}
+						className={`trim-toggle-btn ${hasControls && activeDrawer === "trim" ? "is-open" : ""}`}
 						onClick={() => toggleDrawer("trim")}
 						disabled={controlsDisabled}
 						aria-expanded={hasControls && activeDrawer === "trim"}
