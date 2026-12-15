@@ -9,6 +9,7 @@ import {
 	MusicIcon,
 	PauseIcon,
 	PlayIcon,
+	RefreshIcon,
 	RestartIcon,
 	TrashIcon,
 	VideoIcon,
@@ -19,6 +20,7 @@ interface TransportBarProps {
 	recordedCount: number;
 	hasUnsavedChanges?: boolean;
 	isPlayingAll: boolean;
+	isPreparingPlayAll?: boolean;
 	isBusy: boolean;
 	exportProgress: number | null;
 	exportDimensions: { width: number; height: number };
@@ -42,6 +44,7 @@ export function TransportBar({
 	recordedCount,
 	hasUnsavedChanges,
 	isPlayingAll,
+	isPreparingPlayAll = false,
 	isBusy,
 	exportProgress,
 	exportDimensions,
@@ -65,6 +68,8 @@ export function TransportBar({
 	const isExporting = exportProgress !== null;
 	const showUnsaved = hasUnsavedChanges ?? recordedCount > 0;
 	const disabled = recordedCount === 0 || isBusy;
+	const playAllDisabled = disabled || isPreparingPlayAll;
+	const restartDisabled = disabled || (isPlayingAll && isPreparingPlayAll);
 	const shouldShowExportReminder =
 		allTracksReady && showUnsaved && !isBusy && !errorMessage;
 	const [showExportReminder, setShowExportReminder] = useState(
@@ -142,19 +147,37 @@ export function TransportBar({
 				<div className="transport-buttons">
 					<button
 						type="button"
-						className={`play-all-btn ${isPlayingAll ? "is-playing" : ""}`}
+						className={`play-all-btn ${isPreparingPlayAll ? "is-preparing" : isPlayingAll ? "is-playing" : ""}`}
 						onClick={onTogglePlayAll}
-						disabled={disabled}
+						disabled={playAllDisabled}
+						aria-busy={isPreparingPlayAll || undefined}
+						title={
+							isPreparingPlayAll
+								? "Preparing audio & video playback..."
+								: undefined
+						}
 					>
-						{isPlayingAll ? <PauseIcon /> : <PlayIcon />}
-						<span>{isPlayingAll ? "Pause All" : "Play All"}</span>
+						{isPreparingPlayAll ? (
+							<RefreshIcon />
+						) : isPlayingAll ? (
+							<PauseIcon />
+						) : (
+							<PlayIcon />
+						)}
+						<span>
+							{isPreparingPlayAll
+								? "Preparing..."
+								: isPlayingAll
+									? "Pause All"
+									: "Play All"}
+						</span>
 					</button>
 
 					<button
 						type="button"
 						className="ghost-btn"
 						onClick={onRestart}
-						disabled={disabled}
+						disabled={restartDisabled}
 						title="Restart from 0:00"
 					>
 						<RestartIcon />

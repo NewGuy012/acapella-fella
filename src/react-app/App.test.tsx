@@ -317,6 +317,45 @@ describe("App smoke render", () => {
 		);
 		expect(savedAllCleanHtml).not.toContain("has-unsaved");
 		expect(savedAllCleanHtml).not.toContain("Export to save");
+
+		const eagerPrepHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={4}
+				isPreparingPlayAll
+				statusText="Preparing playback..."
+			/>,
+		);
+		expect(eagerPrepHtml).toContain("play-all-btn is-preparing");
+		expect(eagerPrepHtml).toContain('aria-busy="true"');
+		expect(eagerPrepHtml).toContain("<span>Preparing...</span>");
+		expect(eagerPrepHtml).toContain("Preparing playback...");
+		expect(eagerPrepHtml).toContain(
+			'<button type="button" class="play-all-btn is-preparing" disabled=""',
+		);
+		expect(eagerPrepHtml).toContain(
+			'<button type="button" class="ghost-btn" title="Restart from 0:00">',
+		);
+		expect(eagerPrepHtml).toContain(
+			'<button type="button" class="ghost-btn is-danger" title="Remove all recorded tracks">',
+		);
+		expect(eagerPrepHtml).not.toContain("split-btn-group is-disabled");
+
+		const clickPrepHtml = renderToStaticMarkup(
+			<TransportBar
+				{...baseProps}
+				recordedCount={4}
+				isPlayingAll
+				isPreparingPlayAll
+				statusText="Preparing playback..."
+			/>,
+		);
+		expect(clickPrepHtml).toContain("play-all-btn is-preparing");
+		expect(clickPrepHtml).toContain("<span>Preparing...</span>");
+		expect(clickPrepHtml).not.toContain("Pause All");
+		expect(clickPrepHtml).toContain(
+			'<button type="button" class="ghost-btn" disabled="" title="Restart from 0:00">',
+		);
 	});
 
 	test("ProjectsSidebar and project dialogs render empty, populated, save, and 0-track unsaved states", () => {

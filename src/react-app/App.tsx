@@ -38,6 +38,7 @@ import {
 import {
 	buildMediaConstraints,
 	downloadBlob,
+	EAGER_PLAYBACK_READY_TIMEOUT_MS,
 	extensionForMimeType,
 	getEstimatedRecordingLatencyMs,
 	getReportedAudioLatencyMs,
@@ -253,6 +254,8 @@ function App() {
 	const [soloNonce, setSoloNonce] = useState(0);
 	const [isPlayingAll, setIsPlayingAll] = useState(false);
 	const [isPreparingPlayback, setIsPreparingPlayback] = useState(false);
+	const [isEagerPreparingPlayAll, setIsEagerPreparingPlayAll] = useState(false);
+	const [playAllPrepTick, setPlayAllPrepTick] = useState(0);
 	const [playAllNonce, setPlayAllNonce] = useState(0);
 	const [masterTime, setMasterTime] = useState(0);
 	const [playheads, setPlayheads] = useState<PlayheadTuple>(ZERO_PLAYHEADS);
@@ -268,6 +271,7 @@ function App() {
 		progress: number;
 	} | null>(null);
 	const exportProgress = exportState?.progress ?? null;
+	const isExporting = exportProgress !== null;
 	const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
 	const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
 	const [isCalibrating, setIsCalibrating] = useState(false);
@@ -279,10 +283,11 @@ function App() {
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const isBusyRecording = capture.phase !== "idle";
 	const isStudioBusy =
-		isBusyRecording ||
-		exportProgress !== null ||
-		isCalibrating ||
-		isProjectBusy;
+		isBusyRecording || isExporting || isCalibrating || isProjectBusy;
+	const isPlayAllPreparing =
+		isEagerPreparingPlayAll || (isPlayingAll && isPreparingPlayback);
+	const isAnyPlaybackPreparing =
+		isPlayAllPreparing || (soloSlot !== null && isPreparingPlayback);
 
 	const tracksRef = useRef<TrackSlots>(EMPTY_TRACKS);
 	const settingsRef = useRef<StudioSettings>(DEFAULT_SETTINGS);
@@ -297,6 +302,7 @@ function App() {
 	const lastVideoSeekMsRef = useRef<Map<SlotIndex, number>>(new Map());
 	const playbackAudioCtxRef = useRef<AudioContext | null>(null);
 	const audioBuffersRef = useRef<WeakMap<Blob, AudioBuffer>>(new WeakMap());
+	const audioDecodeSettledRef = useRef<WeakSet<Blob>>(new WeakSet());
 	const audioBufferPromisesRef = useRef<
 		WeakMap<Blob, Promise<AudioBuffer | null>>
 	>(new WeakMap());
@@ -411,23 +417,37 @@ function App() {
 		}
 	}, [ensurePlaybackAudioContext, recordLatencySample]);
 
+	const bumpPlayAllPrep = useCallback(() => {
+		setPlayAllPrepTick((n) => n + 1);
+	}, []);
+
 	const decodeTrackBlob = useCallback(
 		(blob: Blob): Promise<AudioBuffer | null> => {
 			const cached = audioBuffersRef.current.get(blob);
-			if (cached) return Promise.resolve(cached);
+			if (cached) {
+				audioDecodeSettledRef.current.add(blob);
+				return Promise.resolve(cached);
+			}
 			const inflight = audioBufferPromisesRef.current.get(blob);
 			if (inflight) return inflight;
 			const ctx = ensurePlaybackAudioContext();
-			if (!ctx) return Promise.resolve(null);
+			if (!ctx) {
+				audioDecodeSettledRef.current.add(blob);
+				return Promise.resolve(null);
+			}
 
 			const promise = blob
 				.arrayBuffer()
 				.then((bytes) => ctx.decodeAudioData(bytes))
 				.then((decoded) => {
 					audioBuffersRef.current.set(blob, decoded);
+					audioDecodeSettledRef.current.add(blob);
 					return decoded;
 				})
-				.catch(() => null)
+				.catch(() => {
+					audioDecodeSettledRef.current.add(blob);
+					return null;
+				})
 				.finally(() => {
 					if (audioBufferPromisesRef.current.get(blob) === promise) {
 						audioBufferPromisesRef.current.delete(blob);
@@ -998,7 +1018,10 @@ function App() {
 		for (const slot of SLOT_INDICES) {
 			const track = tracksRef.current[slot];
 			if (!track) continue;
-			if (!audioBuffersRef.current.has(track.blob)) {
+			if (
+				!audioBuffersRef.current.has(track.blob) &&
+				!audioDecodeSettledRef.current.has(track.blob)
+			) {
 				hasUndecodedTracks = true;
 			}
 			const video = videoRefs.current.get(slot);
@@ -1199,6 +1222,112 @@ function App() {
 		syncVideosToMaster,
 	]);
 
+	const playAllMediaSignature = useMemo(
+		() =>
+			tracks
+				.map((track) =>
+					track
+						? `${track.id}:${track.url}:${track.trimStartSec}:${track.trimEndSec}:${track.syncOffsetMs}`
+						: "-",
+				)
+				.join("|"),
+		[tracks],
+	);
+
+	// Eagerly decode audio and wait for buffered/seeked videos so Play All stays disabled until ready.
+	useEffect(() => {
+		void playAllMediaSignature;
+		void playAllPrepTick;
+		if (
+			isPlayingAll ||
+			soloSlot !== null ||
+			capture.phase !== "idle" ||
+			isProjectBusy ||
+			isCalibrating ||
+			isExporting
+		) {
+			setIsEagerPreparingPlayAll(false);
+			return;
+		}
+
+		const activeTracks = tracksRef.current.filter(
+			(track): track is TrackItem => track !== null,
+		);
+		if (activeTracks.length === 0) {
+			setIsEagerPreparingPlayAll(false);
+			return;
+		}
+
+		const targets: PlaybackVideoTarget[] = [];
+		let missingVideoRef = false;
+		for (const track of activeTracks) {
+			const video = videoRefs.current.get(track.id);
+			if (!video) {
+				missingVideoRef = true;
+				continue;
+			}
+			targets.push({ video });
+		}
+
+		const hasUnsettledAudio =
+			typeof AudioContext !== "undefined" &&
+			activeTracks.some(
+				(track) =>
+					!audioBuffersRef.current.has(track.blob) &&
+					!audioDecodeSettledRef.current.has(track.blob),
+			);
+		const hasUnreadyVideo =
+			missingVideoRef || needsPlaybackPreparation(null, targets);
+
+		if (!hasUnsettledAudio && !hasUnreadyVideo) {
+			setIsEagerPreparingPlayAll(false);
+			return;
+		}
+
+		setIsEagerPreparingPlayAll(true);
+		const abortController = new AbortController();
+		let cancelled = false;
+
+		void (async () => {
+			try {
+				await Promise.all([
+					raceWithTimeout(
+						ensureTracksDecoded(tracksRef.current),
+						EAGER_PLAYBACK_READY_TIMEOUT_MS,
+						new Map<SlotIndex, AudioBuffer>(),
+						abortController.signal,
+					),
+					waitForPlaybackReady({
+						audioCtx: null,
+						targets,
+						timeoutMs: EAGER_PLAYBACK_READY_TIMEOUT_MS,
+						signal: abortController.signal,
+					}),
+				]);
+			} catch (err) {
+				if (cancelled || isAbortError(err)) return;
+			}
+			if (!cancelled) {
+				setIsEagerPreparingPlayAll(false);
+			}
+		})();
+
+		return () => {
+			cancelled = true;
+			abortController.abort();
+		};
+	}, [
+		capture.phase,
+		ensureTracksDecoded,
+		isCalibrating,
+		isExporting,
+		isPlayingAll,
+		isProjectBusy,
+		playAllMediaSignature,
+		playAllPrepTick,
+		soloSlot,
+	]);
+
 	// Individual Solo Playback loop enforcing start/end trim & loop setting.
 	useEffect(() => {
 		void soloNonce;
@@ -1223,7 +1352,8 @@ function App() {
 			{ video, targetTimeSec: startLocal },
 		];
 		if (
-			!audioBuffersRef.current.has(track.blob) ||
+			(!audioBuffersRef.current.has(track.blob) &&
+				!audioDecodeSettledRef.current.has(track.blob)) ||
 			needsPlaybackPreparation(audioCtx, targets)
 		) {
 			setIsPreparingPlayback(true);
@@ -1612,12 +1742,13 @@ function App() {
 				if (track && element.getAttribute("src") === track.url) {
 					seekVideoSafely(element, getInitialTrackTime(track), 0.02);
 				}
+				bumpPlayAllPrep();
 			} else {
 				videoRefs.current.delete(slot);
 				disposeSlotFallbackFx(slot);
 			}
 		},
-		[disposeSlotFallbackFx],
+		[bumpPlayAllPrep, disposeSlotFallbackFx],
 	);
 
 	const setLivePreviewRef = useCallback((element: HTMLVideoElement | null) => {
@@ -2119,17 +2250,22 @@ function App() {
 	);
 
 	const handleTogglePlayAll = useCallback(() => {
-		if (isStudioBusy) return;
+		if (isStudioBusy || isPlayAllPreparing) return;
 		if (recordedTracks.length === 0) return;
 		scrubSessionRef.current = null;
 		resumePlaybackAudio();
 		setPracticeClickActive(false);
 		setSoloSlot(null);
 		setIsPlayingAll((prev) => !prev);
-	}, [isStudioBusy, recordedTracks.length, resumePlaybackAudio]);
+	}, [
+		isPlayAllPreparing,
+		isStudioBusy,
+		recordedTracks.length,
+		resumePlaybackAudio,
+	]);
 
 	const handleRestart = useCallback(() => {
-		if (isStudioBusy) return;
+		if (isStudioBusy || (isPlayingAll && isPreparingPlayback)) return;
 		scrubSessionRef.current = null;
 		lastVideoSeekMsRef.current.clear();
 		setSoloSlot(null);
@@ -2165,7 +2301,15 @@ function App() {
 
 		playAnchorMsRef.current = performance.now();
 		syncVideosToMaster(0, isPlayingAll, null, true, false, isPlayingAll);
-	}, [isPlayingAll, isStudioBusy, scheduleTracksAudio, syncVideosToMaster]);
+		if (!isPlayingAll) bumpPlayAllPrep();
+	}, [
+		bumpPlayAllPrep,
+		isPlayingAll,
+		isPreparingPlayback,
+		isStudioBusy,
+		scheduleTracksAudio,
+		syncVideosToMaster,
+	]);
 
 	const handleSeek = useCallback(
 		(timeSec: number) => {
@@ -2181,8 +2325,15 @@ function App() {
 			}
 			setSoloSlot(null);
 			syncVideosToMaster(clamped, false);
+			bumpPlayAllPrep();
 		},
-		[isPlayingAll, isStudioBusy, masterDuration, syncVideosToMaster],
+		[
+			bumpPlayAllPrep,
+			isPlayingAll,
+			isStudioBusy,
+			masterDuration,
+			syncVideosToMaster,
+		],
 	);
 
 	const handleTrackScrubStart = useCallback(
@@ -2272,6 +2423,10 @@ function App() {
 				return next;
 			});
 
+			if (!isPlayingAll && soloSlot === null) {
+				bumpPlayAllPrep();
+			}
+
 			if (!isScrubbingThisSlot) {
 				if (isPlayingAll) {
 					if (
@@ -2295,6 +2450,7 @@ function App() {
 			}
 		},
 		[
+			bumpPlayAllPrep,
 			isPlayingAll,
 			isStudioBusy,
 			masterDuration,
@@ -2330,9 +2486,11 @@ function App() {
 					setIsPlayingAll(true);
 					setPlayAllNonce((n) => n + 1);
 				}
+			} else {
+				bumpPlayAllPrep();
 			}
 		},
-		[isStudioBusy, masterDuration, resumePlaybackAudio],
+		[bumpPlayAllPrep, isStudioBusy, masterDuration, resumePlaybackAudio],
 	);
 
 	const handleCalibrateSync = useCallback(() => {
@@ -2392,7 +2550,8 @@ function App() {
 
 	const handlePatchTrack = useCallback(
 		(slot: SlotIndex, patch: TrackPatch) => {
-			if (isStudioBusy || !tracksRef.current[slot]) return;
+			const current = tracksRef.current[slot];
+			if (isStudioBusy || !current) return;
 			editVersionRef.current++;
 			setTracks((prev) => {
 				const existing = prev[slot];
@@ -2423,9 +2582,53 @@ function App() {
 				};
 				return next;
 			});
+
+			if (
+				!isPlayingAll &&
+				soloSlot === null &&
+				(patch.syncOffsetMs !== undefined || patch.trimEndSec !== undefined)
+			) {
+				const trimStartSec = getTrackStartSec(current);
+				const nextTrimEndSec =
+					patch.trimEndSec !== undefined
+						? clampTrimEnd(patch.trimEndSec, current.durationSec, trimStartSec)
+						: current.trimEndSec;
+				const nextSyncOffsetMs =
+					patch.syncOffsetMs !== undefined
+						? clampSyncOffsetMs(patch.syncOffsetMs)
+						: current.syncOffsetMs;
+				const video = videoRefs.current.get(slot);
+				if (video) {
+					let targetLocal: number | null = null;
+					if (patch.syncOffsetMs !== undefined) {
+						const localTime = getTrackVideoTime(
+							masterTimeRef.current,
+							nextSyncOffsetMs,
+							trimStartSec,
+						);
+						targetLocal = Math.min(
+							nextTrimEndSec,
+							Math.max(trimStartSec, localTime),
+						);
+					} else if (video.currentTime > nextTrimEndSec + 0.02) {
+						targetLocal = nextTrimEndSec;
+					}
+					if (targetLocal !== null) {
+						if (seekVideoSafely(video, targetLocal, 0.02, true)) {
+							bumpPlayAllPrep();
+						}
+						setPlayheads((prev) => {
+							const nextHeads: PlayheadTuple = [...prev];
+							nextHeads[slot] = targetLocal;
+							return nextHeads;
+						});
+					}
+				}
+			}
+
 			markDirty(true);
 		},
-		[isStudioBusy, markDirty],
+		[bumpPlayAllPrep, isPlayingAll, isStudioBusy, markDirty, soloSlot],
 	);
 
 	const applyEffectsScopeToAll = useCallback(
@@ -2913,7 +3116,7 @@ function App() {
 		if (capture.phase === "recording") {
 			return `Recording ${SLOT_ACCENTS[capture.slot ?? 0].label}${settings.overdubEnabled && referenceDurationSec > 0 ? " + Overdub" : ""}`;
 		}
-		if ((isPlayingAll || soloSlot !== null) && isPreparingPlayback) {
+		if (isAnyPlaybackPreparing) {
 			return "Preparing playback...";
 		}
 		if (isPlayingAll) {
@@ -2931,7 +3134,7 @@ function App() {
 		capture.slot,
 		settings.overdubEnabled,
 		referenceDurationSec,
-		isPreparingPlayback,
+		isAnyPlaybackPreparing,
 		isPlayingAll,
 		soloSlot,
 		recordedTracks.length,
@@ -3094,6 +3297,7 @@ function App() {
 										onApplyEqToAll={handleApplyEqToAll}
 										setRecordedVideoRef={setRecordedVideoRef}
 										setLivePreviewRef={setLivePreviewRef}
+										onVideoSeekStarted={bumpPlayAllPrep}
 									/>
 								);
 							})}
@@ -3149,6 +3353,7 @@ function App() {
 					recordedCount={recordedTracks.length}
 					hasUnsavedChanges={isDirty}
 					isPlayingAll={isPlayingAll}
+					isPreparingPlayAll={isPlayAllPreparing}
 					isBusy={isStudioBusy}
 					exportProgress={exportProgress}
 					exportDimensions={exportDimensions}

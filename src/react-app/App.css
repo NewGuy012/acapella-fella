@@ -2284,6 +2284,25 @@
 	background: linear-gradient(135deg, #fbbf24 0%, #fb7185 100%);
 }
 
+.play-all-btn.is-preparing svg {
+	animation: spin-icon 1s linear infinite;
+}
+
+@keyframes spin-icon {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.play-all-btn.is-preparing svg {
+		animation: none;
+	}
+}
+
 .timeline-scrubber {
 	flex: 1 1 170px;
 	min-width: 170px;

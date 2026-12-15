@@ -83,6 +83,7 @@ interface TrackTileProps {
 		element: HTMLVideoElement | null,
 	) => void;
 	setLivePreviewRef: (element: HTMLVideoElement | null) => void;
+	onVideoSeekStarted?: () => void;
 }
 
 type ActiveDrawer = "none" | "trim" | "fx" | "eq";
@@ -425,6 +426,7 @@ export function TrackTile({
 	onApplyEqToAll,
 	setRecordedVideoRef,
 	setLivePreviewRef,
+	onVideoSeekStarted,
 }: TrackTileProps) {
 	const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
 	const [volumeOpen, setVolumeOpen] = useState(false);
@@ -623,13 +625,14 @@ export function TrackTile({
 							onLoadedMetadata={(event) => {
 								const video = event.currentTarget;
 								if (!isPlayAllActive && !isSoloPlaying && video.paused) {
-									seekVideoSafely(
+									const didSeek = seekVideoSafely(
 										video,
 										currentTimeSec > trimStartSec
 											? Math.min(track.trimEndSec, currentTimeSec)
 											: getInitialTrackTime(track),
 										0.02,
 									);
+									if (didSeek) onVideoSeekStarted?.();
 								}
 							}}
 							onClick={() => {
