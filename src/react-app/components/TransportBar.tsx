@@ -76,6 +76,7 @@ export function TransportBar({
 		shouldShowExportReminder,
 	);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
+	const exportToggleBtnRef = useRef<HTMLButtonElement>(null);
 	const prevReminderEligibleRef = useRef(shouldShowExportReminder);
 
 	useEffect(() => {
@@ -116,7 +117,12 @@ export function TransportBar({
 		setExportMenuOpen(false);
 	}, []);
 
-	useDismissablePopover(exportMenuOpen, exportMenuRef, closeExportMenu);
+	useDismissablePopover(
+		exportMenuOpen,
+		exportMenuRef,
+		closeExportMenu,
+		exportToggleBtnRef,
+	);
 
 	const handleClearClick = () => {
 		if (!confirmClear) {
@@ -289,6 +295,7 @@ export function TransportBar({
 									<span>Export</span>
 								</button>
 								<button
+									ref={exportToggleBtnRef}
 									type="button"
 									className={`accent-btn split-toggle-btn ${exportMenuOpen ? "is-open" : ""}`}
 									onClick={() => {

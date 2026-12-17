@@ -2298,7 +2298,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.play-all-btn.is-preparing svg {
+	.play-all-btn.is-preparing svg,
+	.rec-dot,
+	.export-reminder-banner {
 		animation: none;
 	}
 }

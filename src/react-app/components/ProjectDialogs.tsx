@@ -31,10 +31,8 @@ export function SaveProjectModal({
 	useEffect(() => {
 		if (!mode) return;
 		setNameDraft(initialNameRef.current);
-		queueMicrotask(() => {
-			inputRef.current?.focus();
-			inputRef.current?.select();
-		});
+		inputRef.current?.focus();
+		inputRef.current?.select();
 	}, [mode]);
 
 	const cleanName = sanitizeProjectName(nameDraft, "");
@@ -133,7 +131,7 @@ export function UnsavedChangesModal({
 	useEffect(() => {
 		if (!open) return;
 		setNameDraft(defaultNameRef.current);
-		queueMicrotask(() => cancelBtnRef.current?.focus());
+		cancelBtnRef.current?.focus();
 	}, [open]);
 
 	const cleanName = sanitizeProjectName(nameDraft, "");

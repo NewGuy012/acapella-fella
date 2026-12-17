@@ -1018,10 +1018,7 @@ function App() {
 		for (const slot of SLOT_INDICES) {
 			const track = tracksRef.current[slot];
 			if (!track) continue;
-			if (
-				!audioBuffersRef.current.has(track.blob) &&
-				!audioDecodeSettledRef.current.has(track.blob)
-			) {
+			if (!audioDecodeSettledRef.current.has(track.blob)) {
 				hasUndecodedTracks = true;
 			}
 			const video = videoRefs.current.get(slot);
@@ -1274,9 +1271,7 @@ function App() {
 		const hasUnsettledAudio =
 			typeof AudioContext !== "undefined" &&
 			activeTracks.some(
-				(track) =>
-					!audioBuffersRef.current.has(track.blob) &&
-					!audioDecodeSettledRef.current.has(track.blob),
+				(track) => !audioDecodeSettledRef.current.has(track.blob),
 			);
 		const hasUnreadyVideo =
 			missingVideoRef || needsPlaybackPreparation(null, targets);
@@ -1354,8 +1349,7 @@ function App() {
 			{ video, targetTimeSec: startLocal },
 		];
 		if (
-			(!audioBuffersRef.current.has(track.blob) &&
-				!audioDecodeSettledRef.current.has(track.blob)) ||
+			!audioDecodeSettledRef.current.has(track.blob) ||
 			needsPlaybackPreparation(audioCtx, targets)
 		) {
 			setIsPreparingPlayback(true);
@@ -2737,17 +2731,22 @@ function App() {
 	}, [isStudioBusy, markDirty, stopAllTransport]);
 
 	const runProjectTask = useCallback(
-		async (fallbackMessage: string, task: () => Promise<void>) => {
-			if (projectBusyRef.current) return;
+		async (
+			fallbackMessage: string,
+			task: () => Promise<void>,
+		): Promise<boolean> => {
+			if (projectBusyRef.current) return false;
 			projectBusyRef.current = true;
 			setErrorMessage(null);
 			setIsProjectBusy(true);
 			try {
 				await task();
+				return mountedRef.current;
 			} catch (err) {
 				if (mountedRef.current) {
 					setErrorMessage(err instanceof Error ? err.message : fallbackMessage);
 				}
+				return false;
 			} finally {
 				projectBusyRef.current = false;
 				if (mountedRef.current) setIsProjectBusy(false);
@@ -2757,16 +2756,13 @@ function App() {
 	);
 
 	const performSaveProject = useCallback(
-		async (rawName: string, asNewProject: boolean): Promise<boolean> => {
-			if (projectBusyRef.current) return false;
-			if (!tracksRef.current.some(Boolean)) {
-				setErrorMessage("Record at least one track before saving a recording.");
-				return false;
-			}
-			projectBusyRef.current = true;
-			setErrorMessage(null);
-			setIsProjectBusy(true);
-			try {
+		(rawName: string, asNewProject: boolean): Promise<boolean> =>
+			runProjectTask("Failed to save recording.", async () => {
+				if (!tracksRef.current.some(Boolean)) {
+					throw new Error(
+						"Record at least one track before saving a recording.",
+					);
+				}
 				const saveVersion = editVersionRef.current;
 				const savedBlobs = tracksRef.current.map(
 					(track) => track?.blob ?? null,
@@ -2780,7 +2776,7 @@ function App() {
 					settings: pickProjectSettings(settingsRef.current),
 					tracks: tracksRef.current,
 				});
-				if (!mountedRef.current) return false;
+				if (!mountedRef.current) return;
 				setTracks((prev) => {
 					const next: TrackSlots = [...prev];
 					for (const slot of SLOT_INDICES) {
@@ -2798,20 +2794,8 @@ function App() {
 					editVersionRef.current !== saveVersion,
 				);
 				await refreshProjectsLibrary();
-				return true;
-			} catch (err) {
-				if (mountedRef.current) {
-					setErrorMessage(
-						err instanceof Error ? err.message : "Failed to save recording.",
-					);
-				}
-				return false;
-			} finally {
-				projectBusyRef.current = false;
-				if (mountedRef.current) setIsProjectBusy(false);
-			}
-		},
-		[refreshProjectsLibrary, setActiveProject],
+			}),
+		[refreshProjectsLibrary, runProjectTask, setActiveProject],
 	);
 
 	const applyLoadedProject = useCallback(
@@ -3225,9 +3209,8 @@ function App() {
 					onTogglePracticeClick={handleTogglePracticeClick}
 					hasTracks={recordedTracks.length > 0}
 					isBusyRecording={isBusyRecording}
-					isExporting={exportProgress !== null}
 					isCalibrating={isCalibrating}
-					isProjectBusy={isProjectBusy}
+					isBusy={isStudioBusy}
 					calibrationError={calibrationError}
 					estimatedLatencyMs={estimatedLatencyMs}
 					onCalibrateSync={handleCalibrateSync}

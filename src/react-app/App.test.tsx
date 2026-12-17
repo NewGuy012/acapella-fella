@@ -96,8 +96,8 @@ describe("App smoke render", () => {
 				onTogglePracticeClick={() => undefined}
 				hasTracks={false}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				calibrationError={null}
 				onCalibrateSync={() => undefined}
 				cameras={[]}
@@ -125,8 +125,8 @@ describe("App smoke render", () => {
 				onTogglePracticeClick={() => undefined}
 				hasTracks={false}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				calibrationError={null}
 				onCalibrateSync={() => undefined}
 				cameras={[]}
@@ -146,8 +146,8 @@ describe("App smoke render", () => {
 				hasTracks={false}
 				practiceClickActive={false}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				onUpdateSettings={() => undefined}
 				onTapTempo={() => undefined}
 				onTogglePracticeClick={() => undefined}
@@ -173,8 +173,8 @@ describe("App smoke render", () => {
 				hasTracks={false}
 				practiceClickActive={false}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				onUpdateSettings={() => undefined}
 				onTapTempo={() => undefined}
 				onTogglePracticeClick={() => undefined}
@@ -192,8 +192,8 @@ describe("App smoke render", () => {
 				}}
 				onUpdateSettings={() => undefined}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				calibrationError={null}
 				onCalibrateSync={() => undefined}
 				cameras={[]}
@@ -211,8 +211,8 @@ describe("App smoke render", () => {
 				settings={DEFAULT_SETTINGS}
 				onUpdateSettings={() => undefined}
 				isBusyRecording={false}
-				isExporting={false}
 				isCalibrating={false}
+				isBusy={false}
 				calibrationError={null}
 				estimatedLatencyMs={72}
 				onCalibrateSync={() => undefined}
