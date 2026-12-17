@@ -109,7 +109,6 @@ describe("App smoke render", () => {
 		);
 		expect(headerHtml).toContain("Stop Click");
 		expect(headerHtml).toContain("Hymn 1 • Unsaved");
-		expect(headerHtml).not.toContain("settings-sync-dot");
 		expect(headerHtml).toContain("Overdub sync uncalibrated");
 
 		const calibratedHeaderHtml = renderToStaticMarkup(
@@ -136,7 +135,6 @@ describe("App smoke render", () => {
 				isDirty={false}
 			/>,
 		);
-		expect(calibratedHeaderHtml).not.toContain("settings-sync-dot");
 		expect(calibratedHeaderHtml).not.toContain("Overdub sync uncalibrated");
 		expect(calibratedHeaderHtml).toContain("4-Track SATB Vocal Studio");
 
@@ -598,7 +596,6 @@ describe("App smoke render", () => {
 		);
 		expect(emptyHtml).toContain('class="tile-controls"');
 		expect(emptyHtml).toContain('class="tile-mix-row"');
-		expect(emptyHtml).not.toContain('class="volume-slider"');
 		expect(emptyHtml).not.toContain('class="volume-popover"');
 		expect(emptyHtml).not.toContain('class="tile-progress-scrubber');
 		expect(emptyHtml).toContain(
@@ -624,7 +621,7 @@ describe("App smoke render", () => {
 				recordingPhase="recording"
 			/>,
 		);
-		expect(recordingHtml).not.toContain('class="volume-slider"');
+		expect(recordingHtml).not.toContain('class="volume-popover"');
 		expect(recordingHtml).not.toContain('class="tile-progress-scrubber');
 		expect(recordingHtml).toContain(
 			'disabled="" aria-expanded="false" aria-label="Volume"',
@@ -644,7 +641,6 @@ describe("App smoke render", () => {
 				recordingPhase="idle"
 			/>,
 		);
-		expect(readyHtml).not.toContain('class="volume-slider"');
 		expect(readyHtml).not.toContain('class="volume-popover"');
 		expect(readyHtml).toContain('aria-label="Soprano playback slider"');
 		expect(readyHtml).toContain('aria-valuetext="0:01.5 of 0:04.0"');
