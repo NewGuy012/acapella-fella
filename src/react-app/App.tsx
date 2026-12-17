@@ -1083,9 +1083,11 @@ function App() {
 			if (cancelled) return;
 			setIsPreparingPlayback(false);
 
-			const useAudioClock = Boolean(audioCtx && decodedMap.size > 0);
+			const useAudioClock = Boolean(
+				audioCtx && audioCtx.state === "running" && decodedMap.size > 0,
+			);
 			let anchorAudioTime = 0;
-			if (audioCtx && useAudioClock) {
+			if (useAudioClock && audioCtx) {
 				const startAudioTime = audioCtx.currentTime + 0.04;
 				anchorAudioTime = startAudioTime - startCursor;
 				scheduleTracksAudio({
@@ -1391,11 +1393,13 @@ function App() {
 			if (cancelled) return;
 			setIsPreparingPlayback(false);
 
-			const useAudioClock = Boolean(audioCtx && decoded);
+			const useAudioClock = Boolean(
+				audioCtx && audioCtx.state === "running" && decoded,
+			);
 			let passOrigin = soloOrigin;
 			let soloAnchorAudioTime = 0;
 
-			if (audioCtx && decoded) {
+			if (useAudioClock && audioCtx && decoded) {
 				const startAudioTime = audioCtx.currentTime + 0.04;
 				soloAnchorAudioTime = startAudioTime - soloTimelineStart;
 				video.muted = true;
@@ -1436,7 +1440,7 @@ function App() {
 			void video.play().catch(() => undefined);
 
 			const tick = (nowMs: number) => {
-				if (cancelled || scrubSessionRef.current !== null) return;
+				if (cancelled || scrubSessionRef.current?.slot === soloSlot) return;
 				const latestTrack = tracksRef.current[soloSlot];
 				if (!latestTrack) {
 					stopSlotBufferPlayback(soloSlot);
@@ -1453,7 +1457,7 @@ function App() {
 
 				if (
 					(useAudioClock || !video.seeking) &&
-					current >= latestTrack.trimEndSec
+					(current >= latestTrack.trimEndSec || (!useAudioClock && video.ended))
 				) {
 					if (settingsRef.current.loopPlayback) {
 						const nextOrigin = getSoloOriginSec(latestTrack);
@@ -1821,8 +1825,21 @@ function App() {
 					}
 
 					const audioCtx = ensurePlaybackAudioContext();
-					if (audioCtx && audioCtx.state === "suspended") {
-						await audioCtx.resume().catch(() => undefined);
+					if (!audioCtx) {
+						throw new Error("Web Audio API is unavailable for count-in.");
+					}
+					if (audioCtx.state === "suspended") {
+						await raceWithTimeout(
+							audioCtx.resume().catch(() => undefined),
+							PLAYBACK_READY_TIMEOUT_MS,
+							undefined,
+						);
+					}
+					if (captureSessionRef.current !== sessionId) return;
+					if (audioCtx.state !== "running") {
+						throw new Error(
+							"Audio engine could not start for recording. Click Record again while this tab is active.",
+						);
 					}
 
 					const stream = await navigator.mediaDevices.getUserMedia(
@@ -2243,6 +2260,7 @@ function App() {
 			scrubSessionRef.current = null;
 			resumePlaybackAudio();
 			setPracticeClickActive(false);
+			metronomeRef.current?.stop();
 			setIsPlayingAll(false);
 			setSoloSlot((prev) => (prev === slot ? null : slot));
 		},
@@ -2255,6 +2273,7 @@ function App() {
 		scrubSessionRef.current = null;
 		resumePlaybackAudio();
 		setPracticeClickActive(false);
+		metronomeRef.current?.stop();
 		setSoloSlot(null);
 		setIsPlayingAll((prev) => !prev);
 	}, [
@@ -2335,6 +2354,12 @@ function App() {
 			syncVideosToMaster,
 		],
 	);
+
+	useEffect(() => {
+		if (isStudioBusy) {
+			scrubSessionRef.current = null;
+		}
+	}, [isStudioBusy]);
 
 	const handleTrackScrubStart = useCallback(
 		(slot: SlotIndex) => {
@@ -2675,6 +2700,8 @@ function App() {
 			const existing = tracksRef.current[slot];
 			if (!existing) return;
 			if (soloSlot === slot) setSoloSlot(null);
+			if (scrubSessionRef.current?.slot === slot)
+				scrubSessionRef.current = null;
 			stopSlotBufferPlayback(slot);
 			editVersionRef.current++;
 			const next: TrackSlots = [...tracksRef.current];
