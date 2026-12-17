@@ -254,6 +254,7 @@ describe("audio exporter", () => {
 	async function runMockVideoExport(
 		options: {
 			audioState: AudioContextState;
+			suspendOnRender?: boolean;
 			onStopError?: Error;
 			videoAspectRatio?: "9:16" | "16:9";
 			videoResolution?: "1080p" | "720p";
@@ -269,6 +270,8 @@ describe("audio exporter", () => {
 		let closedCtx = false;
 		let revokedUrl = "";
 		let currentTime = 0;
+		let ctxState: AudioContextState = options.audioState;
+		let recorderStarted = false;
 
 		const createUrlSpy = spyOn(URL, "createObjectURL").mockReturnValue(
 			"blob:export-track-0",
@@ -346,6 +349,7 @@ describe("audio exporter", () => {
 				onstop: (() => void) | null = null;
 				start() {
 					this.state = "recording";
+					recorderStarted = true;
 				}
 				stop() {
 					if (options.onStopError) throw options.onStopError;
@@ -358,7 +362,12 @@ describe("audio exporter", () => {
 			globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
 				const id = rafSeq++;
 				queueMicrotask(() => {
-					currentTime = 5;
+					if (options.suspendOnRender && recorderStarted) {
+						ctxState = "suspended";
+						currentTime = 0.25;
+					} else {
+						currentTime = 5;
+					}
 					cb(0);
 				});
 				return id;
@@ -366,7 +375,9 @@ describe("audio exporter", () => {
 			globalThis.cancelAnimationFrame = noop;
 
 			globalThis.AudioContext = class {
-				state: AudioContextState = options.audioState;
+				get state() {
+					return ctxState;
+				}
 				sampleRate = 48_000;
 				get currentTime() {
 					return currentTime;
@@ -467,6 +478,21 @@ describe("audio exporter", () => {
 				expect(revokedUrl).toBe("blob:export-track-0");
 			},
 			"Video export captured no media data",
+		);
+	});
+
+	test("exportGridVideo fails fast and cleans up if AudioContext suspends mid-export", async () => {
+		await runMockVideoExport(
+			{
+				audioState: "running",
+				suspendOnRender: true,
+				trimEndSec: 2,
+			},
+			({ closedCtx, revokedUrl }) => {
+				expect(closedCtx).toBe(true);
+				expect(revokedUrl).toBe("blob:export-track-0");
+			},
+			"Audio engine paused during video export",
 		);
 	});
 });

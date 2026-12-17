@@ -207,7 +207,7 @@ export class MetronomeEngine {
 			return;
 		}
 		const now = this.audioCtx.currentTime;
-		for (const click of [...this.scheduledClicks]) {
+		for (const click of this.scheduledClicks) {
 			if (click.noteTime > now) {
 				try {
 					click.osc.stop(0);
@@ -295,9 +295,11 @@ export class MetronomeEngine {
 		const entry: ScheduledClick = { osc, gain, noteTime };
 		this.scheduledClicks.add(entry);
 		osc.onended = () => {
+			osc.disconnect?.();
+			gain.disconnect?.();
 			this.scheduledClicks.delete(entry);
 		};
-		for (const existing of [...this.scheduledClicks]) {
+		for (const existing of this.scheduledClicks) {
 			if (existing.noteTime + 0.1 < this.audioCtx.currentTime) {
 				this.scheduledClicks.delete(existing);
 			}

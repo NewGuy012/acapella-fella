@@ -811,6 +811,24 @@ export async function exportGridVideo(
 				reject(error);
 			};
 
+			const checkExportInterrupted = (): boolean => {
+				if (isDocumentHidden()) {
+					rejectExport(createHiddenTabExportError());
+					stopMedia();
+					return true;
+				}
+				if (exportCtx.state !== "running") {
+					rejectExport(
+						new Error(
+							"Audio engine paused during video export. Keep audio active and try again.",
+						),
+					);
+					stopMedia();
+					return true;
+				}
+				return false;
+			};
+
 			const onAbort = () => {
 				stopMedia();
 				rejectExport(createExportCancelledError());
@@ -818,8 +836,7 @@ export async function exportGridVideo(
 
 			const onVisibilityChange = () => {
 				if (isDocumentHidden()) {
-					stopMedia();
-					rejectExport(createHiddenTabExportError());
+					checkExportInterrupted();
 				}
 			};
 
@@ -828,11 +845,7 @@ export async function exportGridVideo(
 
 			recorder.onstop = () => {
 				if (settled) return;
-				if (isDocumentHidden()) {
-					stopMedia();
-					rejectExport(createHiddenTabExportError());
-					return;
-				}
+				if (checkExportInterrupted()) return;
 				if (options.signal?.aborted) {
 					stopMedia();
 					rejectExport(createExportCancelledError());
@@ -904,11 +917,7 @@ export async function exportGridVideo(
 					clearTimeout(fallbackTimerId);
 					fallbackTimerId = undefined;
 				}
-				if (isDocumentHidden()) {
-					stopMedia();
-					rejectExport(createHiddenTabExportError());
-					return;
-				}
+				if (checkExportInterrupted()) return;
 
 				const hasStarted = exportCtx.currentTime >= exportStartAudioTime;
 				const elapsedSec = hasStarted

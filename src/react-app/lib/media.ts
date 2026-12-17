@@ -377,7 +377,12 @@ export async function runSyncCalibration(options: {
 	try {
 		stream = await navigator.mediaDevices.getUserMedia(constraints);
 	} catch (err) {
-		if (signal?.aborted || isAbortError(err)) throw err;
+		const isPermissionError =
+			err instanceof DOMException &&
+			(err.name === "NotAllowedError" ||
+				err.name === "PermissionDeniedError" ||
+				err.name === "SecurityError");
+		if (signal?.aborted || isAbortError(err) || isPermissionError) throw err;
 		stream = await navigator.mediaDevices.getUserMedia({
 			audio: constraints.audio,
 		});
@@ -511,6 +516,11 @@ export async function runSyncCalibration(options: {
 			}
 		});
 
+		if (recordedBlob.size === 0) {
+			throw new Error(
+				"Calibration recording captured no audio data. Please try again.",
+			);
+		}
 		const bytes = await recordedBlob.arrayBuffer();
 		if (signal?.aborted) {
 			throw createAbortError("Calibration cancelled");

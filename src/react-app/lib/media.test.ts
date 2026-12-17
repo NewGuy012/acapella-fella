@@ -763,4 +763,75 @@ describe("media helpers", () => {
 		expect(Boolean(requestedConstraints[2]?.video)).toBe(false);
 		expect(usedMimeTypes[1]).toBe("audio/webm;codecs=opus");
 	});
+
+	test("runSyncCalibration does not retry on permission denial and rejects 0-byte recordings", async () => {
+		let getUserMediaCalls = 0;
+		let trackStopped = false;
+		let permissionDenied = true;
+
+		Object.defineProperty(globalThis, "navigator", {
+			value: {
+				mediaDevices: {
+					getUserMedia: () => {
+						getUserMediaCalls++;
+						if (permissionDenied) {
+							return Promise.reject(
+								new DOMException("Permission denied", "NotAllowedError"),
+							);
+						}
+						return Promise.resolve({
+							getTracks: () => [
+								{
+									stop: () => {
+										trackStopped = true;
+									},
+								},
+							],
+							getVideoTracks: () => [],
+						});
+					},
+				},
+			},
+			configurable: true,
+			writable: true,
+		});
+
+		const timers = installFakeTimers();
+		const audioCtx = createFakeCalibAudioCtx();
+		globalThis.MediaRecorder = class {
+			state = "inactive";
+			mimeType = "audio/webm";
+			onstart: (() => void) | null = null;
+			onstop: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			ondataavailable: ((e: { data: Blob }) => void) | null = null;
+			start() {
+				this.state = "recording";
+				this.onstart?.();
+			}
+			stop() {
+				this.state = "inactive";
+				this.onstop?.();
+			}
+		} as unknown as typeof MediaRecorder;
+
+		await expect(
+			runSyncCalibration({ audioCtx, rawVocalMode: true }),
+		).rejects.toThrow("Permission denied");
+		expect(getUserMediaCalls).toBe(1);
+
+		permissionDenied = false;
+		timers.clear();
+		const emptyPromise = runSyncCalibration({ audioCtx, rawVocalMode: true });
+		for (let i = 0; i < 4 && timers.size === 0; i++) {
+			await Promise.resolve();
+		}
+		for (const entry of [...timers.values()]) {
+			if (entry.delayMs === 3700) entry.fn();
+		}
+		await expect(emptyPromise).rejects.toThrow(
+			"Calibration recording captured no audio data",
+		);
+		expect(trackStopped).toBe(true);
+	});
 });
