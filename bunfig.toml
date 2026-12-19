@@ -1,5 +1,10 @@
+[run]
+shell = "bun"
+
 [lint]
 typeAware = true
+ignorePatterns = ["worker-configuration.d.ts"]
+maxWarnings = 0
 
 [lint.rules]
 "react-hooks/hooks" = "error"
@@ -8,3 +13,4 @@ typeAware = true
 
 [fmt]
 useTabs = true
+ignorePatterns = ["worker-configuration.d.ts"]

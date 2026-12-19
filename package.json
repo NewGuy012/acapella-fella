@@ -6,22 +6,23 @@
 		"react-dom": "19.3.1"
 	},
 	"devDependencies": {
-		"@types/bun": "1.4.5",
+		"@types/bun": "1.5.0",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
 		"wrangler": "4.175.0"
 	},
+	"packageManager": "bun@1.5.0",
 	"private": true,
 	"scripts": {
 		"dev": "bun ./index.html --port 5173",
-		"build": "bun check --no-script && rm -rf dist && bun build ./index.html --outdir=dist/client --production",
+		"build": "bun check && rm -rf dist && bun build ./index.html --outdir=dist/client --production",
 		"preview": "bun run build && bun ./dist/client/index.html --port 4173",
-		"lint": "bun lint --no-script --ignore-pattern worker-configuration.d.ts --max-warnings 0",
-		"fmt": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts",
-		"fmt:check": "bun fmt --no-script --ignore-pattern worker-configuration.d.ts --check",
-		"check": "bun check --no-script",
+		"lint": "bun lint",
+		"fmt": "bun fmt",
+		"fmt:check": "bun fmt --check",
+		"check": "bun check",
 		"test": "bun test",
-		"verify": "bun run fmt:check && bun run lint && bun run check && bun test && rm -rf dist && bun build ./index.html --outdir=dist/client --production",
+		"verify": "bun run fmt:check && bun run lint && bun run check && bun test && bun run build",
 		"cf-typegen": "bunx wrangler types",
 		"deploy": "bun run build && bunx wrangler deploy"
 	},
